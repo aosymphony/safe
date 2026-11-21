@@ -116,10 +116,12 @@ pub enum TestCmd {
         /// Why — recorded in the audit.
         #[arg(long, default_value = "test ref")]
         reason: String,
-        /// The job this test is for (its run id), recorded in the audit.
+        /// The job this test is for (its run id), recorded in the audit
+        /// (empty = no job).
         #[arg(long, value_name = "JOB_ID", env = "AO_RUN_ID")]
         job_id: Option<String>,
-        /// The job's kind (`prot.backup`): the policy's job_kind.
+        /// The job's kind (`prot.backup`): the policy's job_kind (empty =
+        /// no job kind).
         #[arg(long, value_name = "JOB_KIND")]
         job_kind: Option<String>,
         /// JSON instead of text.
@@ -155,13 +157,13 @@ pub enum CheckCmd {
         /// The principal's assurance: aal1 · aal2 · aal3.
         #[arg(long, default_value = "aal1")]
         assurance: String,
-        /// The job's id.
+        /// The job's id (empty = no job).
         #[arg(long, value_name = "JOB_ID")]
         job_id: Option<String>,
-        /// The job's kind (`prot.backup`).
+        /// The job's kind (`prot.backup`; empty = no job kind).
         #[arg(long, value_name = "JOB_KIND")]
         job_kind: Option<String>,
-        /// A change or incident reference.
+        /// A change or incident reference (empty = none).
         #[arg(long)]
         ticket: Option<String>,
         /// An approver (four eyes); repeat for more.
@@ -192,7 +194,7 @@ pub enum ShowCmd {
     /// destroy, versions). With a backend id, that backend only.
     #[command(name = "capabilities")]
     Capabilities {
-        /// One backend id.
+        /// One backend id (empty = every backend).
         #[arg(value_name = "BACKEND")]
         backend: Option<String>,
         /// JSON instead of text.
@@ -266,7 +268,7 @@ pub enum RotateCmd {
         /// Why — recorded in the audit.
         #[arg(long, default_value = "rotate key")]
         reason: String,
-        /// A change reference.
+        /// A change reference (empty = none).
         #[arg(long)]
         ticket: Option<String>,
         /// true = a DRY RUN: what the rotation would do and whether it
@@ -289,7 +291,7 @@ pub enum ListCmd {
     /// reported (exit 1).
     #[command(name = "events")]
     Events {
-        /// A reference pattern (`*` any characters).
+        /// A reference pattern (`*` any characters; empty = every event).
         #[arg(value_name = "PATTERN")]
         pattern: Option<String>,
         /// From this date or time on (`2026-11-21`).

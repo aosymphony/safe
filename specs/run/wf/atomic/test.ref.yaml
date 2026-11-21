@@ -13,8 +13,8 @@ parameters:
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  JOB_ID: ''  # The job this test is for (its run id), recorded in the audit
-  JOB_KIND: ''  # The job's kind (`prot.backup`): the policy's job_kind
+  JOB_ID: ''  # The job this test is for (its run id), recorded in the audit (empty = no job)
+  JOB_KIND: ''  # The job's kind (`prot.backup`): the policy's job_kind (empty = no job kind)
   JSON: 'false'  # JSON instead of text — true | false
   REASON: 'test ref'  # Why — recorded in the audit
   REFERENCE: ''  # The reference: safe://<backend>/<path>[#<field>], env:NAME, file:/path or vault:<connection>/<path>#<field>

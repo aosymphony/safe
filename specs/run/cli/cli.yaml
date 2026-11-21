@@ -82,12 +82,12 @@ commands:
             default: worker
           job-id:
             help: |-
-              The job's id
+              The job's id (empty = no job)
             type: string
             value: JOB_ID
           job-kind:
             help: |-
-              The job's kind (`prot.backup`)
+              The job's kind (`prot.backup`; empty = no job kind)
             type: string
             value: JOB_KIND
           json:
@@ -113,7 +113,7 @@ commands:
             value: PRINCIPAL
           ticket:
             help: |-
-              A change or incident reference
+              A change or incident reference (empty = none)
             type: string
             value: TICKET
         positionals:
@@ -191,7 +191,8 @@ commands:
         positionals:
         - name: pattern
           help: |-
-            A reference pattern (`*` any characters)
+            A reference pattern (`*` any characters; empty = every
+            event)
           type: string
   render:
     about: |-
@@ -260,7 +261,7 @@ commands:
             default: rotate key
           ticket:
             help: |-
-              A change reference
+              A change reference (empty = none)
             type: string
             value: TICKET
         positionals:
@@ -449,7 +450,7 @@ commands:
         positionals:
         - name: backend
           help: |-
-            One backend id
+            One backend id (empty = every backend)
           type: string
   test:
     about: |-
@@ -478,13 +479,14 @@ commands:
           job-id:
             help: |-
               The job this test is for (its run id), recorded in the
-              audit
+              audit (empty = no job)
             type: string
             value: JOB_ID
             env: AO_RUN_ID
           job-kind:
             help: |-
               The job's kind (`prot.backup`): the policy's job_kind
+              (empty = no job kind)
             type: string
             value: JOB_KIND
           json:

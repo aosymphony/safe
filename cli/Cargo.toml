@@ -3,7 +3,7 @@ name = "aoex-safe"
 version = "1.0.0"
 edition = "2021"
 description = "aoex safe — secrets and keys by reference: test ref, check access, show capabilities, render manifest, set secret (development driver), rotate key (dry run), list events"
-license = "Proprietary"
+license = "MPL-2.0"
 publish = false
 
 [[bin]]

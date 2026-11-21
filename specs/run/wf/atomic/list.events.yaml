@@ -13,7 +13,7 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   JSON: 'false'  # JSON instead of text — true | false
   SINCE: ''  # From this date or time on (`2026-11-21`)
-  PATTERN: ''  # A reference pattern (`*` any characters)
+  PATTERN: ''  # A reference pattern (`*` any characters; empty = every event)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:

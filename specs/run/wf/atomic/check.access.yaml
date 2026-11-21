@@ -17,12 +17,12 @@ variables:
   ASSURANCE: 'aal1'  # The principal's assurance: aal1 · aal2 · aal3
   BREAK_GLASS: 'false'  # The break-glass path — true | false
   CHANNEL: 'worker'  # Where the value would go: worker · cli · gui
-  JOB_ID: ''  # The job's id
-  JOB_KIND: ''  # The job's kind (`prot.backup`)
+  JOB_ID: ''  # The job's id (empty = no job)
+  JOB_KIND: ''  # The job's kind (`prot.backup`; empty = no job kind)
   JSON: 'false'  # JSON instead of text — true | false
   OPERATION: 'get'  # The operation: get · probe · store · lease · renew · revoke · checkout · checkin · generate-dek · unwrap · rotate · rewrap · destroy
   PRINCIPAL: ''  # The principal: an account name, or svc:<name> for a service account (default: you)
-  TICKET: ''  # A change or incident reference
+  TICKET: ''  # A change or incident reference (empty = none)
   REFERENCE: ''  # The reference (any form)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none

@@ -9,7 +9,7 @@ members = ["lib/core", "lib/policy", "lib/audit", "lib/drv-file", "lib/drv-prvd"
 [workspace.package]
 version = "1.0.0"
 edition = "2021"
-license = "Proprietary"
+license = "MPL-2.0"
 readme = "README.md"
 
 [workspace.dependencies]
