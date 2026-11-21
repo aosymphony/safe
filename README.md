@@ -62,3 +62,4 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - [docs/md/drivers.md](docs/md/drivers.md) — the drivers
 - [docs/md/secrets-today.md](docs/md/secrets-today.md) — how AO keeps secrets today and how safe takes them over
 - [docs/md/crate-evaluation.md](docs/md/crate-evaluation.md) — OpenBao/Vault, KMIP and PKCS#11 crates
+- [docs/md/plans.md](docs/md/plans.md) — the phases after this one (OpenBao, cert's signer, envelope encryption, bank backends)
