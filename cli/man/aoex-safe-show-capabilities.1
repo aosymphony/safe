@@ -1,0 +1,21 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-show-capabilities 1  "aoex-safe-show-capabilities " 
+.SH NAME
+aoex\-safe\-show\-capabilities \- Show the backends and what each can do
+.SH SYNOPSIS
+\fBaoex\-safe\-show\-capabilities\fR [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIBACKEND\fR] 
+.SH DESCRIPTION
+Show the backends and what each can do.
+.PP
+Every backend this estate knows — configured in backends.yaml, the built\-in legacy ones (env, plain), the prvd vault connections — with its kind, where it comes from, whether its driver is built (in this build), and its capabilities in the secrets plane (get, lease, checkout, store) and the keys plane (wrap, generate\-dek, rotate, destroy, versions). With a backend id, that backend only.
+.SH OPTIONS
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+[\fIBACKEND\fR]
+One backend id

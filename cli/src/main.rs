@@ -1,0 +1,314 @@
+//! `aoex safe` — SECRETS AND KEYS BY REFERENCE on the command line.
+//!
+//! AO configuration holds references (`safe://<backend>/<path>[#<field>]`,
+//! or the legacy `env:` · `file:` · `vault:` forms); safe resolves them
+//! through the backend the estate configured
+//! (`$AO_HOME/config/safe/backends.yaml`), checks AO's access policy
+//! (`$AO_HOME/config/safe/policy.yaml`) and records every access
+//! (`$AO_DATA/state/safe/audit.jsonl`).
+//!
+//! The command line NEVER shows a value: `test ref` reads and drops it
+//! (a probe), `set secret` takes it on stdin, and an operation that hands a
+//! value over (`get`, `lease`, `checkout`, `unwrap`) is released to a
+//! worker executing a job only — refused here by policy.
+
+mod ops;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+/// Secrets and keys by reference: test a reference, check an access, show
+/// the backends' capabilities, render what AO needs inside each backend.
+///
+/// A reference names where a secret or a key is — never its value:
+/// `safe://<backend>/<path>[#<field>]` (`safe://bao/kv/ao/storage/ontap-prod01#password`);
+/// the legacy forms `env:NAME`, `file:/path` and `vault:<connection>/<path>#<field>`
+/// are the same model (`safe://env/NAME`, `safe://plain/path`, `safe://<connection>/<path>#<field>`).
+#[derive(Parser)]
+#[command(name = "aoex-safe", bin_name = "aoex safe", version, disable_help_subcommand = true)]
+pub struct Cli {
+    /// The configuration directory: backends.yaml and policy.yaml (default:
+    /// $AO_HOME/config/safe).
+    #[arg(long, global = true, env = "AO_SAFE_CONFIG_DIR", value_name = "DIR")]
+    pub config_dir: Option<PathBuf>,
+    #[command(subcommand)]
+    pub command: Top,
+}
+
+#[derive(Subcommand)]
+pub enum Top {
+    /// Test: ref — parse a reference, find its backend, check the policy and
+    /// read the value once without showing it.
+    Test {
+        #[command(subcommand)]
+        cmd: TestCmd,
+    },
+    /// Check: access — would AO's policy allow this operation on this
+    /// reference, for this principal, in this job?
+    Check {
+        #[command(subcommand)]
+        cmd: CheckCmd,
+    },
+    /// Show: capabilities — the backends of this estate, their kinds, what
+    /// each can do and which drivers are built.
+    Show {
+        #[command(subcommand)]
+        cmd: ShowCmd,
+    },
+    /// Render: manifest — what AO needs inside each backend (paths,
+    /// principals, operations), from the policy.
+    Render {
+        #[command(subcommand)]
+        cmd: RenderCmd,
+    },
+    /// Set: secret — store a value read from stdin (the development
+    /// driver only; a vault is written by its owners).
+    Set {
+        #[command(subcommand)]
+        cmd: SetCmd,
+    },
+    /// Rotate: key — a new version of a key-encryption key (dry run only:
+    /// rotation runs with the envelope encryption).
+    Rotate {
+        #[command(subcommand)]
+        cmd: RotateCmd,
+    },
+    /// List: events — the audit of every access, hash-chained.
+    List {
+        #[command(subcommand)]
+        cmd: ListCmd,
+    },
+    /// Write the man pages (`aoex-safe.1`, `aoex-safe-<verb>.1`).
+    #[command(hide = true)]
+    GenMan {
+        #[arg(long, default_value = "cli/man")]
+        out: PathBuf,
+    },
+    /// Dump the full-fidelity CLI surface spec (`specs/run/cli/cli.yaml`).
+    #[command(hide = true, name = "gen-specs-cli")]
+    GenSpecsCli {
+        #[arg(long, default_value = "specs/run/cli/cli.yaml")]
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum TestCmd {
+    /// Test a reference: parse it, find its backend, check the policy and
+    /// read the value once without showing it.
+    ///
+    /// The reference is parsed (a legacy form is shown with its canonical
+    /// one), its backend found (configured, built in, or a prvd vault
+    /// connection), AO's policy asked for the operation `probe` with you as
+    /// the principal on the command line, and the driver reads the value
+    /// and drops it at once. The value is never printed. Every test is a
+    /// line in the audit. Exit 0 readable, 1 the backend failed or has no
+    /// such value, 2 a malformed reference or a driver not built yet,
+    /// 3 refused by policy (or the development driver in a production build).
+    #[command(name = "ref")]
+    Ref {
+        /// The reference: safe://<backend>/<path>[#<field>], env:NAME,
+        /// file:/path or vault:<connection>/<path>#<field>.
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// Why — recorded in the audit.
+        #[arg(long, default_value = "test ref")]
+        reason: String,
+        /// The job this test is for (its run id), recorded in the audit.
+        #[arg(long, value_name = "JOB_ID", env = "AO_RUN_ID")]
+        job_id: Option<String>,
+        /// The job's kind (`prot.backup`): the policy's job_kind.
+        #[arg(long, value_name = "JOB_KIND")]
+        job_kind: Option<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum CheckCmd {
+    /// Check an access against AO's policy: allowed by which rule, or
+    /// refused and why.
+    ///
+    /// Evaluates the policy (`policy.yaml`) for one request — the
+    /// reference, the operation, the principal, the job, the assurance, the
+    /// approvers, the ticket, the channel — and names the rule that allows
+    /// it or the requirements that failed. Nothing is read from a backend
+    /// and nothing is recorded: it is the question, not the access. Exit 0
+    /// allowed, 3 refused, 2 a malformed request.
+    #[command(name = "access")]
+    Access {
+        /// The reference (any form).
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// The operation: get · probe · store · lease · renew · revoke ·
+        /// checkout · checkin · generate-dek · unwrap · rotate · rewrap · destroy.
+        #[arg(long, default_value = "get")]
+        operation: String,
+        /// The principal: an account name, or svc:<name> for a service
+        /// account (default: you).
+        #[arg(long)]
+        principal: Option<String>,
+        /// The principal's assurance: aal1 · aal2 · aal3.
+        #[arg(long, default_value = "aal1")]
+        assurance: String,
+        /// The job's id.
+        #[arg(long, value_name = "JOB_ID")]
+        job_id: Option<String>,
+        /// The job's kind (`prot.backup`).
+        #[arg(long, value_name = "JOB_KIND")]
+        job_kind: Option<String>,
+        /// A change or incident reference.
+        #[arg(long)]
+        ticket: Option<String>,
+        /// An approver (four eyes); repeat for more.
+        #[arg(long = "approver", value_name = "ACCOUNT")]
+        approvers: Vec<String>,
+        /// Where the value would go: worker · cli · gui.
+        #[arg(long, default_value = "worker")]
+        channel: String,
+        /// The break-glass path.
+        #[arg(long = "break-glass", value_name = "BREAK_GLASS", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        break_glass: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ShowCmd {
+    /// Show the backends and what each can do.
+    ///
+    /// Every backend this estate knows — configured in backends.yaml, the
+    /// built-in legacy ones (env, plain), the prvd vault connections — with
+    /// its kind, where it comes from, whether its driver is built (in this
+    /// build), and its capabilities in the secrets plane (get, lease,
+    /// checkout, store) and the keys plane (wrap, generate-dek, rotate,
+    /// destroy, versions). With a backend id, that backend only.
+    #[command(name = "capabilities")]
+    Capabilities {
+        /// One backend id.
+        #[arg(value_name = "BACKEND")]
+        backend: Option<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum RenderCmd {
+    /// Render the manifest: what AO needs inside each backend.
+    ///
+    /// From the policy: per backend, the path patterns AO uses, which
+    /// principals use them and for which operations — the least-privilege
+    /// setup the backend's owners create (manifest mode, the default for
+    /// banks). For an OpenBao / Vault backend (kinds bao, vault-kv) also
+    /// the policy paths with their capabilities, one policy per principal.
+    /// YAML, for the customer's team.
+    #[command(name = "manifest")]
+    Manifest {
+        /// One backend id (default: every backend the policy names).
+        #[arg(long)]
+        backend: Option<String>,
+        /// JSON instead of YAML.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum SetCmd {
+    /// Store a secret read from stdin — the development driver only.
+    ///
+    /// The value is read from stdin (never an argument: argv is visible to
+    /// every user of the host), one trailing newline removed, and stored
+    /// through the backend's driver. Only the development driver (kind
+    /// file, systemd-creds) stores; every vault product is written by its
+    /// owners, and the command says so (exit 2). Needs a policy rule that
+    /// names the operation store. Recorded in the audit.
+    #[command(name = "secret")]
+    Secret {
+        /// The reference to store under.
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// Why — recorded in the audit.
+        #[arg(long, default_value = "set secret")]
+        reason: String,
+        /// true = a DRY RUN: the reference, the backend and the policy
+        /// checked, nothing read from stdin and nothing stored.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum RotateCmd {
+    /// Rotate a key-encryption key — the dry run.
+    ///
+    /// A new version of the KEK in its backend; new packages use it, old
+    /// ones keep working until a rewrap job re-wraps their data keys. This
+    /// build answers the dry run: the key reference, its backend and
+    /// driver, AO's policy for rotate (a rule must name it). The rotation
+    /// itself comes with the envelope encryption (Phase 2): without
+    /// --dry-run the command says so (exit 2).
+    #[command(name = "key")]
+    Key {
+        /// The KEK's reference: safe://<backend>/<path>.
+        #[arg(value_name = "KEY_REFERENCE")]
+        key: String,
+        /// Why — recorded in the audit.
+        #[arg(long, default_value = "rotate key")]
+        reason: String,
+        /// A change reference.
+        #[arg(long)]
+        ticket: Option<String>,
+        /// true = a DRY RUN: what the rotation would do and whether it
+        /// would be allowed; nothing changes.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ListCmd {
+    /// List the audit events: who used which reference, how, when, with
+    /// what result.
+    ///
+    /// The family's audit, `$AO_DATA/state/safe/audit.jsonl`: one
+    /// hash-chained line per access (never a value). With a reference
+    /// pattern (`safe://bao/*`), its events only; `--since` a date or time
+    /// (RFC 3339 prefix). The chain is checked: a removed or edited line is
+    /// reported (exit 1).
+    #[command(name = "events")]
+    Events {
+        /// A reference pattern (`*` any characters).
+        #[arg(value_name = "PATTERN")]
+        pattern: Option<String>,
+        /// From this date or time on (`2026-11-21`).
+        #[arg(long)]
+        since: Option<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn main() -> ExitCode {
+    // the fleet policy: set | get policy, --policy P | none, the default policy
+    let cli = command_spec::clap_bridge::parse_with_policy::<Cli>();
+    match ops::run(cli) {
+        Ok(code) => ExitCode::from(code),
+        Err(e) => {
+            eprintln!("aoex safe: {e}");
+            ExitCode::from(e.exit_code())
+        }
+    }
+}

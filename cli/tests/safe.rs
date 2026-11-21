@@ -1,0 +1,219 @@
+//! `aoex safe` end to end: the binary against a scratch configuration and
+//! a scratch AO_DATA.
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+fn me() -> String {
+    String::from_utf8(Command::new("id").arg("-un").output().unwrap().stdout).unwrap().trim().to_string()
+}
+
+struct Estate {
+    dir: tempfile::TempDir,
+}
+
+impl Estate {
+    fn new() -> Estate {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("cfg")).unwrap();
+        std::fs::write(dir.path().join("cfg/backends.yaml"), "backends:\n  dev:\n    kind: file\n  bao:\n    kind: bao\n").unwrap();
+        std::fs::write(
+            dir.path().join("cfg/policy.yaml"),
+            format!(
+                "policy:\n  - refs: \"safe://dev/*\"\n    principals: [\"{}\"]\n    operations: [probe, store]\n  - refs: \"safe://env/SAFE_T_*\"\n    operations: [probe]\n  - refs: \"safe://bao/database/creds/oracle-*\"\n    principals: [\"svc:ao-prot-worker\"]\n    require: {{ job_kind: [\"prot.backup\"] }}\n  - refs: \"safe://bao/kek/*\"\n    operations: [rotate]\n    require: {{ assurance: aal3, approval: dual, ticket: true }}\n",
+                me()
+            ),
+        )
+        .unwrap();
+        Estate { dir }
+    }
+
+    fn cmd(&self) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_aoex-safe"));
+        c.env("AO_SAFE_CONFIG_DIR", self.dir.path().join("cfg"))
+            .env("AO_DATA", self.dir.path().join("data"))
+            .env("AO_HOME", self.dir.path().join("home"))
+            .env_remove("AO_RUN_ID")
+            .env_remove("AO_DRY_RUN")
+            .env_remove("AO_TENANT");
+        c
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.cmd().args(args).stdin(Stdio::null()).output().unwrap()
+    }
+
+    fn run_in(&self, args: &[&str], stdin: &[u8]) -> Output {
+        let mut c = self.cmd().args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        c.stdin.take().unwrap().write_all(stdin).unwrap();
+        c.wait_with_output().unwrap()
+    }
+
+    fn audit(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("data/state/safe/audit.jsonl")).unwrap_or_default()
+    }
+}
+
+fn text(o: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+}
+
+fn creds_usable() -> bool {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("t.cred");
+    let mut c = match Command::new("systemd-creds").args(["--user", "encrypt", "--name=t", "-"]).arg(&f).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        Ok(c) => c,
+        Err(_) => return false,
+    };
+    c.stdin.take().unwrap().write_all(b"x").unwrap();
+    c.wait().map(|s| s.success()).unwrap_or(false)
+}
+
+#[test]
+fn store_then_test_a_dev_secret_never_showing_it() {
+    if !creds_usable() {
+        eprintln!("systemd-creds --user is not usable here — skipped");
+        return;
+    }
+    let e = Estate::new();
+    let o = e.run(&["test", "ref", "safe://dev/app/db#password"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("not-found"));
+    let o = e.run_in(&["set", "secret", "safe://dev/app/db#password"], b"correct horse\n");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let o = e.run(&["test", "ref", "safe://dev/app/db#password"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let t = text(&o);
+    assert!(t.contains("readable") && t.contains("allowed by rule 1"), "{t}");
+    assert!(!t.contains("correct horse"), "{t}");
+    let audit = e.audit();
+    assert!(!audit.contains("correct horse"), "{audit}");
+    assert_eq!(audit.lines().count(), 3);
+    let o = e.run(&["list", "events", "safe://dev/*", "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["events"].as_array().unwrap().len(), 3);
+    assert!(v["chain_breaks"].as_array().unwrap().is_empty());
+    // a dry run stores nothing and reads no stdin
+    let o = e.run(&["set", "secret", "safe://dev/other", "--dry-run"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(text(&o).contains("DRY RUN: nothing changed"));
+    assert!(!e.dir.path().join("data/state/safe/file/dev/other").exists());
+}
+
+#[test]
+fn a_legacy_reference_is_shown_with_its_canonical_form() {
+    let e = Estate::new();
+    let o = e.cmd().args(["test", "ref", "env:SAFE_T_PASS", "--json"]).env("SAFE_T_PASS", "v").stdin(Stdio::null()).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["reference"], "safe://env/SAFE_T_PASS");
+    assert_eq!(v["written"], "env:SAFE_T_PASS");
+    assert_eq!(v["result"], "readable");
+    assert!(!String::from_utf8_lossy(&o.stdout).contains("\"v\""));
+}
+
+#[test]
+fn refusals_carry_the_fleet_exit_codes() {
+    let e = Estate::new();
+    // malformed (and a pasted value is not echoed)
+    let o = e.run(&["test", "ref", "hunter2"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(!text(&o).contains("hunter2"));
+    // no rule
+    let o = e.run(&["test", "ref", "safe://bao/kv/x#p"]);
+    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    // a driver of a later phase (allowed by policy first)
+    std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://bao/*\"\n").unwrap();
+    let o = e.run(&["test", "ref", "safe://bao/kv/x#p"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("not built yet — Phase 1"), "{}", text(&o));
+    // unknown backend
+    let o = e.run(&["test", "ref", "safe://nope/x"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    // a vault does not take values from AO
+    std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://*/*\"\n    operations: [store]\n").unwrap();
+    let o = e.run_in(&["set", "secret", "safe://bao/kv/x#p"], b"v\n");
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    // every attempt is in the audit
+    assert_eq!(e.audit().lines().count(), 3, "{}", e.audit());
+}
+
+#[test]
+fn check_access_answers_the_policy_question() {
+    let e = Estate::new();
+    let ok = e.run(&["check", "access", "safe://bao/database/creds/oracle-x", "--operation", "lease", "--principal", "svc:ao-prot-worker", "--job-kind", "prot.backup"]);
+    assert_eq!(ok.status.code(), Some(0), "{}", text(&ok));
+    assert!(text(&ok).contains("allowed") && text(&ok).contains("rule 3"));
+    let no = e.run(&["check", "access", "safe://bao/database/creds/oracle-x", "--operation", "lease", "--principal", "svc:ao-prot-worker", "--job-kind", "migr.copy"]);
+    assert_eq!(no.status.code(), Some(3));
+    assert!(text(&no).contains("the job is migr.copy"));
+    let cli = e.run(&["check", "access", "safe://bao/database/creds/oracle-x", "--operation", "get", "--channel", "cli"]);
+    assert_eq!(cli.status.code(), Some(3));
+    let bad = e.run(&["check", "access", "safe://bao/x", "--operation", "explode"]);
+    assert_eq!(bad.status.code(), Some(2));
+    let four = e.run(&["check", "access", "safe://bao/kek/acme", "--operation", "rotate", "--assurance", "aal3", "--approver", "ben", "--ticket", "CHG-1", "--principal", "anna", "--json"]);
+    assert_eq!(four.status.code(), Some(0), "{}", text(&four));
+    // a question, not an access: no audit
+    assert!(e.audit().is_empty());
+}
+
+#[test]
+fn rotate_key_is_a_dry_run_only() {
+    let e = Estate::new();
+    let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y"]);
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("Phase 2"));
+    let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y", "--dry-run"]);
+    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    assert!(text(&o).contains("DRY RUN: the run would be refused") && text(&o).contains("aal3"));
+    let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y#f", "--dry-run"]);
+    assert_eq!(o.status.code(), Some(2));
+}
+
+#[test]
+fn capabilities_and_manifest() {
+    let e = Estate::new();
+    let o = e.run(&["show", "capabilities", "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    let ids: Vec<&str> = v["backends"].as_array().unwrap().iter().map(|b| b["backend"].as_str().unwrap()).collect();
+    assert_eq!(ids, vec!["bao", "dev", "env", "plain"]);
+    assert!(v["backends"][0]["driver"].as_str().unwrap().starts_with("not built yet"));
+    let o = e.run(&["render", "manifest", "--backend", "bao"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let t = text(&o);
+    assert!(t.contains("openbao_policies") && t.contains("ao-prot-worker") && t.contains("database/creds/oracle-*"), "{t}");
+    assert!(!t.contains("dev:"), "{t}");
+}
+
+#[test]
+fn a_broken_audit_chain_is_reported() {
+    let e = Estate::new();
+    for _ in 0..2 {
+        e.run(&["test", "ref", "safe://bao/kv/x#p"]);
+    }
+    let f = e.dir.path().join("data/state/safe/audit.jsonl");
+    let t = std::fs::read_to_string(&f).unwrap();
+    let first = t.lines().next().unwrap().to_string();
+    std::fs::write(&f, t.replacen(&first, &first.replace("test ref", "test reg"), 1)).unwrap();
+    let o = e.run(&["list", "events"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o).contains("broken at line(s) 2"), "{}", text(&o));
+}
+
+#[test]
+fn the_generators_write_spec_and_man() {
+    let d = tempfile::tempdir().unwrap();
+    let spec = d.path().join("cli.yaml");
+    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).args(["gen-specs-cli", "--out"]).arg(&spec).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    let y = std::fs::read_to_string(&spec).unwrap();
+    for verb in ["test", "check", "show", "render", "set", "rotate", "list", "policy"] {
+        assert!(y.contains(&format!("{verb}:")), "{verb} missing");
+    }
+    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).args(["gen-man", "--out"]).arg(d.path().join("man")).output().unwrap();
+    assert!(o.status.success(), "{}", text(&o));
+    assert!(Path::new(&d.path().join("man/aoex-safe-test-ref.1")).is_file());
+}

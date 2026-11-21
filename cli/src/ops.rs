@@ -1,0 +1,544 @@
+//! The verbs of `aoex safe`.
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use zeroize::Zeroizing;
+
+use safe_audit::Event;
+use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
+use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, KeyRef, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
+use safe_policy::Policy;
+
+use crate::{CheckCmd, Cli, ListCmd, RenderCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
+
+type R<T> = Result<T, SafeError>;
+
+/// Where things are.
+struct Env {
+    config_dir: PathBuf,
+    home: Option<PathBuf>,
+    ao_data: PathBuf,
+}
+
+fn nonempty(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+impl Env {
+    fn new(config_dir: Option<PathBuf>) -> Env {
+        let home = nonempty("AO_HOME");
+        let config_dir = config_dir.unwrap_or_else(|| home.clone().unwrap_or_else(|| PathBuf::from("/appl/ao")).join("config").join("safe"));
+        Env { config_dir, home, ao_data: nonempty("AO_DATA").unwrap_or_else(|| PathBuf::from("/dat/ao")) }
+    }
+
+    fn backends(&self) -> R<Backends> {
+        Backends::load(&self.config_dir, self.home.as_deref())
+    }
+
+    fn policy(&self) -> R<Policy> {
+        Policy::load(&self.config_dir)
+    }
+}
+
+/// THE CALLER — INTERIM: the operating-system account running the command
+/// (a person, aal1). With the identity layer (idnt) the session's principal
+/// and its assurance take its place.
+fn caller() -> AoPrincipal {
+    // SAFETY: getpwuid returns a pointer into static storage or null; the
+    // name is copied out at once.
+    #[allow(unsafe_code)]
+    let name = unsafe {
+        let pw = libc::getpwuid(libc::geteuid());
+        if pw.is_null() || (*pw).pw_name.is_null() {
+            None
+        } else {
+            std::ffi::CStr::from_ptr((*pw).pw_name).to_str().ok().map(str::to_string)
+        }
+    };
+    AoPrincipal::person(&name.unwrap_or_else(|| "unknown".into()), Assurance::Aal1)
+}
+
+/// The driver of a backend, built for this process.
+fn driver(env: &Env, b: &Resolved) -> R<Arc<dyn SecretBackend>> {
+    match b.kind.as_str() {
+        "file" => {
+            let dir = b.config.as_ref().and_then(|c| c.setting("dir")).map(PathBuf::from).unwrap_or_else(|| safe_drv_file::default_dir(&env.ao_data, &b.id));
+            Ok(Arc::new(safe_drv_file::FileBackend::open(&b.id, &dir)?))
+        }
+        k => match safe_drv_prvd::Kind::parse(k) {
+            Some(kind) => Ok(Arc::new(safe_drv_prvd::PrvdBackend::new(&b.id, kind))),
+            None => Err(SafeError::NotBuilt {
+                backend: b.id.clone(),
+                kind: k.to_string(),
+                phase: match kind_status(k) {
+                    Some(Status::Planned(p)) => p.to_string(),
+                    _ => "not planned".into(),
+                },
+            }),
+        },
+    }
+}
+
+fn audit(env: &Env, ev: Event) -> R<()> {
+    safe_audit::emit(&env.ao_data, ev).map(drop).map_err(|e| SafeError::Io { at: "the audit".into(), message: e })
+}
+
+fn print_json(v: &Value) {
+    println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
+}
+
+pub fn run(cli: Cli) -> R<u8> {
+    if let Top::GenMan { out } = &cli.command {
+        return gen_man(out).map(|_| 0);
+    }
+    if let Top::GenSpecsCli { out } = &cli.command {
+        return gen_specs_cli(out).map(|_| 0);
+    }
+    let env = Env::new(cli.config_dir);
+    match cli.command {
+        Top::Test { cmd: TestCmd::Ref { reference, reason, job_id, job_kind, json } } => test_ref(&env, &reference, &reason, job_id, job_kind, json),
+        Top::Check { cmd: CheckCmd::Access { reference, operation, principal, assurance, job_id, job_kind, ticket, approvers, channel, break_glass, json } } => {
+            check_access(&env, &reference, &operation, principal, &assurance, job_id, job_kind, ticket, approvers, &channel, break_glass, json)
+        }
+        Top::Show { cmd: ShowCmd::Capabilities { backend, json } } => show_capabilities(&env, backend.as_deref(), json),
+        Top::Render { cmd: RenderCmd::Manifest { backend, json } } => render_manifest(&env, backend.as_deref(), json),
+        Top::Set { cmd: SetCmd::Secret { reference, reason, dry_run } } => set_secret(&env, &reference, &reason, dry_run || command_spec::dry_run::latched()),
+        Top::Rotate { cmd: RotateCmd::Key { key, reason, ticket, dry_run } } => rotate_key(&env, &key, &reason, ticket, dry_run || command_spec::dry_run::latched()),
+        Top::List { cmd: ListCmd::Events { pattern, since, json } } => list_events(&env, pattern.as_deref(), since.as_deref(), json),
+        Top::GenMan { .. } | Top::GenSpecsCli { .. } => unreachable!(),
+    }
+}
+
+// ── test ref ────────────────────────────────────────────────────────
+
+fn test_ref(env: &Env, input: &str, reason: &str, job_id: Option<String>, job_kind: Option<String>, json: bool) -> R<u8> {
+    let r = SecretRef::parse_any(input)?;
+    let backends = env.backends()?;
+    let b = backends.resolve(r.backend())?;
+    let mut ctx = AccessContext::new(caller(), Channel::Cli, reason);
+    if job_id.is_some() || job_kind.is_some() {
+        ctx = ctx.with_job(job_id.as_deref().unwrap_or_default(), job_kind.as_deref().unwrap_or_default());
+    }
+    let ev = Event::of(&r, Operation::Probe, &ctx);
+    // the answer's lines, in this order
+    let mut out: Vec<(&str, String)> = vec![("reference", r.canonical())];
+    if r.form() != safe_core::RefForm::Safe {
+        out.push(("written", r.original()));
+    }
+    out.push(("backend", format!("{} ({}, {})", b.id, b.kind, b.origin)));
+    out.push(("principal", ctx.principal.id()));
+    let finish = |out: &mut Vec<(&str, String)>, result: &str, detail: String| {
+        out.push(("result", result.to_string()));
+        out.push(("detail", detail));
+        if json {
+            let mut m = serde_json::Map::new();
+            for (k, v) in out.iter() {
+                m.insert(k.to_string(), json!(v));
+            }
+            m.insert("kind".into(), json!(b.kind));
+            print_json(&Value::Object(m));
+        } else {
+            for (k, v) in out.iter() {
+                println!("{k:<10} {v}");
+            }
+        }
+    };
+    let allowed = match env.policy()?.decide(&r, Operation::Probe, &ctx) {
+        Ok(a) => a,
+        Err(e) => {
+            audit(env, ev.result(e.outcome(), &e.to_string()))?;
+            finish(&mut out, e.outcome(), e.to_string());
+            return Ok(e.exit_code());
+        }
+    };
+    let rule = format!("rule {}", allowed.rule);
+    out.push(("policy", format!("allowed by {rule}")));
+    let res = match driver(env, &b) {
+        Ok(d) => pollster::block_on(d.probe(&r, &ctx)),
+        Err(e) => Err(e),
+    };
+    match res {
+        Ok(()) => {
+            audit(env, ev.result("ok", &rule))?;
+            finish(&mut out, "readable", "the value was read and dropped — never shown".into());
+            Ok(0)
+        }
+        Err(e) => {
+            audit(env, ev.result(e.outcome(), &e.to_string()))?;
+            finish(&mut out, e.outcome(), e.to_string());
+            Ok(e.exit_code())
+        }
+    }
+}
+
+// ── check access ────────────────────────────────────────────────────
+
+#[allow(clippy::too_many_arguments)]
+fn check_access(
+    env: &Env,
+    input: &str,
+    operation: &str,
+    principal: Option<String>,
+    assurance: &str,
+    job_id: Option<String>,
+    job_kind: Option<String>,
+    ticket: Option<String>,
+    approvers: Vec<String>,
+    channel: &str,
+    break_glass: bool,
+    json: bool,
+) -> R<u8> {
+    let r = SecretRef::parse_any(input)?;
+    let usage = |why: String| SafeError::InvalidRef { reference: input.chars().take(120).collect(), why };
+    let op = Operation::parse(operation).ok_or_else(|| usage(format!("--operation {operation}: one of {}", Operation::ALL.iter().map(|o| o.as_str()).collect::<Vec<_>>().join(" · "))))?;
+    let aal = Assurance::parse(assurance).ok_or_else(|| usage(format!("--assurance {assurance}: aal1 · aal2 · aal3")))?;
+    let ch = Channel::parse(channel).ok_or_else(|| usage(format!("--channel {channel}: worker · cli · gui")))?;
+    let p = match principal {
+        Some(p) => AoPrincipal::parse(&p, aal),
+        None => AoPrincipal { assurance: aal, ..caller() },
+    };
+    let mut ctx = AccessContext::new(p, ch, "check access");
+    if job_id.is_some() || job_kind.is_some() {
+        ctx = ctx.with_job(job_id.as_deref().unwrap_or_default(), job_kind.as_deref().unwrap_or_default());
+    }
+    ctx.ticket = ticket;
+    ctx.approvers = approvers;
+    ctx.break_glass = break_glass;
+    let policy = env.policy()?;
+    let decision = policy.decide(&r, op, &ctx);
+    let (verdict, detail, code) = match &decision {
+        Ok(a) => {
+            let rule = &policy.policy[a.rule - 1];
+            let note = if rule.note.is_empty() { String::new() } else { format!(" ({})", rule.note) };
+            ("allowed", format!("rule {}: {}{note}{}", a.rule, rule.refs, if a.review { " — break-glass: reviewed afterwards" } else { "" }), 0u8)
+        }
+        Err(e) => ("refused", e.to_string().trim_start_matches("refused by policy: ").to_string(), e.exit_code()),
+    };
+    if json {
+        print_json(&json!({ "reference": r.canonical(), "operation": op.as_str(), "principal": ctx.principal.id(), "channel": ch.as_str(), "verdict": verdict, "detail": detail }));
+    } else {
+        println!("{verdict}: {} {} on {} — {detail}", ctx.principal.id(), op.as_str(), r.canonical());
+    }
+    Ok(code)
+}
+
+// ── show capabilities ───────────────────────────────────────────────
+
+/// What a planned driver will do (design §4), shown until it is built.
+fn planned_caps(kind: &str) -> (SecretCaps, KeyCaps) {
+    let s = |dynamic, pam| SecretCaps { get: true, dynamic, pam_checkout: pam, store: false };
+    let none = SecretCaps::default();
+    let k = |wrap, generate, rotate, destroy, versions| KeyCaps { wrap, generate, rotate, destroy, versions };
+    match kind {
+        "bao" => (s(true, false), k(true, true, true, true, true)),
+        "cyberark-ccp" => (s(false, true), KeyCaps::default()),
+        "conjur" => (s(false, false), KeyCaps::default()),
+        "kmip" => (none, k(true, true, true, true, true)),
+        "pkcs11" => (none, k(true, true, false, true, false)),
+        "azure" | "aws" => (s(false, false), k(true, true, true, false, true)),
+        _ => (none, KeyCaps::default()),
+    }
+}
+
+fn show_capabilities(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
+    let backends = env.backends()?;
+    let list: Vec<Resolved> = match only {
+        Some(id) => vec![backends.resolve(id)?],
+        None => backends.all(),
+    };
+    let mut rows = Vec::new();
+    for b in &list {
+        let (status, secrets, keys) = match driver(env, b) {
+            Ok(d) => ("built".to_string(), d.capabilities(), KeyCaps::default()),
+            Err(SafeError::Refused(_)) => ("refused in this production build".to_string(), SecretCaps { get: true, store: true, ..Default::default() }, KeyCaps::default()),
+            Err(SafeError::NotBuilt { phase, .. }) => {
+                let (s, k) = planned_caps(&b.kind);
+                (format!("not built yet — {phase}"), s, k)
+            }
+            Err(e) => (format!("unusable: {e}"), SecretCaps::default(), KeyCaps::default()),
+        };
+        let about = KINDS.iter().find(|k| k.0 == b.kind).map(|k| k.2).unwrap_or_default();
+        rows.push(json!({
+            "backend": b.id, "kind": b.kind, "origin": b.origin, "driver": status, "about": about,
+            "secrets": secrets.names(), "keys": keys.names(),
+        }));
+    }
+    if json {
+        print_json(&json!({ "config": env.config_dir.join("backends.yaml"), "backends": rows }));
+        return Ok(0);
+    }
+    println!("backends of {}", env.config_dir.join("backends.yaml").display());
+    for r in &rows {
+        let names = |k: &str| r[k].as_array().map(|a| a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", ")).filter(|s| !s.is_empty()).unwrap_or_else(|| "—".into());
+        println!();
+        println!("  {}  ({}, {})", r["backend"].as_str().unwrap_or_default(), r["kind"].as_str().unwrap_or_default(), r["origin"].as_str().unwrap_or_default());
+        println!("    driver   {}", r["driver"].as_str().unwrap_or_default());
+        println!("    about    {}", r["about"].as_str().unwrap_or_default());
+        println!("    secrets  {}", names("secrets"));
+        println!("    keys     {}", names("keys"));
+    }
+    Ok(0)
+}
+
+// ── render manifest ─────────────────────────────────────────────────
+
+/// OpenBao / Vault capabilities an operation needs on its path.
+fn bao_capabilities(op: Operation) -> &'static [&'static str] {
+    match op {
+        Operation::Get | Operation::Probe | Operation::Lease | Operation::Checkout => &["read"],
+        Operation::Store => &["create", "update"],
+        Operation::Renew | Operation::Revoke | Operation::Checkin => &["update"],
+        Operation::GenerateDek | Operation::Unwrap | Operation::Rewrap | Operation::Rotate => &["update"],
+        Operation::Destroy => &["delete"],
+    }
+}
+
+/// A policy path pattern as an OpenBao path: a `*` segment inside the path
+/// is `+` (one segment), a trailing `*` stays (OpenBao's prefix glob); a `*`
+/// inside a segment cannot be said exactly — kept, and marked `(widen)`.
+fn bao_path(path: &str) -> String {
+    let segs: Vec<&str> = path.split('/').collect();
+    let n = segs.len();
+    let mut inexact = false;
+    let out: Vec<String> = segs
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            if *s == "*" && i + 1 < n {
+                "+".to_string()
+            } else {
+                let body = if i + 1 == n { s.strip_suffix('*').unwrap_or(s) } else { s };
+                inexact |= body.contains('*');
+                s.to_string()
+            }
+        })
+        .collect();
+    let p = out.join("/");
+    if inexact {
+        format!("{p} (widen: OpenBao globs only at the end)")
+    } else {
+        p
+    }
+}
+
+fn render_manifest(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
+    let policy = env.policy()?;
+    let backends = env.backends()?;
+    let default_ops: Vec<Operation> = Operation::ALL.iter().copied().filter(|o| !o.destructive()).collect();
+    let mut by_backend: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    let mut bao: BTreeMap<String, BTreeMap<String, BTreeMap<String, Vec<&str>>>> = BTreeMap::new();
+    for (i, rule) in policy.policy.iter().enumerate() {
+        let rest = rule.refs.trim_start_matches(safe_core::reference::SCHEME);
+        let (backend, path) = rest.split_once('/').unwrap_or((rest, ""));
+        if only.is_some_and(|o| o != backend) {
+            continue;
+        }
+        let ops = if rule.operations.is_empty() { &default_ops } else { &rule.operations };
+        let principals: Vec<String> = if rule.principals.is_empty() { vec!["*".into()] } else { rule.principals.clone() };
+        by_backend.entry(backend.to_string()).or_default().push(json!({
+            "rule": i + 1,
+            "paths": path,
+            "principals": principals,
+            "operations": ops.iter().map(|o| o.as_str()).collect::<Vec<_>>(),
+            "require": serde_json::to_value(&rule.require).unwrap_or_default(),
+            "break_glass": rule.break_glass,
+        }));
+        let kind = backends.resolve(backend).map(|b| b.kind).unwrap_or_default();
+        if kind == "bao" || kind == "vault-kv" {
+            for p in &principals {
+                let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default().entry(bao_path(path)).or_default();
+                for o in ops {
+                    for c in bao_capabilities(*o) {
+                        if !caps.contains(c) {
+                            caps.push(c);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut doc = serde_json::Map::new();
+    for (backend, entries) in &by_backend {
+        let resolved = backends.resolve(backend).ok();
+        let mut b = serde_json::Map::new();
+        b.insert("kind".into(), json!(resolved.as_ref().map(|r| r.kind.as_str()).unwrap_or("unknown — not configured")));
+        b.insert("needs".into(), json!(entries));
+        if let Some(pols) = bao.get(backend) {
+            let mut out = serde_json::Map::new();
+            for (principal, paths) in pols {
+                let bare = principal.trim_start_matches("svc:").replace('*', "any");
+                let name = if bare.starts_with("ao-") { bare } else { format!("ao-{bare}") };
+                out.insert(name, json!({ "principal": principal, "paths": paths.iter().map(|(p, c)| json!({ "path": p, "capabilities": c })).collect::<Vec<_>>() }));
+            }
+            b.insert("openbao_policies".into(), Value::Object(out));
+        }
+        doc.insert(backend.clone(), Value::Object(b));
+    }
+    let doc = json!({ "manifest": { "source": env.config_dir.join("policy.yaml"), "mode": "manifest", "backends": doc } });
+    if json {
+        print_json(&doc);
+    } else {
+        print!("# What AO needs inside each backend, from AO's policy — created by the backend's owners\n# (OpenBao paths as AO references them; a KV v2 mount inserts /data/, a `+` is one segment).\n{}", serde_yaml::to_string(&doc).unwrap_or_default());
+    }
+    if by_backend.is_empty() {
+        eprintln!("aoex safe: the policy names no reference{} — nothing to render", only.map(|o| format!(" of backend {o}")).unwrap_or_default());
+    }
+    Ok(0)
+}
+
+// ── set secret ──────────────────────────────────────────────────────
+
+fn set_secret(env: &Env, input: &str, reason: &str, dry: bool) -> R<u8> {
+    let r = SecretRef::parse_any(input)?;
+    let b = env.backends()?.resolve(r.backend())?;
+    let ctx = AccessContext::new(caller(), Channel::Cli, reason);
+    let ev = Event::of(&r, Operation::Store, &ctx);
+    let fail = |e: SafeError| -> R<u8> {
+        audit(env, ev.clone().result(e.outcome(), &e.to_string()))?;
+        if dry {
+            eprintln!("aoex safe set secret: DRY RUN: the run would be refused — {e}");
+        } else {
+            eprintln!("aoex safe: {e}");
+        }
+        Ok(e.exit_code())
+    };
+    let allowed = match env.policy()?.decide(&r, Operation::Store, &ctx) {
+        Ok(a) => a,
+        Err(e) => return fail(e),
+    };
+    let d = match driver(env, &b) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    if !d.capabilities().store {
+        let _ = pollster::block_on(d.store(&r, Secret::from_vec(vec![0]), &ctx)).map_err(fail);
+        return Ok(2);
+    }
+    if dry {
+        audit(env, ev.result("dry-run", &format!("rule {}", allowed.rule)))?;
+        eprintln!("aoex safe set secret: DRY RUN: nothing changed — set secret {}: would store the value from stdin through {} ({}), allowed by rule {}", r.canonical(), b.id, b.kind, allowed.rule);
+        return Ok(0);
+    }
+    let mut buf = Zeroizing::new(Vec::new());
+    std::io::stdin().read_to_end(&mut buf).map_err(|e| SafeError::io("stdin", e))?;
+    if buf.last() == Some(&b'\n') {
+        buf.pop();
+        if buf.last() == Some(&b'\r') {
+            buf.pop();
+        }
+    }
+    match pollster::block_on(d.store(&r, Secret::from_zeroizing(buf), &ctx)) {
+        Ok(()) => {
+            audit(env, ev.result("ok", &format!("rule {}", allowed.rule)))?;
+            println!("stored {} in {} ({})", r.canonical(), b.id, b.kind);
+            Ok(0)
+        }
+        Err(e) => fail(e),
+    }
+}
+
+// ── rotate key ──────────────────────────────────────────────────────
+
+fn rotate_key(env: &Env, input: &str, reason: &str, ticket: Option<String>, dry: bool) -> R<u8> {
+    let k = KeyRef::parse(input)?;
+    let mut ctx = AccessContext::new(caller(), Channel::Cli, reason);
+    ctx.ticket = ticket;
+    let ev = Event::of(k.reference(), Operation::Rotate, &ctx);
+    if !dry {
+        let e = SafeError::NotBuilt { backend: k.backend().into(), kind: "keys-plane".into(), phase: "key rotation runs with the envelope encryption (Phase 2); --dry-run shows what it would do".into() };
+        audit(env, ev.result(e.outcome(), &e.to_string()))?;
+        return Err(e);
+    }
+    let b = env.backends()?.resolve(k.backend())?;
+    let refused = |e: SafeError| -> R<u8> {
+        audit(env, ev.clone().result("dry-run", &e.to_string()))?;
+        eprintln!("aoex safe rotate key: DRY RUN: the run would be refused — {e}");
+        Ok(e.exit_code())
+    };
+    let allowed = match env.policy()?.decide(k.reference(), Operation::Rotate, &ctx) {
+        Ok(a) => a,
+        Err(e) => return refused(e),
+    };
+    // no keys-plane driver is built in Phase 0: the backend's kind says when
+    let phase = match kind_status(&b.kind) {
+        Some(Status::Planned(p)) => p.to_string(),
+        _ => "the keys plane of this kind is not built — key drivers come with Phase 1 (bao Transit) and Phase 3 (kmip, pkcs11)".into(),
+    };
+    let (_, caps) = planned_caps(&b.kind);
+    println!("rotate key {}", k.canonical());
+    println!("  backend   {} ({}, {})", b.id, b.kind, b.origin);
+    println!("  policy    allowed by rule {}", allowed.rule);
+    println!("  would     create a new version of the KEK in {}; new packages wrap under it; old packages keep working until `rewrap` re-wraps their data keys (the data is not re-encrypted)", b.id);
+    println!("  driver    {}", if caps.rotate { format!("rotation planned — {phase}") } else { format!("this kind cannot rotate ({phase})") });
+    refused(SafeError::NotBuilt { backend: b.id.clone(), kind: b.kind.clone(), phase })
+}
+
+// ── list events ─────────────────────────────────────────────────────
+
+fn list_events(env: &Env, pattern: Option<&str>, since: Option<&str>, json: bool) -> R<u8> {
+    let (events, breaks) = safe_audit::read(&env.ao_data).map_err(|e| SafeError::Io { at: "the audit".into(), message: e })?;
+    let shown: Vec<&Event> = events.iter().filter(|e| pattern.is_none_or(|p| safe_policy::glob(p, &e.reference))).filter(|e| since.is_none_or(|s| e.ts.as_str() >= s)).collect();
+    if json {
+        print_json(&json!({ "audit": safe_audit::path(&env.ao_data), "events": shown, "chain_breaks": breaks }));
+    } else {
+        if shown.is_empty() {
+            println!("no events in {}", safe_audit::path(&env.ao_data).display());
+        }
+        for e in &shown {
+            let job = if e.job.is_empty() { String::new() } else { format!(" job={}", e.job) };
+            println!("{}  {:<11} {:<8} {:<20} {}{}  {}", e.ts, e.result, e.operation, e.principal, e.reference, job, e.detail);
+        }
+    }
+    if !breaks.is_empty() {
+        eprintln!("aoex safe: the audit's hash chain is broken at line(s) {} — a line was removed or edited", breaks.iter().map(|b| b.to_string()).collect::<Vec<_>>().join(", "));
+        return Ok(1);
+    }
+    Ok(0)
+}
+
+// ── generators ──────────────────────────────────────────────────────
+
+/// `gen-specs-cli` — the CLI surface spec from the live clap tree, the
+/// policy verbs included as the man pages carry them.
+fn gen_specs_cli(out: &Path) -> R<()> {
+    use clap::CommandFactory;
+    let cmd = command_spec::clap_bridge::with_policy(Cli::command(), "safe");
+    let spec = command_spec::clap_bridge::dump(&cmd, "safe", "aoex-safe", false);
+    let head = "\
+# `safe` — CLI surface spec: the valid commands at every level (a
+# level's children live under its `commands:` wrapper) and every
+# parameter (help/type/default/env/possible values).
+# Generated by the binary's gen-specs-cli verb from the live clap tree —
+# the Rust source stays the single definition. Regenerate after any CLI
+# surface change (like gen-man).
+";
+    let io = |e: String| SafeError::Io { at: out.display().to_string(), message: e };
+    let yaml = spec.to_spec_yaml().map_err(|e| io(e.to_string()))?;
+    let yaml = command_spec::stamp_kind_markers(&yaml, &[], &[]);
+    if let Some(parent) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| io(e.to_string()))?;
+    }
+    std::fs::write(out, format!("{head}{yaml}")).map_err(|e| io(e.to_string()))?;
+    println!("wrote {}", out.display());
+    Ok(())
+}
+
+fn gen_man(out: &Path) -> R<()> {
+    use clap::CommandFactory;
+    let io = |e: std::io::Error| SafeError::io(out.display(), e);
+    std::fs::create_dir_all(out).map_err(io)?;
+    fn write(cmd: &clap::Command, name: &str, out: &Path) -> std::io::Result<()> {
+        let mut buf = Vec::new();
+        clap_mangen::Man::new(cmd.clone().name(name.to_string())).render(&mut buf)?;
+        std::fs::write(out.join(format!("{name}.1")), buf)?;
+        for sub in cmd.get_subcommands().filter(|s| !s.is_hide_set()) {
+            write(sub, &format!("{name}-{}", sub.get_name()), out)?;
+        }
+        Ok(())
+    }
+    write(&command_spec::clap_bridge::with_policy(Cli::command(), "safe"), "aoex-safe", out).map_err(io)
+}

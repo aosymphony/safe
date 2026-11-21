@@ -1,0 +1,31 @@
+[package]
+name = "aoex-safe"
+version = "1.0.0"
+edition = "2021"
+description = "aoex safe — secrets and keys by reference: test ref, check access, show capabilities, render manifest, set secret (development driver), rotate key (dry run), list events"
+license = "Proprietary"
+publish = false
+
+[[bin]]
+name = "aoex-safe"
+path = "src/main.rs"
+
+[dependencies]
+# THE FLEET POLICY: set | get policy, --policy P | none, the default policy
+command-spec.workspace = true
+safe-core.workspace = true
+safe-policy.workspace = true
+safe-audit.workspace = true
+safe-drv-file.workspace = true
+safe-drv-prvd.workspace = true
+clap.workspace = true
+clap_mangen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+pollster.workspace = true
+zeroize.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

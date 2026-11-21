@@ -1,0 +1,51 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe 1  "aoex-safe 1.0.0" 
+.SH NAME
+aoex\-safe \- Secrets and keys by reference: test a reference, check an access, show the backends\*(Aq capabilities, render what AO needs inside each backend
+.SH SYNOPSIS
+\fBaoex safe\fR [\fB\-\-config\-dir\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Secrets and keys by reference: test a reference, check an access, show the backends\*(Aq capabilities, render what AO needs inside each backend.
+.PP
+A reference names where a secret or a key is — never its value: `safe://<backend>/<path>[#<field>]` (`safe://bao/kv/ao/storage/ontap\-prod01#password`); the legacy forms `env:NAME`, `file:/path` and `vault:<connection>/<path>#<field>` are the same model (`safe://env/NAME`, `safe://plain/path`, `safe://<connection>/<path>#<field>`).
+.SH OPTIONS
+.TP
+\fB\-\-config\-dir\fR \fI<DIR>\fR
+The configuration directory: backends.yaml and policy.yaml (default: $AO_HOME/config/safe)
+.RS
+May also be specified with the \fBAO_SAFE_CONFIG_DIR\fR environment variable. 
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+aoex\-safe\-test(1)
+Test: ref — parse a reference, find its backend, check the policy and read the value once without showing it
+.TP
+aoex\-safe\-check(1)
+Check: access — would AO\*(Aqs policy allow this operation on this reference, for this principal, in this job?
+.TP
+aoex\-safe\-show(1)
+Show: capabilities — the backends of this estate, their kinds, what each can do and which drivers are built
+.TP
+aoex\-safe\-render(1)
+Render: manifest — what AO needs inside each backend (paths, principals, operations), from the policy
+.TP
+aoex\-safe\-set(1)
+Set: secret — store a value read from stdin (the development driver only; a vault is written by its owners)
+.TP
+aoex\-safe\-rotate(1)
+Rotate: key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
+.TP
+aoex\-safe\-list(1)
+List: events — the audit of every access, hash\-chained
+.TP
+aoex\-safe\-get(1)
+Show the stored parameter policies (`get policy`)
+.SH VERSION
+v1.0.0

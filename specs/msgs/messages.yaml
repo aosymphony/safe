@@ -1,0 +1,35 @@
+# SAFE message catalog — the family's numbered messages (ao-msgh
+# doctrine: the catalog IS the implementation). Message id:
+# SAFE<NNNN><severity>.
+#   8000-8099  the shared policy command (ao-clap policy-lib, every family)
+family: safe
+
+# EVERY MESSAGE IS PREFIXED BY ITS COMMAND AND SUB-COMMAND (msgh renders
+# `<command> <sub>: ` in front of the text).
+messages:
+  # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
+  # every family) ─────────────────────────────────────────────────
+  8001:
+    severity: E
+    text: "no policy stored for {family} (in {dir}) — `aoex {family} set policy --name <policy> --command <command> …` stores one"
+  8002:
+    severity: E
+    text: "missing needed parameter(s): {flags} — {hint}"
+  8003:
+    severity: W
+    text: "--{flag}: the value {policy_value} of policy {policy} is overridden by {value} (given on the call)"
+  8004:
+    severity: E
+    text: "`policy define` is gone — `set policy` defines a policy: {usage}"
+
+  # ── the dry run (ao-clap command-spec dry_run; block 8120-8129 in
+  # every family) ──────────────────────────────────────────────────
+  8120:
+    severity: I
+    text: "DRY RUN: nothing changed — {command}: {summary}"
+  8121:
+    severity: I
+    text: "DRY RUN: would run {what}"
+  8122:
+    severity: E
+    text: "DRY RUN: the run would be refused — {reason}"

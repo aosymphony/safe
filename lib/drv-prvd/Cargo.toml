@@ -1,0 +1,18 @@
+[package]
+name = "safe-drv-prvd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the legacy references wrapped: env:NAME, file:/path (prvd-conn) and vault:<connection>/<path>#<field> (aoex-prvd secret read) behind the SecretBackend trait"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+async-trait.workspace = true
+prvd-conn.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+tempfile.workspace = true

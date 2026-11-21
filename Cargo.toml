@@ -1,0 +1,39 @@
+# Workspace for the safe family: SECRETS AND KEYS — AO components hold
+# references (safe://<backend>/<path>#<field>), never values; safe resolves
+# them through the vault, PAM or key manager each estate configures, checks
+# AO's access policy and records every access.
+[workspace]
+resolver = "2"
+members = ["lib/core", "lib/policy", "lib/audit", "lib/drv-file", "lib/drv-prvd", "cli"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "Proprietary"
+readme = "README.md"
+
+[workspace.dependencies]
+safe-core = { path = "lib/core" }
+safe-policy = { path = "lib/policy" }
+safe-audit = { path = "lib/audit" }
+safe-drv-file = { path = "lib/drv-file" }
+safe-drv-prvd = { path = "lib/drv-prvd" }
+# the key plane's primitives are fndn's (AES-256-GCM, the envelope, the
+# stream format, the key-provider seam) — no second crypto stack
+fndn-crypto = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.0.83" }
+# the legacy reference forms env: · file: · vault: are prvd's, wrapped
+prvd-conn = { git = "https://github.com/aosymphony/prvd.git", tag = "v1.0.83" }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.83", features = ["clap-bridge"] }
+async-trait = "0.1"
+secrecy = "0.10"
+zeroize = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
+libc = "0.2"
+pollster = "0.3"
+clap = { version = "4", features = ["derive", "env", "string"] }
+clap_mangen = "0.2"
+tempfile = "3"

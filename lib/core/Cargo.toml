@@ -1,0 +1,24 @@
+[package]
+name = "safe-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the core: safe:// references (and the legacy env: · file: · vault: forms mapped onto them), the SecretBackend and KeyBackend traits, AccessContext, errors, the memory-safety types (no Debug, Display or serde of a value) and the worker hardening (no core dumps)"
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+secrecy.workspace = true
+zeroize.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_yaml.workspace = true
+libc.workspace = true
+fndn-crypto.workspace = true
+# prvd's rule of a secret-like setting name (is_secret_like) — one list
+prvd-conn.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,33 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-test-ref 1  "aoex-safe-test-ref " 
+.SH NAME
+aoex\-safe\-test\-ref \- Test a reference: parse it, find its backend, check the policy and read the value once without showing it
+.SH SYNOPSIS
+\fBaoex\-safe\-test\-ref\fR [\fB\-\-reason\fR] [\fB\-\-job\-id\fR] [\fB\-\-job\-kind\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
+.SH DESCRIPTION
+Test a reference: parse it, find its backend, check the policy and read the value once without showing it.
+.PP
+The reference is parsed (a legacy form is shown with its canonical one), its backend found (configured, built in, or a prvd vault connection), AO\*(Aqs policy asked for the operation `probe` with you as the principal on the command line, and the driver reads the value and drops it at once. The value is never printed. Every test is a line in the audit. Exit 0 readable, 1 the backend failed or has no such value, 2 a malformed reference or a driver not built yet, 3 refused by policy (or the development driver in a production build).
+.SH OPTIONS
+.TP
+\fB\-\-reason\fR \fI<REASON>\fR [default: test ref]
+Why — recorded in the audit
+.TP
+\fB\-\-job\-id\fR \fI<JOB_ID>\fR
+The job this test is for (its run id), recorded in the audit
+.RS
+May also be specified with the \fBAO_RUN_ID\fR environment variable. 
+.RE
+.TP
+\fB\-\-job\-kind\fR \fI<JOB_KIND>\fR
+The job\*(Aqs kind (`prot.backup`): the policy\*(Aqs job_kind
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+<\fIREFERENCE\fR>
+The reference: safe://<backend>/<path>[#<field>], env:NAME, file:/path or vault:<connection>/<path>#<field>

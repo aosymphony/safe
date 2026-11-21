@@ -1,0 +1,23 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-set 1  "aoex-safe-set " 
+.SH NAME
+aoex\-safe\-set \- Set: secret — store a value read from stdin (the development driver only; a vault is written by its owners)
+.SH SYNOPSIS
+\fBaoex\-safe\-set\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Set: secret — store a value read from stdin (the development driver only; a vault is written by its owners)
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-safe\-set\-policy(1)
+Set a parameter policy as its next version
+.TP
+aoex\-safe\-set\-secret(1)
+Store a secret read from stdin — the development driver only
+.TP
+aoex\-safe\-set\-help(1)
+Print this message or the help of the given subcommand(s)

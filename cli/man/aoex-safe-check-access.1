@@ -1,0 +1,58 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-check-access 1  "aoex-safe-check-access " 
+.SH NAME
+aoex\-safe\-check\-access \- Check an access against AO\*(Aqs policy: allowed by which rule, or refused and why
+.SH SYNOPSIS
+\fBaoex\-safe\-check\-access\fR [\fB\-\-operation\fR] [\fB\-\-principal\fR] [\fB\-\-assurance\fR] [\fB\-\-job\-id\fR] [\fB\-\-job\-kind\fR] [\fB\-\-ticket\fR] [\fB\-\-approver\fR] [\fB\-\-channel\fR] [\fB\-\-break\-glass\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
+.SH DESCRIPTION
+Check an access against AO\*(Aqs policy: allowed by which rule, or refused and why.
+.PP
+Evaluates the policy (`policy.yaml`) for one request — the reference, the operation, the principal, the job, the assurance, the approvers, the ticket, the channel — and names the rule that allows it or the requirements that failed. Nothing is read from a backend and nothing is recorded: it is the question, not the access. Exit 0 allowed, 3 refused, 2 a malformed request.
+.SH OPTIONS
+.TP
+\fB\-\-operation\fR \fI<OPERATION>\fR [default: get]
+The operation: get · probe · store · lease · renew · revoke · checkout · checkin · generate\-dek · unwrap · rotate · rewrap · destroy
+.TP
+\fB\-\-principal\fR \fI<PRINCIPAL>\fR
+The principal: an account name, or svc:<name> for a service account (default: you)
+.TP
+\fB\-\-assurance\fR \fI<ASSURANCE>\fR [default: aal1]
+The principal\*(Aqs assurance: aal1 · aal2 · aal3
+.TP
+\fB\-\-job\-id\fR \fI<JOB_ID>\fR
+The job\*(Aqs id
+.TP
+\fB\-\-job\-kind\fR \fI<JOB_KIND>\fR
+The job\*(Aqs kind (`prot.backup`)
+.TP
+\fB\-\-ticket\fR \fI<TICKET>\fR
+A change or incident reference
+.TP
+\fB\-\-approver\fR \fI<ACCOUNT>\fR
+An approver (four eyes); repeat for more
+.TP
+\fB\-\-channel\fR \fI<CHANNEL>\fR [default: worker]
+Where the value would go: worker · cli · gui
+.TP
+\fB\-\-break\-glass\fR [\fI<BREAK_GLASS>\fR] [default: false]
+The break\-glass path
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+<\fIREFERENCE\fR>
+The reference (any form)

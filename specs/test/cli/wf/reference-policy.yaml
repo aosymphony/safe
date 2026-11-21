@@ -1,0 +1,75 @@
+# AO workflow — scenario: reference-policy
+#
+# REFERENCES AND THE POLICY in a scratch estate (AO_HOME and AO_DATA under
+# the case's own directory — never the operator's): a legacy env: reference
+# is tested (its canonical form shown, the value never), an access is
+# allowed by its rule and refused for the wrong job, a value is never
+# released to the command line, the backends' capabilities and the
+# manifest are shown, and a key rotation is a dry run only.
+name: reference-policy
+description: |-
+  Scenario: a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n'
+    'policy:'
+    '  - refs: "safe://env/SAFE_SC_*"'
+    '    operations: [probe]'
+    '  - refs: "safe://bao/database/creds/oracle-*"'
+    '    principals: ["svc:ao-prot-worker"]'
+    '    require: { job_kind: ["prot.backup"] }'
+    '  - refs: "safe://bao/kek/*"'
+    '    operations: [rotate]'
+    '    require: { assurance: aal3, approval: dual, ticket: true }'
+    > "${AO_HOME}/config/safe/policy.yaml"
+- name: a-legacy-reference-tested
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    SAFE_SC_PASS=sc-value-1 aoex safe test ref env:SAFE_SC_PASS > "${WORK}/test.txt";
+    grep -q 'safe://env/SAFE_SC_PASS' "${WORK}/test.txt";
+    grep -q 'readable' "${WORK}/test.txt";
+    ! grep -q 'sc-value-1' "${WORK}/test.txt";
+    ! grep -q 'sc-value-1' "${AO_DATA}/state/safe/audit.jsonl"
+- name: the-policy-allows-and-refuses
+  depends_on: [a-legacy-reference-tested]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    aoex safe check access safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind prot.backup > "${WORK}/allow.txt";
+    grep -q '^allowed' "${WORK}/allow.txt";
+    rc=0; aoex safe check access safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind migr.copy > "${WORK}/deny.txt" || rc=$?;
+    test "$rc" -eq 3 && grep -q 'the job is migr.copy' "${WORK}/deny.txt";
+    rc=0; aoex safe check access safe://bao/database/creds/oracle-rman --operation get --channel cli > "${WORK}/cli.txt" || rc=$?;
+    test "$rc" -eq 3 && grep -q 'released only to a worker' "${WORK}/cli.txt"
+- name: capabilities-and-manifest
+  depends_on: [the-policy-allows-and-refuses]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    aoex safe show capabilities > "${WORK}/caps.txt";
+    grep -q 'not built yet' "${WORK}/caps.txt";
+    grep -q 'plain' "${WORK}/caps.txt";
+    aoex safe render manifest --backend bao > "${WORK}/manifest.yaml";
+    grep -q 'openbao_policies' "${WORK}/manifest.yaml";
+    grep -q 'database/creds/oracle-\*' "${WORK}/manifest.yaml"
+- name: rotate-key-is-a-dry-run
+  depends_on: [capabilities-and-manifest]
+  command: >-
+    unset AO_SAFE_CONFIG_DIR;
+    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y 2> "${WORK}/rot.err" || rc=$?;
+    test "$rc" -eq 2 && grep -q 'Phase 2' "${WORK}/rot.err" || exit 1;
+    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --dry-run > "${WORK}/dry.out" 2> "${WORK}/dry.err" || rc=$?;
+    test "$rc" -eq 3 && grep -q 'DRY RUN: the run would be refused' "${WORK}/dry.err"

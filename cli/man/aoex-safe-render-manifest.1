@@ -1,0 +1,21 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-render-manifest 1  "aoex-safe-render-manifest " 
+.SH NAME
+aoex\-safe\-render\-manifest \- Render the manifest: what AO needs inside each backend
+.SH SYNOPSIS
+\fBaoex\-safe\-render\-manifest\fR [\fB\-\-backend\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Render the manifest: what AO needs inside each backend.
+.PP
+From the policy: per backend, the path patterns AO uses, which principals use them and for which operations — the least\-privilege setup the backend\*(Aqs owners create (manifest mode, the default for banks). For an OpenBao / Vault backend (kinds bao, vault\-kv) also the policy paths with their capabilities, one policy per principal. YAML, for the customer\*(Aqs team.
+.SH OPTIONS
+.TP
+\fB\-\-backend\fR \fI<BACKEND>\fR
+One backend id (default: every backend the policy names)
+.TP
+\fB\-\-json\fR
+JSON instead of YAML
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

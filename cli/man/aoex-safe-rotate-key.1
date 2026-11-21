@@ -1,0 +1,37 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-rotate-key 1  "aoex-safe-rotate-key " 
+.SH NAME
+aoex\-safe\-rotate\-key \- Rotate a key\-encryption key — the dry run
+.SH SYNOPSIS
+\fBaoex\-safe\-rotate\-key\fR [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
+.SH DESCRIPTION
+Rotate a key\-encryption key — the dry run.
+.PP
+A new version of the KEK in its backend; new packages use it, old ones keep working until a rewrap job re\-wraps their data keys. This build answers the dry run: the key reference, its backend and driver, AO\*(Aqs policy for rotate (a rule must name it). The rotation itself comes with the envelope encryption (Phase 2): without \-\-dry\-run the command says so (exit 2).
+.SH OPTIONS
+.TP
+\fB\-\-reason\fR \fI<REASON>\fR [default: rotate key]
+Why — recorded in the audit
+.TP
+\fB\-\-ticket\fR \fI<TICKET>\fR
+A change reference
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: what the rotation would do and whether it would be allowed; nothing changes
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+<\fIKEY_REFERENCE\fR>
+The KEK\*(Aqs reference: safe://<backend>/<path>

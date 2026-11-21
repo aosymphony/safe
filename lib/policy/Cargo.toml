@@ -1,0 +1,13 @@
+[package]
+name = "safe-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — AO's access policy over references: which principal may use which reference, for which operation, in which job, with which assurance, approval and ticket; fail closed"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+serde.workspace = true
+serde_yaml.workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "safe-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the audit event of every secret and key access (never a value) into the family's hash-chained audit file and, inside a workflow run, the run journal's audit"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
