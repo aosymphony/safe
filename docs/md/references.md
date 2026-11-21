@@ -52,3 +52,12 @@ safe takes them as spellings of the same model — one reference model, not a se
 - A prvd connection file references its secret fields as `<field>_file`, `<field>_env` or `<field>_ref`; a `_ref` value uses fndn's key-provider grammar (`keyfile:`, `vault-kv:`, `vault-transit:`).
 - fndn-crypto's key providers (`keyfile:PATH`, `vault-transit:KEY`, `vault-kv:PATH`) select the key that wraps a package's data key (`pkmg --encryption-key`, `AO_ENCRYPTION_KEY`).
 - These forms stay accepted where they are; how safe takes them over is [secrets-today.md](secrets-today.md) §3.
+
+## 4. The rule in the pipeline
+
+- The fleet gate `check-secret-values` (op/ao `gate/check-secret-values.py`, declared in `specs/gates/check-secret-values.yaml`) refuses a secret-looking value in a config file of any live checkout.
+- A key named like a secret (prvd's list) must hold a reference, an interpolation, a path, a placeholder or nothing.
+- A PEM private key, a well-known token shape (AWS, GitHub, Slack, Vault/OpenBao, Google, JSON Web Token) and a URL with a password are findings anywhere.
+- Test fixtures (`specs/test/`, `tests/`, `fixtures/`) get the private-key and token rules only: a scenario's deliberately fake password is no configuration.
+- A reviewed line passes with `# safe-scan: allow <why>`.
+- A finding names the key, the rule and the value's length — never the value.
