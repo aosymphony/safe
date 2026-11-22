@@ -1,0 +1,43 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example docs
+#
+# `aoex safe docs`: the family's documents — installed with it, else the
+# checkout's — listed by name and title, and one of them printed (`--name
+# references`). A name that is no document is exit 1.
+
+name: docs
+kind: atomic
+group: execute
+card: docs
+description: |-
+  List safe's documents, print one by name, and an unknown name refused (exit 1).
+runner: shell
+variables:
+  JSON: 'false'  # --json: text
+  NAME: ''       # --name: empty — the list; the second step names `references`
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+- name: the-documents
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe docs --json "${JSON}" --name "${NAME}" | tee "${WORK}/docs.txt"; grep -q '^references ' "${WORK}/docs.txt"
+- name: one-document
+  depends_on: [the-documents]
+  command: >-
+    aoex safe docs --name references | head -12 | tee "${WORK}/references.txt"; grep -q '# References' "${WORK}/references.txt"
+- name: an-unknown-name
+  depends_on: [one-document]
+  command: >-
+    rc=0; aoex safe docs --name no-such-document 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err"; test "$rc" -eq 1

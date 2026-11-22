@@ -1,0 +1,50 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example render-manifest
+#
+# WHAT AO NEEDS INSIDE EACH BACKEND, for the backend's owners: `aoex safe
+# render manifest` turns AO's access policy into the list of paths,
+# principals, operations and requirements per backend — and, for an OpenBao,
+# the policies to create per service account (`ao-prot-worker`: read and
+# update on database/creds/oracle-*). AO changes nothing in the backend; the
+# vault team applies the manifest. One backend alone with --backend, JSON with
+# --json; a backend the policy names no reference of renders nothing.
+
+name: render-manifest
+kind: atomic
+group: execute
+card: render manifest
+description: |-
+  The policy as a manifest per backend — paths, principals, operations, requirements, and the OpenBao policies per service account — as YAML and JSON, one backend alone, and a backend without references.
+runner: shell
+variables:
+  BACKEND: ''    # --backend: empty — every backend; a later step names one
+  JSON: 'false'  # --json: YAML text; a later step shows the JSON
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' '  - refs: "safe://bao/kv/ao/*"' '    principals: ["svc:ao-*"]' '    break_glass: true' '    note: break-glass access to AO own secrets' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: render-manifest
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe render manifest --backend "${BACKEND}" --json "${JSON}" | tee "${WORK}/manifest.yaml";
+    grep -q 'openbao_policies' "${WORK}/manifest.yaml" && grep -q 'ao-prot-worker' "${WORK}/manifest.yaml" && grep -q 'paths: database/creds/oracle-\*' "${WORK}/manifest.yaml"
+- name: one-backend-as-json
+  depends_on: [render-manifest]
+  # what the OpenBao team gets: the policies per principal
+  command: >-
+    aoex safe render manifest --backend bao --json true > "${WORK}/bao.json";
+    python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["manifest"]["backends"]["bao"]["openbao_policies"]; [print(n, v["principal"], [(x["path"], x["capabilities"]) for x in v["paths"]]) for n, v in p.items()]' "${WORK}/bao.json"
+- name: a-backend-without-references
+  depends_on: [one-backend-as-json]
+  command: >-
+    aoex safe render manifest --backend kmip 2>&1 | tee "${WORK}/kmip.txt"; grep -q 'names no reference of backend kmip' "${WORK}/kmip.txt"

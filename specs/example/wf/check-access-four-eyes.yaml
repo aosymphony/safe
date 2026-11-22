@@ -1,0 +1,69 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example check-access-four-eyes
+#
+# THE STRONG REQUIREMENTS of a rule: assurance, four eyes, a ticket — and the
+# break-glass path. Rotating a key-encryption key needs aal3, an approver who
+# is NOT the principal, and a change reference: each missing piece is named in
+# the refusal, and approving one's own request is no approval. AO's own
+# secrets have a break-glass rule: the normal request is refused, the
+# break-glass request is allowed and marked "reviewed afterwards".
+
+name: check-access-four-eyes
+kind: atomic
+group: execute
+card: check access
+description: |-
+  A key rotation that needs aal3, a second person and a ticket — refused with every missing requirement, refused when the approver is the principal, allowed when all hold; and a break-glass rule.
+runner: shell
+variables:
+  REFERENCE: 'safe://bao/kek/acme/retention-10y'  # the reference (positional). A must
+  ACCOUNT: 'bob'                                  # --approver: the approver (four eyes): another account than the principal
+  ASSURANCE: 'aal3'                               # --assurance: the principal's assurance (aal1 · aal2 · aal3)
+  BREAK_GLASS: 'false'                            # --break-glass: false; a later step takes the break-glass path
+  CHANNEL: 'worker'                               # --channel: where the value would go — worker · cli · gui
+  JOB_ID: ''                                      # --job-id: empty — no job id
+  JOB_KIND: ''                                    # --job-kind: empty — no job kind
+  JSON: 'false'                                   # --json: text; a later step shows the JSON
+  OPERATION: 'rotate'                             # --operation: rotate — a new version of the key-encryption key
+  PRINCIPAL: 'alice'                              # --principal: an account, or svc:<name> for a service account
+  TICKET: 'CHG-1042'                              # --ticket: the change reference
+  WORK: ''                                        # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' '  - refs: "safe://bao/kv/ao/*"' '    principals: ["svc:ao-*"]' '    break_glass: true' '    note: break-glass access to AO own secrets' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: allowed
+  depends_on: [a-scratch-estate]
+  # alice at aal3, approved by bob, under CHG-1042: rule 1
+  command: >-
+    aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: alice rotate .* rule 1' "${WORK}/allowed.txt"
+- name: every-missing-requirement-is-named
+  depends_on: [allowed]
+  # aal2, nobody approved, no ticket: three reasons in one answer
+  command: >-
+    rc=0; aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance aal2 > "${WORK}/missing.txt" || rc=$?; cat "${WORK}/missing.txt";
+    test "$rc" -eq 3 && grep -q 'requires assurance aal3 (the principal has aal2)' "${WORK}/missing.txt" && grep -q 'four-eyes approval' "${WORK}/missing.txt"
+    && grep -q 'a ticket reference (none given)' "${WORK}/missing.txt"
+- name: approving-yourself-is-no-approval
+  depends_on: [every-missing-requirement-is-named]
+  # the approver must be another account
+  command: >-
+    rc=0; aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --approver "${PRINCIPAL}" --ticket "${TICKET}"
+    > "${WORK}/self.txt" || rc=$?; cat "${WORK}/self.txt"; test "$rc" -eq 3 && grep -q 'four-eyes approval by another account' "${WORK}/self.txt"
+- name: break-glass
+  depends_on: [approving-yourself-is-no-approval]
+  # the normal path is refused; the break-glass path is allowed and flagged for review
+  command: >-
+    set -e; rc=0; aoex safe check access safe://bao/kv/ao/fleet/signing-key --operation probe --principal svc:ao-wfen > "${WORK}/normal.txt" || rc=$?;
+    cat "${WORK}/normal.txt"; test "$rc" -eq 3;
+    aoex safe check access safe://bao/kv/ao/fleet/signing-key --operation probe --principal svc:ao-wfen --break-glass true --ticket INC-0077 | tee "${WORK}/bg.txt";
+    grep -q 'break-glass: reviewed afterwards' "${WORK}/bg.txt"

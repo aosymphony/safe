@@ -1,0 +1,56 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example test-ref-file
+#
+# THE LEGACY FORM `file:/path`: a secret in a file only its owner can read.
+# `aoex safe test ref` shows the canonical form (safe://plain/<path>), checks
+# the policy, reads the file once and drops the value. The file is made by
+# this run with a random value and mode 0600. The same file with mode 0644 is
+# REFUSED — a secret other accounts can read is not a secret — and a relative
+# path is no reference at all (exit 2).
+
+name: test-ref-file
+kind: atomic
+group: execute
+card: test ref
+description: |-
+  A file: reference tested — canonical form safe://plain/…, readable at mode 0600; the same file at 0644 refused (exit 1); a relative path malformed (exit 2).
+runner: shell
+variables:
+  REFERENCE: 'file:${WORK}/ontap-lab01.pw'  # the reference (positional): a file of mode 0600 (absolute path). A must
+  JOB_ID: ''                                # --job-id: empty — the run this example is (AO_RUN_ID), else no job
+  JOB_KIND: ''                              # --job-kind: empty — no job kind is claimed
+  JSON: 'false'                             # --json: text; a later step shows the JSON
+  REASON: 'example'                         # --reason: why — recorded in the audit
+  WORK: ''                                  # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the secret file of this run, and a rule for the files under its directory
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; ( umask 077; openssl rand -hex 12 > "${WORK}/ontap-lab01.pw" );
+    printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/*\"" '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: test-ref
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" | tee "${WORK}/test.txt";
+    grep -q '^backend  *plain (plain, built-in)' "${WORK}/test.txt" && grep -q '^result  *readable' "${WORK}/test.txt"
+    && ! grep -q "$(cat "${WORK}/ontap-lab01.pw")" "${WORK}/test.txt"
+- name: readable-by-others-is-refused
+  depends_on: [test-ref]
+  # chmod 644: the driver refuses to read it and says how to fix it
+  command: >-
+    chmod 644 "${WORK}/ontap-lab01.pw"; rc=0; aoex safe test ref "${REFERENCE}" > "${WORK}/loose.txt" || rc=$?; cat "${WORK}/loose.txt"; chmod 600 "${WORK}/ontap-lab01.pw";
+    test "$rc" -eq 1 && grep -q 'mode 0644' "${WORK}/loose.txt" && grep -q 'chmod 600' "${WORK}/loose.txt"
+- name: a-relative-path
+  depends_on: [readable-by-others-is-refused]
+  command: >-
+    rc=0; aoex safe test ref file:secrets/ontap.pw 2> "${WORK}/relative.err" || rc=$?; cat "${WORK}/relative.err";
+    test "$rc" -eq 2 && grep -q 'the path is absolute' "${WORK}/relative.err"

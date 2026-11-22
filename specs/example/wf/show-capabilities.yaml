@@ -1,0 +1,59 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example show-capabilities
+#
+# THE BACKENDS AND WHAT EACH CAN DO: `aoex safe show capabilities` lists every
+# backend of the estate — configured in backends.yaml (`dev`, a development
+# file store; `bao`, an OpenBao), built in (`env`, `plain`: the legacy forms) —
+# with its driver's status in THIS build and the operations it serves on the
+# secrets and the keys plane. A driver that is not built says so with its
+# phase. backends.yaml itself is held to safe's rule: a setting named like a
+# secret must be a reference — an inline value refuses the file — and the
+# built-in ids cannot be taken.
+
+name: show-capabilities
+kind: atomic
+group: execute
+card: show capabilities
+description: |-
+  Every backend with its kind, its driver's status in this build and its capabilities, as text and JSON, one backend alone; a backends.yaml with an inline secret and one that takes a built-in id refused.
+runner: shell
+variables:
+  BACKEND: ''    # the backend (positional): empty — all of them; a later step names one
+  JSON: 'false'  # --json: text; a later step shows the JSON
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; cat "${AO_HOME}/config/safe/backends.yaml"
+- name: show-capabilities
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe show capabilities "${BACKEND}" --json "${JSON}" | tee "${WORK}/caps.txt";
+    grep -q 'bao  (bao, configured)' "${WORK}/caps.txt" && grep -q 'not built yet — Phase 1' "${WORK}/caps.txt" && grep -q 'plain  (plain, built-in)' "${WORK}/caps.txt"
+- name: one-backend-as-json
+  depends_on: [show-capabilities]
+  command: >-
+    aoex safe show capabilities bao --json true > "${WORK}/bao.json";
+    python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))["backends"][0]; print(b["backend"], b["kind"], "secrets:", b["secrets"], "keys:", b["keys"])' "${WORK}/bao.json"
+- name: an-inline-secret-refuses-the-file
+  depends_on: [one-backend-as-json]
+  # a `token:` with a value (random, of this run) instead of token_file / token_env / a reference
+  command: >-
+    cp "${AO_HOME}/config/safe/backends.yaml" "${WORK}/backends.good"; printf '    token: %s\n' "$(openssl rand -hex 12)" >> "${AO_HOME}/config/safe/backends.yaml";
+    rc=0; aoex safe show capabilities 2> "${WORK}/inline.err" || rc=$?; cat "${WORK}/inline.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
+    test "$rc" -eq 1 && grep -q '`token` holds a secret inline' "${WORK}/inline.err"
+- name: a-built-in-id-cannot-be-configured
+  depends_on: [an-inline-secret-refuses-the-file]
+  command: >-
+    printf '%s\n' 'backends:' '  env:' '    kind: file' > "${AO_HOME}/config/safe/backends.yaml";
+    rc=0; aoex safe show capabilities 2> "${WORK}/builtin.err" || rc=$?; cat "${WORK}/builtin.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
+    test "$rc" -eq 1 && grep -q '`env` is built in' "${WORK}/builtin.err"

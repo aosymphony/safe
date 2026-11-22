@@ -1,0 +1,58 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example test-ref-malformed
+#
+# WHAT IS NO REFERENCE: `test ref` refuses a malformed reference with exit 2
+# and the reason — before any backend or policy is asked. A reference is never
+# URL-encoded and never a pattern: no space, no `..` segment, one `#` at most,
+# the scheme exactly `safe://`. A text that does not even start like a
+# reference is NOT ECHOED — only its length is named — so a value pasted by
+# mistake reaches neither the terminal nor a log.
+
+name: test-ref-malformed
+kind: atomic
+group: execute
+card: test ref
+description: |-
+  Six malformed references refused with exit 2 and the reason — a space, a `..` segment, two `#`, an upper-case scheme, a key reference with a field — and a pasted value that is not echoed.
+runner: shell
+variables:
+  REFERENCE: ''      # the reference (positional): set per case below. A must
+  JOB_ID: ''         # --job-id: empty — the run this example is (AO_RUN_ID), else no job
+  JOB_KIND: ''       # --job-kind: empty — no job kind is claimed
+  JSON: 'false'      # --json: text; a later step shows the JSON
+  REASON: 'example'  # --reason: why — recorded in the audit
+  WORK: ''           # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+- name: each-is-refused-with-its-reason
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e; refused() { rc=0; aoex safe test ref "$4" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    refused a-space        2 "the character ' ' in the path" 'safe://dev/app/my db#password';
+    refused dot-dot        2 'a `.` or `..` path segment'    'safe://dev/app/../other#password';
+    refused two-fields     2 'more than one `#`'             'safe://dev/app/db#password#old';
+    refused upper-case     2 'is no reference scheme'        'SAFE://dev/app/db';
+    refused relative-file  2 'the path is absolute'          'file:run/secrets/db'
+- name: a-pasted-value-is-not-echoed
+  depends_on: [each-is-refused-with-its-reason]
+  # someone pastes the secret instead of its reference: the answer names only its length
+  command: >-
+    v="$(openssl rand -hex 12)"; rc=0; aoex safe test ref "$v" > "${WORK}/pasted.txt" 2>&1 || rc=$?; cat "${WORK}/pasted.txt";
+    test "$rc" -eq 2 && grep -q '<24 characters, not shown>' "${WORK}/pasted.txt" && ! grep -q "$v" "${WORK}/pasted.txt"
+- name: a-key-reference-has-no-field
+  depends_on: [a-pasted-value-is-not-echoed]
+  # the keys plane takes safe://<backend>/<path> only
+  command: >-
+    rc=0; aoex safe rotate key 'safe://bao/kek/acme/retention-10y#v1' --dry-run true 2> "${WORK}/key.err" || rc=$?; cat "${WORK}/key.err";
+    test "$rc" -eq 2 && grep -q 'a key reference has no #field' "${WORK}/key.err"

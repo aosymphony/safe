@@ -1,0 +1,73 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example check-access-fail-closed
+#
+# FAIL CLOSED: what the policy does when nothing says yes. Without a
+# policy.yaml the policy has no rules and EVERYTHING is refused — an estate
+# that forgot its policy is locked, not open. With a policy, a reference no
+# rule names is refused; a rule lists its operations, and `rotate`, `destroy`
+# and `store` are never implied; a malformed reference or an unknown
+# operation is exit 2 before the policy is asked. Refused is exit 3, always
+# with the reason.
+
+name: check-access-fail-closed
+kind: atomic
+group: execute
+card: check access
+description: |-
+  Fail closed: no policy file — everything refused; a reference without a rule, an operation the rule does not list (rotate, destroy, store are never implied) — exit 3; a malformed request — exit 2.
+runner: shell
+variables:
+  REFERENCE: 'safe://bao/kv/ao/storage/ontap-prod01#password'  # the reference (positional). A must
+  ACCOUNT: ''                                                  # --approver: empty — no approver
+  ASSURANCE: 'aal1'                                            # --assurance: the principal's assurance (aal1 · aal2 · aal3)
+  BREAK_GLASS: 'false'                                         # --break-glass: false; a later step takes the break-glass path
+  CHANNEL: 'worker'                                            # --channel: where the value would go — worker · cli · gui
+  JOB_ID: ''                                                   # --job-id: empty — no job id
+  JOB_KIND: ''                                                 # --job-kind: empty — no job kind
+  JSON: 'false'                                                # --json: text; a later step shows the JSON
+  OPERATION: 'probe'                                           # --operation: probe — is it there; the least an access can ask
+  PRINCIPAL: 'svc:ao-disc'                                     # --principal: an account, or svc:<name> for a service account
+  TICKET: ''                                                   # --ticket: empty — no change or incident reference
+  WORK: ''                                                     # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # backends, but NO policy.yaml yet
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; ! test -e "${AO_HOME}/config/safe/policy.yaml"
+- name: no-policy-no-access
+  depends_on: [a-scratch-estate]
+  # a missing policy is a policy without rules
+  command: >-
+    rc=0; aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; cat "${WORK}/nopolicy.txt";
+    test "$rc" -eq 3 && grep -q '^refused: .* no rule allows' "${WORK}/nopolicy.txt"
+- name: a-policy-with-one-rule
+  depends_on: [no-policy-no-access]
+  # the discovery service may use (get, probe, lease, …) the storage credentials
+  command: >-
+    printf '%s\n' 'policy:' '  - refs: "safe://bao/kv/ao/storage/*"' '    principals: ["svc:ao-disc"]' '    note: discovery reads the storage arrays' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
+- name: what-the-rule-does-not-say
+  depends_on: [a-policy-with-one-rule]
+  # another reference, another principal, and the three operations a rule must name itself
+  command: >-
+    set -e; refused() { rc=0; aoex safe check access "$4" --principal "$5" --operation "$6" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    refused another-reference 3 'no rule allows' safe://bao/kv/ao/fleet/signing-key svc:ao-disc probe;
+    refused another-principal 3 'no rule allows' "${REFERENCE}" svc:ao-migr probe;
+    refused store             3 'no rule allows' "${REFERENCE}" svc:ao-disc store;
+    refused rotate            3 'no rule allows' "${REFERENCE}" svc:ao-disc rotate;
+    refused destroy           3 'no rule allows' "${REFERENCE}" svc:ao-disc destroy
+- name: a-malformed-request
+  depends_on: [what-the-rule-does-not-say]
+  # exit 2: the request itself does not read
+  command: >-
+    set -e; refused() { rc=0; aoex safe check access "$4" --operation "$5" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    refused bad-reference 2 "the character ' ' in the path" 'safe://bao/kv/ao/my secret' probe;
+    refused bad-operation 2 'one of get · probe · store'    "${REFERENCE}" teleport
