@@ -1,0 +1,37 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example info
+#
+# `aoex safe info`: what the family is and which of its commands are built in
+# this build. As text for a person, as JSON for the GUI and for scripts.
+
+name: info
+kind: atomic
+group: execute
+card: info
+description: |-
+  What safe is and which of its commands are built, as text and as JSON.
+runner: shell
+variables:
+  JSON: 'false'  # --json: text; the second step shows the JSON
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+- name: info
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe info --json "${JSON}" | tee "${WORK}/info.txt"; grep -q 'test ref  *built' "${WORK}/info.txt"
+- name: as-json
+  depends_on: [info]
+  command: >-
+    aoex safe info --json true > "${WORK}/info.json"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d))' "${WORK}/info.json"

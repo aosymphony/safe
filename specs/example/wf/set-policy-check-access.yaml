@@ -1,0 +1,52 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example set-policy-check-access
+#
+# A PARAMETER POLICY — the fleet's stored, named parameters of a command (not
+# to be confused with safe's ACCESS policy, policy.yaml): the question "may
+# the backup worker lease this credential in a backup job" is stored once as
+# the policy worker-lease of `check access` and asked with --policy for any
+# reference. A dry run shows what a set would store. The store is
+# $AO_DATA/safe/policies/ of the scratch estate.
+
+name: set-policy-check-access
+kind: compound
+group: govern
+card: set policy
+description: |-
+  Store operation, principal and job kind of `check access` as the parameter policy worker-lease (dry run first) and ask it for two references with --policy.
+runner: shell
+variables:
+  COMMAND: 'check access'                                        # --command: the command whose parameters the policy holds. A must
+  NAME: 'worker-lease'                                           # --name: the policy's name. A must
+  DESCRIPTION: 'may the backup worker lease it in a backup job'  # --description: what the policy is for
+  DRY_RUN: 'false'                                               # --dry-run: false; the first step passes true
+  WORK: ''                                                       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: a-dry-run-first
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe set policy --command "${COMMAND}" --name "${NAME}" --description "${DESCRIPTION}" --operation lease --principal svc:ao-prot-worker --job-kind prot.backup --dry-run true
+    | tee "${WORK}/dry.txt"; grep -q 'DRY RUN' "${WORK}/dry.txt" && ! test -d "${AO_DATA}/safe/policies"
+- name: set-policy
+  depends_on: [a-dry-run-first]
+  command: >-
+    aoex safe set policy --command "${COMMAND}" --name "${NAME}" --description "${DESCRIPTION}" --operation lease --principal svc:ao-prot-worker --job-kind prot.backup --dry-run "${DRY_RUN}"
+    | tee "${WORK}/set.txt"; grep -q 'set as version 1' "${WORK}/set.txt"
+- name: ask-with-the-policy
+  depends_on: [set-policy]
+  # the same question for two references: one the access policy allows, one it does not
+  command: >-
+    set -e; aoex safe check access safe://bao/database/creds/oracle-rman-prod --policy "${NAME}" | tee "${WORK}/oracle.txt"; grep -q '^allowed' "${WORK}/oracle.txt";
+    rc=0; aoex safe check access safe://bao/database/creds/mssql-prod --policy "${NAME}" > "${WORK}/mssql.txt" || rc=$?; cat "${WORK}/mssql.txt"; test "$rc" -eq 3

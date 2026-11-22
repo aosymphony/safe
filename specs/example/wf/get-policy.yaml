@@ -1,0 +1,54 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example get-policy
+#
+# `aoex safe get policy` reads the parameter policies stored for safe's
+# commands: all of them, one by name, as JSON. One is stored first (for `check
+# access`); a name that is not stored is exit 1 and the answer lists what is.
+# The store is the scratch estate's $AO_DATA/safe/policies/.
+
+name: get-policy
+kind: atomic
+group: govern
+card: get policy
+description: |-
+  Read the stored parameter policies: all, by name, as JSON — and an unknown name refused with the list of the stored ones.
+runner: shell
+variables:
+  COMMAND: ''    # --command: empty — every command's policies
+  JSON: 'false'  # --json: text; a later step shows the JSON
+  NAME: ''       # --name: empty — every policy; a later step names one
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+- name: a-policy
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex safe set policy --command "check access" --name worker-lease --description "the backup worker's lease" --operation lease --principal svc:ao-prot-worker --job-kind prot.backup
+- name: get-all
+  depends_on: [a-policy]
+  command: >-
+    aoex safe get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" | tee "${WORK}/all.txt"; grep -q '^worker-lease@1' "${WORK}/all.txt"
+- name: get-one-by-name
+  depends_on: [get-all]
+  command: >-
+    aoex safe get policy --name worker-lease | tee "${WORK}/one.txt"; grep -q -- '--operation  *lease' "${WORK}/one.txt"
+- name: as-json
+  depends_on: [get-one-by-name]
+  command: >-
+    aoex safe get policy --command "check access" --json true | tee "${WORK}/cmd.json"; grep -q '"name":"worker-lease"' "${WORK}/cmd.json"
+- name: an-unknown-name
+  depends_on: [as-json]
+  command: >-
+    rc=0; aoex safe get policy --name nightly 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err";
+    test "$rc" -eq 1 && grep -q 'no policy `nightly`' "${WORK}/unknown.err"

@@ -1,0 +1,75 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example test-ref-vault
+#
+# THE LEGACY FORM `vault:<connection>/<path>#<field>`: one field of a KV v2
+# secret, read through a prvd `vault` connection. The vault is a stand-in on
+# 127.0.0.1 (fixtures/vault-stand-in.py) that speaks the KV v2 API; its token
+# and the secret it holds are random values of this run, the connection file
+# names the token by `token_file`. `aoex safe test ref` shows the canonical
+# form (safe://lab/…), the backend (the connection `lab`, kind vault-kv) and
+# "readable" — never the value. A field the secret does not have, and a path
+# the vault does not have, fail with the vault's own answer (exit 1).
+
+name: test-ref-vault
+kind: atomic
+group: execute
+card: test ref
+description: |-
+  A vault: reference tested through a prvd vault connection against a stand-in KV v2 vault on 127.0.0.1 — canonical form, readable, value never shown; a missing field and a missing path (exit 1).
+runner: shell
+variables:
+  REFERENCE: 'vault:lab/ao/storage/ontap-lab01#password'  # the reference (positional): connection lab, KV path ao/storage/ontap-lab01, field password. A must
+  JOB_ID: ''                                              # --job-id: empty — the run this example is (AO_RUN_ID), else no job
+  JOB_KIND: ''                                            # --job-kind: empty — no job kind is claimed
+  JSON: 'false'                                           # --json: text; a later step shows the JSON
+  REASON: 'example'                                       # --reason: why — recorded in the audit
+  WORK: ''                                                # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; mkdir -p "${AO_CONNECTIONS_DIR}/vault" "${WORK}/vault"; printf '%s\n' 'policy:' '  - refs: "safe://lab/ao/storage/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: the-stand-in-vault
+  depends_on: [a-scratch-estate]
+  # its token and its one secret are random values of this run; it ends by itself after 300 s
+  command: >-
+    set -e; ( umask 077; openssl rand -hex 16 > "${WORK}/vault/token";
+    printf '{"ao/storage/ontap-lab01": {"username": "svc-ao", "password": "%s"}}\n' "$(openssl rand -hex 12)" > "${WORK}/vault/kv.json" );
+    { setsid python3 "${FIXTURES}/vault-stand-in.py" serve "${WORK}/vault" --mount secret --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/vault/url" && break; sleep 0.2; done; test -s "${WORK}/vault/url"; echo "vault: $(cat "${WORK}/vault/url")"
+- name: the-vault-connection
+  depends_on: [the-stand-in-vault]
+  # prvd's connection file: the address and WHERE the token is — never the token
+  command: >-
+    set -e; printf '%s\n' "address: $(cat "${WORK}/vault/url")" 'kv_mount: secret' 'auth: token' "token_file: ${WORK}/vault/token"
+    > "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; cat "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; aoex safe show capabilities lab
+- name: test-ref
+  depends_on: [the-vault-connection]
+  command: >-
+    aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" | tee "${WORK}/test.txt";
+    grep -q '^reference  *safe://lab/ao/storage/ontap-lab01#password' "${WORK}/test.txt" && grep -q '^backend  *lab (vault-kv, vault connection)' "${WORK}/test.txt"
+    && grep -q '^result  *readable' "${WORK}/test.txt"
+- name: the-canonical-form-is-the-same-reference
+  depends_on: [test-ref]
+  # written as safe://, it is the same backend and the same read
+  command: >-
+    aoex safe test ref "safe://lab/ao/storage/ontap-lab01#username" | tee "${WORK}/canonical.txt"; grep -q '^result  *readable' "${WORK}/canonical.txt"
+- name: a-field-and-a-path-that-are-not-there
+  depends_on: [the-canonical-form-is-the-same-reference]
+  # the vault's own answer, exit 1
+  command: >-
+    set -e; refused() { rc=0; aoex safe test ref "$4" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    refused no-field 1 'has no field `serial`' 'vault:lab/ao/storage/ontap-lab01#serial';
+    refused no-path  1 'http 404' 'vault:lab/ao/storage/ontap-lab99#password'
+- name: stop-the-stand-in
+  depends_on: [a-field-and-a-path-that-are-not-there]
+  command: >-
+    kill "$(cat "${WORK}/vault/pid")" 2>/dev/null || true

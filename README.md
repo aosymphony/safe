@@ -22,6 +22,12 @@ aoex safe rotate key <KEY_REFERENCE> --dry-run      # what a rotation would do (
 aoex safe list events [PATTERN]                     # the audit, its hash chain checked
 ```
 
+## Examples
+
+- `specs/example/wf/` holds 18 runnable examples: a reference tested in each form (`safe://`, `env:`, `file:`, `vault:`), the access policy allowing and refusing (fail closed, four eyes, break-glass), the manifest, the capabilities, the development driver, the key rotation's dry run, the audit and its chain, the secret scanner.
+- Each runs in its own sandbox with random values made for the run and a stand-in vault on `127.0.0.1`: `scripts/aoex.sh safe example all` (one: `scripts/aoex.sh safe example check-access-fail-closed`).
+- What each shows: [specs/example/README.md](specs/example/README.md).
+
 ## The crates
 
 | crate | what |

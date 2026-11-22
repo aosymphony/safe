@@ -1,0 +1,71 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example list-events
+#
+# THE AUDIT: every access through safe is one line of
+# $AO_DATA/state/safe/audit.jsonl — who, which reference, which operation, the
+# result, the rule — never a value, each line carrying the SHA-256 of the line
+# before. The example makes five accesses (readable, not found, refused by
+# policy, a dry run, not built) and lists them: all, by a reference pattern,
+# from a date on, as JSON. Then one line is cut out of the file: `list events`
+# names the break in the chain and exits 1 — a removed or edited line does
+# not go unnoticed.
+
+name: list-events
+kind: atomic
+group: execute
+card: list events
+description: |-
+  The hash-chained audit of five accesses listed — all, by reference pattern, by date, as JSON — and a removed line found by the chain check (exit 1).
+runner: shell
+variables:
+  PATTERN: ''    # the reference pattern (positional): empty — every event; a later step filters
+  JSON: 'false'  # --json: text; a later step shows the JSON
+  SINCE: ''      # --since: empty — from the beginning; a later step names a date
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://env/EXAMPLE_*"' '    operations: [probe]' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: five-accesses
+  depends_on: [a-scratch-estate]
+  # each ends differently; the exit codes are not the point here
+  command: >-
+    EXAMPLE_API_KEY=x aoex safe test ref env:EXAMPLE_API_KEY --reason "the nightly check" > /dev/null;
+    aoex safe test ref env:EXAMPLE_NOT_SET > /dev/null;
+    aoex safe test ref safe://bao/kv/ao/storage/ontap-prod01#password > /dev/null;
+    aoex safe set secret safe://dev/app/db#password --dry-run true > /dev/null 2>&1;
+    aoex safe rotate key safe://bao/kek/lab/scratch > /dev/null 2>&1; test "$(wc -l < "${AO_DATA}/state/safe/audit.jsonl")" -eq 5
+- name: list-events
+  depends_on: [five-accesses]
+  # time, result, operation, principal, reference, detail
+  command: >-
+    aoex safe list events "${PATTERN}" --json "${JSON}" --since "${SINCE}" | tee "${WORK}/all.txt";
+    test "$(wc -l < "${WORK}/all.txt")" -eq 5 && grep -q ' denied  *probe ' "${WORK}/all.txt" && grep -q ' dry-run  *store ' "${WORK}/all.txt"
+- name: by-pattern-and-date
+  depends_on: [list-events]
+  # the env: events only; then nothing from tomorrow on
+  command: >-
+    set -e; aoex safe list events "safe://env/*" | tee "${WORK}/env.txt"; test "$(wc -l < "${WORK}/env.txt")" -eq 2;
+    aoex safe list events --since "$(date -d tomorrow +%F)" | tee "${WORK}/future.txt"; grep -q '^no events' "${WORK}/future.txt"
+- name: as-json
+  depends_on: [by-pattern-and-date]
+  # each event with `prev`, the hash of the line before; `chain_breaks` is empty
+  command: >-
+    aoex safe list events "safe://env/*" --json true > "${WORK}/env.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); [print(e["result"], e["reference"], "prev", (e.get("prev") or "-")[:12]) for e in d["events"]]; print("chain breaks:", d["chain_breaks"])' "${WORK}/env.json";
+    grep -q '"chain_breaks": \[\]' "${WORK}/env.json"
+- name: a-removed-line-is-found
+  depends_on: [as-json]
+  # line 3 is cut out: the chain no longer closes, and the command says where
+  command: >-
+    sed -i '3d' "${AO_DATA}/state/safe/audit.jsonl"; rc=0; aoex safe list events > "${WORK}/broken.txt" 2> "${WORK}/broken.err" || rc=$?; cat "${WORK}/broken.err";
+    test "$rc" -eq 1 && grep -q "hash chain is broken at line(s) 3" "${WORK}/broken.err"

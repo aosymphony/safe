@@ -1,0 +1,77 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example check-access
+#
+# WOULD THE POLICY ALLOW IT? `aoex safe check access` evaluates AO's access
+# policy for one request — who (the principal), what (the operation), which
+# reference, in which job, through which channel — and answers "allowed" with
+# the rule (exit 0) or "refused" with the reason (exit 3). It reads no backend
+# and writes no audit. The scratch estate's rule: the backup worker may lease
+# its Oracle credential, in a backup or restore job only. The same request
+# for another job, without a job, or by a person is refused; and an operation
+# that hands a value over is never allowed on the command line or in the GUI,
+# whatever the rules say.
+
+name: check-access
+kind: atomic
+group: execute
+card: check access
+description: |-
+  One policy rule, one request allowed (exit 0) and six refused (exit 3) with the reason: the wrong job kind, no job, another principal, an operation the rule does not cover, and a value never released to the command line or the GUI.
+runner: shell
+variables:
+  REFERENCE: 'safe://bao/database/creds/oracle-rman-prod'  # the reference (positional). A must
+  ACCOUNT: ''                                              # --approver: empty — no approver
+  ASSURANCE: 'aal1'                                        # --assurance: the principal's assurance (aal1 · aal2 · aal3)
+  BREAK_GLASS: 'false'                                     # --break-glass: false; a later step takes the break-glass path
+  CHANNEL: 'worker'                                        # --channel: where the value would go — worker · cli · gui
+  JOB_ID: 'run-2026-0417'                                  # --job-id: the job's id
+  JOB_KIND: 'prot.backup'                                  # --job-kind: the kind of the job that asks (<family>.<activity>)
+  JSON: 'false'                                            # --json: text; a later step shows the JSON
+  OPERATION: 'lease'                                       # --operation: lease — a dynamic credential for the length of the job
+  PRINCIPAL: 'svc:ao-prot-worker'                          # --principal: an account, or svc:<name> for a service account
+  TICKET: ''                                               # --ticket: empty — no change or incident reference
+  WORK: ''                                                 # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the estate's policy.yaml: one rule
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: allowed
+  depends_on: [a-scratch-estate]
+  # the worker, a backup job, a lease: rule 1
+  command: >-
+    aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: svc:ao-prot-worker lease .* rule 1' "${WORK}/allowed.txt"
+- name: refused-with-the-reason
+  depends_on: [allowed]
+  # each request differs from the allowed one in one thing
+  command: >-
+    set -e; refused() { rc=0; aoex safe check access "${REFERENCE}" "${@:4}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    refused another-job        3 'the job is migr.copy'       --operation lease --principal svc:ao-prot-worker --job-kind migr.copy;
+    refused no-job             3 'the request names no job'   --operation lease --principal svc:ao-prot-worker;
+    refused a-person           3 'no rule allows alice lease' --operation lease --principal alice --job-kind prot.backup;
+    refused another-operation  3 'no rule allows'             --operation destroy --principal svc:ao-prot-worker --job-kind prot.backup
+- name: never-to-a-terminal
+  depends_on: [refused-with-the-reason]
+  # `get` hands the value over: a worker executing a job may have it, a command line or a GUI never
+  command: >-
+    set -e; for ch in cli gui; do rc=0;
+    aoex safe check access "${REFERENCE}" --operation get --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --channel "$ch" > "${WORK}/$ch.txt" || rc=$?;
+    cat "${WORK}/$ch.txt"; test "$rc" -eq 3; grep -q 'released only to a worker executing a job' "${WORK}/$ch.txt"; done
+- name: as-json
+  depends_on: [never-to-a-terminal]
+  command: >-
+    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --json true | tee "${WORK}/allowed.json"; grep -q '"verdict": "allowed"' "${WORK}/allowed.json"
+- name: nothing-was-read-nothing-audited
+  depends_on: [as-json]
+  # check access is a question to the policy only
+  command: >-
+    ! test -e "${AO_DATA}/state/safe/audit.jsonl" && echo "no audit line: no access happened"

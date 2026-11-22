@@ -1,0 +1,61 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example rotate-key-dry-run
+#
+# `aoex safe rotate key --dry-run`: what the rotation of a key-encryption key
+# WOULD do and whether it would be allowed. The rotation itself comes with the
+# envelope encryption (Phase 2) — the real run answers "not built yet", exit
+# 2. The dry run already evaluates the policy: for the tenant's KEK it would
+# be refused (the caller of a command line has aal1 and no approver); for a
+# lab KEK whose rule asks only for a ticket it says what would happen — a new
+# key version, new packages wrapped under it, old ones readable until
+# `rewrap` — and that the driver is still to come.
+
+name: rotate-key-dry-run
+kind: atomic
+group: execute
+card: rotate key
+description: |-
+  A key rotation as a dry run: refused by the policy for a tenant KEK (aal3 and four eyes needed), described for a lab KEK (new version, rewrap later); the real run not built yet (exit 2).
+runner: shell
+variables:
+  KEY: 'safe://bao/kek/lab/scratch'       # the KEK's reference (positional): safe://<backend>/<path>, no field. A must
+  DRY_RUN: 'true'                         # --dry-run: true — the rotation itself is Phase 2
+  REASON: 'example: the yearly rotation'  # --reason: why — recorded in the audit
+  TICKET: 'CHG-1042'                      # --ticket: the change reference
+  WORK: ''                                # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # a lab rule (a ticket) before the tenants' rule (aal3, four eyes, a ticket)
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' '    require: { ticket: true }' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: rotate-key-dry-run
+  depends_on: [a-scratch-estate]
+  # allowed by rule 1; what it would do; exit 2 because the driver is not built
+  command: >-
+    rc=0; aoex safe rotate key "${KEY}" --dry-run "${DRY_RUN}" --reason "${REASON}" --ticket "${TICKET}" > "${WORK}/dry.txt" 2>&1 || rc=$?; cat "${WORK}/dry.txt";
+    test "$rc" -eq 2 && grep -q 'allowed by rule 1' "${WORK}/dry.txt" && grep -q 'create a new version of the KEK' "${WORK}/dry.txt"
+- name: a-tenant-key-would-be-refused
+  depends_on: [rotate-key-dry-run]
+  # the command line is aal1 and alone: the dry run says the run would be refused (exit 3)
+  command: >-
+    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --dry-run true --ticket "${TICKET}" > "${WORK}/acme.txt" 2>&1 || rc=$?; cat "${WORK}/acme.txt";
+    test "$rc" -eq 3 && grep -q 'DRY RUN: the run would be refused' "${WORK}/acme.txt" && grep -q 'requires assurance aal3' "${WORK}/acme.txt"
+- name: the-real-run-is-not-built-yet
+  depends_on: [a-tenant-key-would-be-refused]
+  # without --dry-run: Phase 2, exit 2, nothing rotated
+  command: >-
+    rc=0; aoex safe rotate key "${KEY}" --ticket "${TICKET}" 2> "${WORK}/real.err" || rc=$?; cat "${WORK}/real.err";
+    test "$rc" -eq 2 && grep -q 'Phase 2' "${WORK}/real.err"
+- name: all-of-it-is-in-the-audit
+  depends_on: [the-real-run-is-not-built-yet]
+  command: >-
+    aoex safe list events "safe://bao/kek/*" | tee "${WORK}/events.txt"; test "$(wc -l < "${WORK}/events.txt")" -eq 3
