@@ -20,10 +20,10 @@ safe-drv-file = { path = "lib/drv-file" }
 safe-drv-prvd = { path = "lib/drv-prvd" }
 # the key plane's primitives are fndn's (AES-256-GCM, the envelope, the
 # stream format, the key-provider seam) — no second crypto stack
-fndn-crypto = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.0.87" }
+fndn-crypto = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.0.88" }
 # the legacy reference forms env: · file: · vault: are prvd's, wrapped
-prvd-conn = { git = "https://github.com/aosymphony/prvd.git", tag = "v1.0.87" }
-command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.87", features = ["clap-bridge"] }
+prvd-conn = { git = "https://github.com/aosymphony/prvd.git", tag = "v1.0.88" }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.88", features = ["clap-bridge"] }
 async-trait = "0.1"
 secrecy = "0.10"
 zeroize = "1"
