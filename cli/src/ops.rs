@@ -98,6 +98,19 @@ pub fn run(cli: Cli) -> R<u8> {
     if let Top::GenSpecsCli { out } = &cli.command {
         return gen_specs_cli(out).map(|_| 0);
     }
+    if let Top::Info { json } = &cli.command {
+        crate::about::info("safe", &<Cli as clap::CommandFactory>::command(), *json);
+        return Ok(0);
+    }
+    if let Top::Docs { name, json } = &cli.command {
+        return Ok(match crate::about::docs("safe", name.as_deref(), *json) {
+            Ok(()) => 0,
+            Err(m) => {
+                eprintln!("aoex safe: {m}");
+                1
+            }
+        });
+    }
     let env = Env::new(cli.config_dir);
     match cli.command {
         Top::Test { cmd: TestCmd::Ref { reference, reason, job_id, job_kind, json } } => test_ref(&env, &reference, &reason, job_id, job_kind, json),
@@ -109,7 +122,7 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Set { cmd: SetCmd::Secret { reference, reason, dry_run } } => set_secret(&env, &reference, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Rotate { cmd: RotateCmd::Key { key, reason, ticket, dry_run } } => rotate_key(&env, &key, &reason, ticket, dry_run || command_spec::dry_run::latched()),
         Top::List { cmd: ListCmd::Events { pattern, since, json } } => list_events(&env, pattern.as_deref(), since.as_deref(), json),
-        Top::GenMan { .. } | Top::GenSpecsCli { .. } => unreachable!(),
+        Top::GenMan { .. } | Top::GenSpecsCli { .. } | Top::Info { .. } | Top::Docs { .. } => unreachable!(),
     }
 }
 

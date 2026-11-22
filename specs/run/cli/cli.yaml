@@ -122,6 +122,22 @@ commands:
             The reference (any form)
           type: string
           required: true
+  docs:
+    about: The documents of safe, or one of them
+    parameters:
+      json:
+        help: |-
+          As JSON
+        value: JSON
+        possible_values:
+        - 'true'
+        - 'false'
+      name:
+        help: |-
+          One document by its name (commands, design …); empty =
+          the list
+        type: string
+        value: NAME
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -158,6 +174,16 @@ commands:
               command's default policy, each named like its command)
             type: string
             value: NAME
+  info:
+    about: What safe is, and which of its commands are built
+    parameters:
+      json:
+        help: |-
+          As JSON
+        value: JSON
+        possible_values:
+        - 'true'
+        - 'false'
   list:
     about: 'List: events — the audit of every access, hash-chained'
     compiled: true
@@ -302,6 +328,8 @@ commands:
             - set secret
             - rotate key
             - list events
+            - info
+            - docs
           description:
             help: |-
               What the policy is for — kept with it, shown by `get
@@ -348,6 +376,14 @@ commands:
             - operation
             - principal
             - ticket
+          docs:
+            about: The documents of safe, or one of them
+            parameters:
+            - json
+          info:
+            about: What safe is, and which of its commands are built
+            parameters:
+            - json
           list events:
             about: |-
               List the audit events: who used which reference, how, when, with

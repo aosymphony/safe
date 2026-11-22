@@ -12,6 +12,8 @@ The command line never shows a value.
 | `aoex safe set secret <REFERENCE>` | store a value read from stdin through the development driver; every other kind is written by its owners | 0 stored · 2 not this kind · 3 refused |
 | `aoex safe rotate key <KEY_REFERENCE> --dry-run` | what a rotation would do and whether it would be allowed; the rotation itself comes with Phase 2 | the real run's code (2 not built, 3 refused) |
 | `aoex safe list events [PATTERN]` | the audit, filtered by a reference pattern and `--since`; the hash chain checked | 0 · 1 broken chain |
+| `aoex safe info [--json]` | what safe is, and which of its commands are built | 0 |
+| `aoex safe docs [--name N] [--json]` | safe's documents (installed, else the checkout's), or one of them | 0 · 1 no such document |
 | `aoex safe set policy` / `get policy` | the fleet's stored commands (every family) | |
 
 ## Parameters

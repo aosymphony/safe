@@ -12,6 +12,7 @@
 //! value over (`get`, `lease`, `checkout`, `unwrap`) is released to a
 //! worker executing a job only — refused here by policy.
 
+mod about;
 mod ops;
 
 use std::path::PathBuf;
@@ -79,6 +80,21 @@ pub enum Top {
     List {
         #[command(subcommand)]
         cmd: ListCmd,
+    },
+    /// What safe is, and which of its commands are built.
+    Info {
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// The documents of safe, or one of them.
+    Docs {
+        /// One document by its name (commands, design …); empty = the list.
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Write the man pages (`aoex-safe.1`, `aoex-safe-<verb>.1`).
     #[command(hide = true)]
