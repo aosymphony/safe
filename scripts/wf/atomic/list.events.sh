@@ -4,16 +4,16 @@
 # what result
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --json, --since, --pattern, --time-limit, --memory-limit
+# --pattern, --since, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-JSON="${JSON:-false}"
-SINCE="${SINCE:-}"
 PATTERN="${PATTERN:-}"
+SINCE="${SINCE:-}"
+JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -21,9 +21,9 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
-    --since) SINCE="$2"; shift 2 ;;
     --pattern) PATTERN="$2"; shift 2 ;;
+    --since) SINCE="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -34,6 +34,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: events"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe list events "${PATTERN}" --json "${JSON}" --since "${SINCE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe list events "${PATTERN}" --since "${SINCE}" --json "${JSON}"
 
 log "list events complete."

@@ -5,7 +5,7 @@
 # 1 step(s).
 # Required (export as environment variables): REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --job-id, --job-kind, --json, --reason, --time-limit, --memory-limit
+# --reason, --job-id, --job-kind, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -14,10 +14,10 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
+REASON="${REASON:-test ref}"
 JOB_ID="${JOB_ID:-}"
 JOB_KIND="${JOB_KIND:-}"
 JSON="${JSON:-false}"
-REASON="${REASON:-test ref}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -25,10 +25,10 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
+    --reason) REASON="$2"; shift 2 ;;
     --job-id) JOB_ID="$2"; shift 2 ;;
     --job-kind) JOB_KIND="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
-    --reason) REASON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: ref"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe test ref "${REFERENCE}" --reason "${REASON}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}"
 
 log "test ref complete."

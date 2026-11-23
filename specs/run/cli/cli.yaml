@@ -53,50 +53,6 @@ commands:
           from a backend and nothing is recorded: it is the question, not
           the access. Exit 0 allowed, 3 refused, 2 a malformed request.
         parameters:
-          approver:
-            help: |-
-              An approver (four eyes); repeat for more
-            type: string
-            value: ACCOUNT
-            repeatable: true
-          assurance:
-            help: |-
-              The principal's assurance: aal1 · aal2 · aal3
-            type: string
-            value: ASSURANCE
-            default: aal1
-          break-glass:
-            help: |-
-              The break-glass path
-            type: enum
-            value: BREAK_GLASS
-            default: 'false'
-            possible_values:
-            - 'true'
-            - 'false'
-          channel:
-            help: |-
-              Where the value would go: worker · cli · gui
-            type: string
-            value: CHANNEL
-            default: worker
-          job-id:
-            help: |-
-              The job's id (empty = no job)
-            type: string
-            value: JOB_ID
-          job-kind:
-            help: |-
-              The job's kind (`prot.backup`; empty = no job kind)
-            type: string
-            value: JOB_KIND
-          json:
-            help: |-
-              JSON instead of text
-            value: JSON
-            possible_values:
-            - 'true'
-            - 'false'
           operation:
             help: |-
               The operation: get · probe · store · lease · renew
@@ -111,11 +67,55 @@ commands:
               service account (default: you)
             type: string
             value: PRINCIPAL
+          assurance:
+            help: |-
+              The principal's assurance: aal1 · aal2 · aal3
+            type: string
+            value: ASSURANCE
+            default: aal1
+          job-id:
+            help: |-
+              The job's id (empty = no job)
+            type: string
+            value: JOB_ID
+          job-kind:
+            help: |-
+              The job's kind (`prot.backup`; empty = no job kind)
+            type: string
+            value: JOB_KIND
           ticket:
             help: |-
               A change or incident reference (empty = none)
             type: string
             value: TICKET
+          approver:
+            help: |-
+              An approver (four eyes); repeat for more
+            type: string
+            value: ACCOUNT
+            repeatable: true
+          channel:
+            help: |-
+              Where the value would go: worker · cli · gui
+            type: string
+            value: CHANNEL
+            default: worker
+          break-glass:
+            help: |-
+              The break-glass path
+            type: enum
+            value: BREAK_GLASS
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
         positionals:
         - name: reference
           help: |-
@@ -125,6 +125,12 @@ commands:
   docs:
     about: The documents of safe, or one of them
     parameters:
+      name:
+        help: |-
+          One document by its name (commands, design …); empty =
+          the list
+        type: string
+        value: NAME
       json:
         help: |-
           As JSON
@@ -132,12 +138,6 @@ commands:
         possible_values:
         - 'true'
         - 'false'
-      name:
-        help: |-
-          One document by its name (commands, design …); empty =
-          the list
-        type: string
-        value: NAME
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -151,6 +151,14 @@ commands:
           the parameters it sets), or one with --name (`name`, or
           `name@version` for a kept version). None stored is an error.
         parameters:
+          name:
+            help: |-
+              One policy: `name`, or `name@version` for a kept version
+              (none = every stored policy; without --command every
+              command's of that name — `--name default` shows every
+              command's default policy, each named like its command)
+            type: string
+            value: NAME
           command:
             help: |-
               One command's policies (a policy is keyed by command and
@@ -166,14 +174,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          name:
-            help: |-
-              One policy: `name`, or `name@version` for a kept version
-              (none = every stored policy; without --command every
-              command's of that name — `--name default` shows every
-              command's default policy, each named like its command)
-            type: string
-            value: NAME
   info:
     about: What safe is, and which of its commands are built
     parameters:
@@ -202,6 +202,11 @@ commands:
           time (RFC 3339 prefix). The chain is checked: a removed or
           edited line is reported (exit 1).
         parameters:
+          since:
+            help: |-
+              From this date or time on (`2026-11-21`)
+            type: string
+            value: SINCE
           json:
             help: |-
               JSON instead of text
@@ -209,11 +214,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          since:
-            help: |-
-              From this date or time on (`2026-11-21`)
-            type: string
-            value: SINCE
         positionals:
         - name: pattern
           help: |-
@@ -269,16 +269,6 @@ commands:
           it). The rotation itself comes with the envelope encryption
           (Phase 2): without --dry-run the command says so (exit 2).
         parameters:
-          dry-run:
-            help: |-
-              true = a DRY RUN: what the rotation would do and whether
-              it would be allowed; nothing changes
-            type: enum
-            value: DRY_RUN
-            default: 'false'
-            possible_values:
-            - 'true'
-            - 'false'
           reason:
             help: |-
               Why — recorded in the audit
@@ -290,6 +280,16 @@ commands:
               A change reference (empty = none)
             type: string
             value: TICKET
+          dry-run:
+            help: |-
+              true = a DRY RUN: what the rotation would do and whether
+              it would be allowed; nothing changes
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
         positionals:
         - name: key
           help: |-
@@ -330,24 +330,6 @@ commands:
             - list events
             - info
             - docs
-          description:
-            help: |-
-              What the policy is for — kept with it, shown by `get
-              policy`
-            type: string
-            value: DESCRIPTION
-          dry-run:
-            help: |-
-              true = a DRY RUN: the policy checked as a set checks it,
-              the version it would write and every parameter it would
-              change reported — nothing written (`--dry-run`,
-              `--dry-run true|false`)
-            type: enum
-            value: DRY_RUN
-            default: 'false'
-            possible_values:
-            - 'true'
-            - 'false'
           name:
             help: |-
               The policy's name (the next version is written; a set
@@ -360,22 +342,40 @@ commands:
             type: string
             value: NAME
             required: true
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy checked as a set checks it,
+              the version it would write and every parameter it would
+              change reported — nothing written (`--dry-run`,
+              `--dry-run true|false`)
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          description:
+            help: |-
+              What the policy is for — kept with it, shown by `get
+              policy`
+            type: string
+            value: DESCRIPTION
         by_command:
           check access:
             about: |-
               Check an access against AO's policy: allowed by which rule, or
               refused and why
             parameters:
-            - approver
-            - assurance
-            - break-glass
-            - channel
-            - job-id
-            - job-kind
-            - json
             - operation
             - principal
+            - assurance
+            - job-id
+            - job-kind
             - ticket
+            - approver
+            - channel
+            - break-glass
+            - json
           docs:
             about: The documents of safe, or one of them
             parameters:
@@ -389,8 +389,8 @@ commands:
               List the audit events: who used which reference, how, when, with
               what result
             parameters:
-            - json
             - since
+            - json
           render manifest:
             about: 'Render the manifest: what AO needs inside each backend'
             parameters:
@@ -417,10 +417,10 @@ commands:
               Test a reference: parse it, find its backend, check the policy
               and read the value once without showing it
             parameters:
+            - reason
             - job-id
             - job-kind
             - json
-            - reason
       secret:
         about: Store a secret read from stdin — the development driver only
         about_long: |-
@@ -434,6 +434,12 @@ commands:
           policy rule that names the operation store. Recorded in the
           audit.
         parameters:
+          reason:
+            help: |-
+              Why — recorded in the audit
+            type: string
+            value: REASON
+            default: set secret
           dry-run:
             help: |-
               true = a DRY RUN: the reference, the backend and the
@@ -445,12 +451,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          reason:
-            help: |-
-              Why — recorded in the audit
-            type: string
-            value: REASON
-            default: set secret
         positionals:
         - name: reference
           help: |-
@@ -512,6 +512,12 @@ commands:
           or a driver not built yet, 3 refused by policy (or the
           development driver in a production build).
         parameters:
+          reason:
+            help: |-
+              Why — recorded in the audit
+            type: string
+            value: REASON
+            default: test ref
           job-id:
             help: |-
               The job this test is for (its run id), recorded in the
@@ -532,12 +538,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          reason:
-            help: |-
-              Why — recorded in the audit
-            type: string
-            value: REASON
-            default: test ref
         positionals:
         - name: reference
           help: |-

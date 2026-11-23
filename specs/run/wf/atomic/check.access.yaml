@@ -13,21 +13,21 @@ parameters:
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  ACCOUNT: ''  # An approver (four eyes); repeat for more
-  ASSURANCE: 'aal1'  # The principal's assurance: aal1 · aal2 · aal3
-  BREAK_GLASS: 'false'  # The break-glass path — true | false
-  CHANNEL: 'worker'  # Where the value would go: worker · cli · gui
-  JOB_ID: ''  # The job's id (empty = no job)
-  JOB_KIND: ''  # The job's kind (`prot.backup`; empty = no job kind)
-  JSON: 'false'  # JSON instead of text — true | false
+  REFERENCE: ''  # The reference (any form)
   OPERATION: 'get'  # The operation: get · probe · store · lease · renew · revoke · checkout · checkin · generate-dek · unwrap · rotate · rewrap · destroy
   PRINCIPAL: ''  # The principal: an account name, or svc:<name> for a service account (default: you)
+  ASSURANCE: 'aal1'  # The principal's assurance: aal1 · aal2 · aal3
+  JOB_ID: ''  # The job's id (empty = no job)
+  JOB_KIND: ''  # The job's kind (`prot.backup`; empty = no job kind)
   TICKET: ''  # A change or incident reference (empty = none)
-  REFERENCE: ''  # The reference (any form)
+  ACCOUNT: ''  # An approver (four eyes); repeat for more
+  CHANNEL: 'worker'  # Where the value would go: worker · cli · gui
+  BREAK_GLASS: 'false'  # The break-glass path — true | false
+  JSON: 'false'  # JSON instead of text — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: access
   command: >-
-    aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
+    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${ACCOUNT}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

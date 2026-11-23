@@ -4,7 +4,7 @@
 # 1 step(s).
 # Required (export as environment variables): COMMAND, NAME
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --description, --dry-run, --time-limit, --memory-limit
+# --dry-run, --description, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -14,8 +14,8 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-DESCRIPTION="${DESCRIPTION:-}"
 DRY_RUN="${DRY_RUN:-false}"
+DESCRIPTION="${DESCRIPTION:-}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -23,8 +23,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --description) DESCRIPTION="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
+    --description) DESCRIPTION="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -35,6 +35,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: policy"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe set policy --command "${COMMAND}" --description "${DESCRIPTION}" --dry-run "${DRY_RUN}" --name "${NAME}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe set policy --command "${COMMAND}" --name "${NAME}" --dry-run "${DRY_RUN}" --description "${DESCRIPTION}"
 
 log "set policy complete."

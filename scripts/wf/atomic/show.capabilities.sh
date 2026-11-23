@@ -3,15 +3,15 @@
 # Show the backends and what each can do
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --json, --backend, --time-limit, --memory-limit
+# --backend, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-JSON="${JSON:-false}"
 BACKEND="${BACKEND:-}"
+JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -19,8 +19,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
     --backend) BACKEND="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
