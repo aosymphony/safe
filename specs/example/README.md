@@ -6,6 +6,7 @@ What ships under `specs/example`: one runnable workflow per example (`wf/`) and 
 - Every secret value is a random value made by the run (`openssl rand`) and is gone with it; no example file holds a value.
 - The only network an example uses is a stand-in vault on `127.0.0.1` that the example starts and stops itself.
 - Backends, accounts and names are fictitious: `bao.example.net`, `svc:ao-prot-worker`, alice, bob, `CHG-1042`.
+- An example that reports a command's dry run names its variable `DRY_RUN_FLAG`: a variable `DRY_RUN: 'true'` makes the workflow engine dry-run the example itself (its steps listed, not run).
 
 ## Run them
 
