@@ -1,0 +1,43 @@
+# AO workflow — scenario: info-docs
+#
+# WHAT SAFE IS AND WHAT IT DOCUMENTS: `info` names the family, its class and
+# release and every command with whether it is built (text and JSON agree:
+# the count of built commands is the number marked built); `docs` lists the
+# family's documents by name and title and prints one by its name, an unknown
+# name is refused (exit 1) and prints nothing.
+name: info-docs
+description: |-
+  Scenario: safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused).
+runner: shell
+variables:
+  WORK: ''        # the answers. Required.
+sandbox:
+  dirs: ['$WORK']
+tier: single
+tasks:
+- name: info-says-what-is-built
+  command: >-
+    aoex safe info --json > "${WORK}/info.json"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); c={x["command"]: x for x in v["commands"]};
+    assert v["family"]==sys.argv[2] and v["binary"]=="aoex-"+sys.argv[2] and v["version"], v;
+    assert v["built"]==sum(1 for x in c.values() if x["built"]) and {"info", "docs"} <= {k for k, x in c.items() if x["built"]}, v;
+    assert all(x["about"] for x in c.values()), c' "${WORK}/info.json" safe
+    && aoex safe info > "${WORK}/info.txt"
+    && head -1 "${WORK}/info.txt" | grep -q '^safe — '
+    && grep -Eq '^[0-9]+ of [0-9]+ command\(s\) built' "${WORK}/info.txt"
+    && grep -Eq '^ +info +built ' "${WORK}/info.txt"
+- name: docs-lists-and-prints
+  command: >-
+    aoex safe docs --json > "${WORK}/docs.json"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); d={x["name"]: x["title"] for x in v["documents"]};
+    assert {"commands", "configs"} <= set(d) and all(d.values()), d; assert v["dir"].endswith("docs/md"), v["dir"]' "${WORK}/docs.json"
+    && aoex safe docs > "${WORK}/docs.txt"
+    && grep -Eq '^commands +' "${WORK}/docs.txt"
+    && test "$(wc -l < "${WORK}/docs.txt")" -eq "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["documents"]))' "${WORK}/docs.json")"
+    && aoex safe docs --name commands > "${WORK}/commands.md"
+    && grep -q '^# ' "${WORK}/commands.md"
+    && { rc=0; aoex safe docs --name no-such-document > "${WORK}/nodoc.out" 2> "${WORK}/nodoc.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'no document no-such-document' "${WORK}/nodoc.err" && test ! -s "${WORK}/nodoc.out"
+edges:
+- from: info-says-what-is-built
+  to: docs-lists-and-prints
