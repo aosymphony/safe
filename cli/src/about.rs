@@ -123,12 +123,14 @@ pub fn docs(family: &str, name: Option<&str>, as_json: bool) -> Result<(), Strin
 mod tests {
     use super::*;
 
+    // tests: info
     #[test]
     fn the_title_and_class_come_from_repo_conf() {
         assert!(!conf("TITLE").is_empty());
         assert!(!conf("CLASS").is_empty());
     }
 
+    // tests: docs
     #[test]
     fn the_checkout_documents_are_listed_and_read() {
         let family = env!("CARGO_PKG_NAME").trim_start_matches("aoex-");
