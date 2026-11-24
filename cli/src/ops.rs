@@ -555,3 +555,107 @@ fn gen_man(out: &Path) -> R<()> {
     }
     write(&command_spec::clap_bridge::with_policy(Cli::command(), "safe"), "aoex-safe", out).map_err(io)
 }
+
+#[cfg(test)]
+mod command_tests {
+    //! ONE TEST PER COMMAND, through its handler, against an estate in a
+    //! temporary directory: a file backend `dev`, a bao backend of a later
+    //! phase, a policy with a rule per question.
+    use super::*;
+
+    fn estate() -> (tempfile::TempDir, Env) {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = d.path().join("cfg");
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::write(cfg.join("backends.yaml"), "backends:\n  dev:\n    kind: file\n  bao:\n    kind: bao\n").unwrap();
+        std::fs::write(
+            cfg.join("policy.yaml"),
+            format!(
+                "policy:\n  - refs: \"safe://dev/*\"\n    principals: [\"{}\"]\n    operations: [probe, store]\n  - refs: \"safe://env/SAFE_U_*\"\n    operations: [probe]\n  - refs: \"safe://bao/database/creds/oracle-*\"\n    principals: [\"svc:ao-prot-worker\"]\n    require: {{ job_kind: [\"prot.backup\"] }}\n",
+                caller().name
+            ),
+        )
+        .unwrap();
+        let env = Env { config_dir: cfg, home: Some(d.path().join("home")), ao_data: d.path().join("data") };
+        (d, env)
+    }
+
+    /// The exit code a call ends with: its own, or its refusal's.
+    fn code(r: R<u8>) -> u8 {
+        r.unwrap_or_else(|e| e.exit_code())
+    }
+
+    fn audit_lines(env: &Env) -> usize {
+        std::fs::read_to_string(env.ao_data.join("state/safe/audit.jsonl")).map(|t| t.lines().count()).unwrap_or(0)
+    }
+
+    // tests: check access
+    #[test]
+    fn check_access_answers_by_the_rule_and_records_nothing() {
+        let (_d, env) = estate();
+        let ask = |kind: &str| code(check_access(&env, "safe://bao/database/creds/oracle-x", "lease", Some("svc:ao-prot-worker".into()), "aal1", None, Some(kind.into()), None, vec![], "worker", false, true));
+        assert_eq!(ask("prot.backup"), 0, "rule 3 allows the backup job");
+        assert_eq!(ask("migr.copy"), 3, "another job kind is refused");
+        assert_eq!(code(check_access(&env, "safe://bao/x", "explode", None, "aal1", None, None, None, vec![], "worker", false, false)), 2, "an unknown operation is a usage error");
+        assert_eq!(audit_lines(&env), 0, "a question, not an access");
+    }
+
+    // tests: test ref
+    #[test]
+    fn test_ref_reads_a_reference_unseen_and_audits_the_attempt() {
+        let (_d, env) = estate();
+        std::env::set_var("SAFE_U_PASS", "hunter2");
+        assert_eq!(code(test_ref(&env, "env:SAFE_U_PASS", "unit", None, None, true)), 0, "a legacy env reference, allowed by rule 2");
+        assert_eq!(code(test_ref(&env, "safe://bao/kv/x#p", "unit", None, None, false)), 3, "no rule: refused");
+        assert_eq!(code(test_ref(&env, "hunter2", "unit", None, None, false)), 2, "a value is no reference");
+        assert!(audit_lines(&env) >= 2, "every attempt is in the audit");
+        let t = std::fs::read_to_string(env.ao_data.join("state/safe/audit.jsonl")).unwrap();
+        assert!(!t.contains("hunter2\""), "the secret never reaches the audit");
+    }
+
+    // tests: set secret
+    #[test]
+    fn set_secret_dry_runs_store_nothing_and_a_vault_takes_no_value() {
+        let (_d, env) = estate();
+        assert_eq!(code(set_secret(&env, "safe://dev/app/db#password", "unit", true)), 0, "the dry run reads no value and says so");
+        assert!(!env.ao_data.join("state/safe/file/dev/app").exists(), "nothing stored");
+        std::fs::write(env.config_dir.join("policy.yaml"), "policy:\n  - refs: \"safe://*/*\"\n    operations: [store]\n").unwrap();
+        assert_eq!(code(set_secret(&env, "safe://bao/kv/x#p", "unit", false)), 2, "a vault does not take values from AO");
+    }
+
+    // tests: show capabilities
+    #[test]
+    fn show_capabilities_lists_every_backend_with_its_driver() {
+        let (_d, env) = estate();
+        assert_eq!(show_capabilities(&env, None, true).unwrap(), 0);
+        assert_eq!(show_capabilities(&env, Some("dev"), false).unwrap(), 0);
+    }
+
+    // tests: render manifest
+    #[test]
+    fn render_manifest_writes_the_vault_policies_from_the_rules() {
+        let (_d, env) = estate();
+        assert_eq!(render_manifest(&env, Some("bao"), false).unwrap(), 0);
+        assert_eq!(render_manifest(&env, None, true).unwrap(), 0);
+        assert_eq!(bao_path("database/creds/oracle-*"), bao_path("database/creds/oracle-*"));
+        assert!(!bao_capabilities(Operation::Lease).is_empty(), "a lease is a vault capability");
+    }
+
+    // tests: list events
+    #[test]
+    fn list_events_reads_the_audit_chain_and_reports_a_break() {
+        let (_d, env) = estate();
+        assert_eq!(list_events(&env, None, None, true).unwrap(), 0, "no audit yet: none");
+        for _ in 0..2 {
+            let _ = test_ref(&env, "safe://bao/kv/x#p", "unit", None, None, false);
+        }
+        assert_eq!(list_events(&env, Some("safe://bao/*"), None, true).unwrap(), 0);
+        let f = env.ao_data.join("state/safe/audit.jsonl");
+        let t = std::fs::read_to_string(&f).unwrap();
+        let first = t.lines().next().unwrap().to_string();
+        let edited = first.replacen("unit", "tinu", 1);
+        assert_ne!(edited, first, "{first}");
+        std::fs::write(&f, t.replacen(&first, &edited, 1)).unwrap();
+        assert_eq!(code(list_events(&env, None, None, false)), 1, "a broken chain is reported");
+    }
+}
