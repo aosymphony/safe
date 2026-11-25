@@ -1,0 +1,24 @@
+# safe's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what safe does with the outside system for ITS purpose (AO holds
+# references, never secrets — a reference is resolved through the product the
+# estate put behind the backend).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: kmip
+title: KMIP key managers
+vendor: OASIS (the KMIP standard) — key managers of several vendors
+what: a key manager reached over the Key Management Interoperability Protocol — key-encryption keys that never leave it; declared, not built
+class: secrets
+version: 0.1.0
+state: planned
+licence: Proprietary
+docs: [docs/md/drivers.md]
+contributes:
+  - point: safe.key-backend@1
+    name: kmip
+    load: builtin
+    crate: safe-drv-kmip
+    state: planned
+    note: "Phase 3 (bank backends): keys wrap, generate, rotate, destroy, versions — the crate does not exist; key references of the shape safe://kmip/kek/<tenant>/<name> parse and the access policy matches them (unit tests), no key manager is asked"

@@ -52,7 +52,7 @@ Each line is one step; a step changes the family named in it.
 - Identity client secrets: `identity.yaml` takes `client_secret_ref: safe://bao/kv/ao/idp/keycloak#ao-fleet` beside `client_secret_file`; `keycloak-node.sh` writes the generated secrets to OpenBao instead of `/root/keycloak/`.
 - ctpl's JWT secret: `safe://bao/kv/ao/ctpl#jwt`.
 - The break-glass password and authenticator stay offline and outside OpenBao: break-glass must work while OpenBao is down.
-- wfen credentials accept `ref: safe://…`; `vault:` keeps working, as the same reference.
+- wfen credentials and a step's `env:` take `safe://bao/…` references as they take every `safe://` reference today ([references.md](references.md) §3); `vault:` keeps working, as the same reference.
 - prvd connection files accept a safe reference in `<field>_ref`.
 
 ### 4.3 Bootstrap material on the nodes

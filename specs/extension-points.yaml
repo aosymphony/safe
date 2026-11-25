@@ -1,0 +1,33 @@
+# The extension points ao-safe HOSTS (ao-ao/docs/md/provider-concept.md §2.3).
+# A DRIVER implements SecretBackend or KeyBackend for one backend kind
+# (docs/md/drivers.md); `aoex safe show capabilities` shows the kinds of the
+# running build. The kinds env and plain (legacy env: and file: references) are
+# mechanisms of the host, not outside products — no manifest part.
+# A provider's manifest part (specs/providers/<p>.yaml in the family that holds
+# its code) names a point here as <family>.<point>, optionally @<contract>;
+# `aoex prvd check` refuses a point that is not declared here and a contract
+# that does not match. The contract is an integer in data — never a version
+# label in code. external: true = the family has an adapter that runs a program
+# speaking the provider protocol (prvd-protocol). None here.
+family: safe
+points:
+  - id: safe.secret-backend
+    contract: 1
+    what: "resolves a secret reference (safe://<backend>/<path>[#<field>], or the legacy vault:<connection>/<path>#<field>) at the product behind the backend: reads the value once and, where the product can, stores, leases or checks it out — after AO's access policy allowed it, every access a line of the audit"
+    rust: safe_core::SecretBackend
+    protocol: {operations: [get, store, lease, checkout]}
+    selection: "the backend's `kind` in $AO_HOME/config/safe/backends.yaml (file · vault-kv · bao · cyberark-ccp · conjur · kmip · pkcs11 · azure); a prvd vault connection is an implied vault-kv backend"
+    external: false
+  - id: safe.key-backend
+    contract: 1
+    what: "the keys plane: a key-encryption key that never leaves the product — data keys generated and wrapped by it, rotation, destruction, versions"
+    rust: safe_core::KeyBackend
+    protocol: {operations: [wrap, generate, rotate, destroy, versions]}
+    selection: "the backend's `kind` in $AO_HOME/config/safe/backends.yaml; no keys-plane driver is built — `aoex safe rotate key --dry-run` says what a rotation would do"
+    external: false
+  - id: safe.manifest
+    contract: 1
+    what: "what AO needs inside a backend, derived from AO's access policy and rendered for the backend's owners, who create it (manifest mode — AO changes nothing in the backend)"
+    protocol: {operations: [render]}
+    selection: "`aoex safe render manifest [--backend B]`: backends of kind bao or vault-kv get OpenBao/Vault policies"
+    external: false

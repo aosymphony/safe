@@ -1,0 +1,24 @@
+# safe's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what safe does with the outside system for ITS purpose (AO holds
+# references, never secrets — a reference is resolved through the product the
+# estate put behind the backend).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: pkcs11
+title: PKCS#11 tokens and HSMs
+vendor: "OASIS (the PKCS#11 standard) — SoftHSM2 and the HSM vendors' modules"
+what: "a hardware security module or token reached through its PKCS#11 module — keys that never leave it; safe's keys-plane driver is declared, not built"
+class: secrets
+version: 0.1.0
+state: planned
+licence: Proprietary
+docs: [docs/md/drivers.md]
+contributes:
+  - point: safe.key-backend@1
+    name: pkcs11
+    load: builtin
+    crate: safe-drv-pkcs11
+    state: planned
+    note: "Phase 3 (bank backends): keys wrap, generate, destroy — the crate does not exist; the kind is listed by `aoex safe show capabilities` as planned (family cert signs requests on a PKCS#11 token today, with its own part)"

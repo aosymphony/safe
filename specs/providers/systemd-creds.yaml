@@ -1,0 +1,28 @@
+# safe's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what safe does with the outside system for ITS purpose (AO holds
+# references, never secrets — a reference is resolved through the product the
+# estate put behind the backend).
+# FOR DEVELOPMENT ONLY: a release build refuses to open the driver (exit 3).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: systemd-creds
+title: systemd-creds
+vendor: the systemd project
+what: "systemd's credential encryption (a key derived from the host key) — the development driver keeps a secret as an encrypted file; refused in production builds"
+class: secrets
+version: 0.1.0
+state: partial
+licence: Proprietary
+requires:
+  tools: [systemd-creds]
+docs: [docs/md/drivers.md]
+contributes:
+  - point: safe.secret-backend@1
+    name: file
+    load: builtin
+    crate: safe-drv-file
+    operations: [get, store]
+    state: partial
+    note: "lib/drv-file: safe://<id>/<path>#<field> is <dir>/<path>/<field>.cred, encrypted by `systemd-creds --user` (systemd ≥ 256; as root the host key), the value on stdin and stdout only, each credential bound to its reference by an embedded name; TPM2 binding is not used. The round trip is a unit test and the examples set-secret and test-ref-safe — both skip where systemd-creds --user is not available; debug builds only"

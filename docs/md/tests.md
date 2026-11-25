@@ -59,7 +59,9 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `rotate key` | integration | `aoex-safe` `rotate_key_is_a_dry_run_only` | test | rotate key is a dry run only |
 | `set policy` | — | — | — | excluded by the test plan |
 | `set secret` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
+| `set secret` | cli | `wfen:safe-references` (safe-references) | asserted | a safe:// credential and safe:// entries of a step's env are resolved through safe (policy, audit) — the value in the step, the reference everywhere else |
 | `set secret` | unit | `aoex-safe` `set_secret_dry_runs_store_nothing_and_a_vault_takes_no_value` | test | set secret dry runs store nothing and a vault takes no value |
+| `set secret` | integration | `wfen:safe-references` (safe-references) | asserted | a safe:// credential and safe:// entries of a step's env are resolved through safe (policy, audit) — the value in the step, the reference everywhere else |
 | `set secret` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `set secret` | integration | `aoex-safe` `refusals_carry_the_fleet_exit_codes` | test | refusals carry the fleet exit codes |
 | `show capabilities` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
