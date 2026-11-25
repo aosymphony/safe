@@ -1,0 +1,23 @@
+# DELIVERY RECIPE (ao/docs/md/provider-concept.md §2.1d): OpenBao as a
+# container AO runs through vcft. Named by specs/providers/openbao.yaml
+# `delivery:`, executed by sdlc: `aoex prvd provision openbao --family safe
+# --form container --platform podman:///user`.
+# A DEVELOPMENT SERVER (`server -dev`: in memory, unsealed, its root token
+# in the container's log) — for building and trying the bao backend, never
+# for secrets that matter; a production OpenBao is an EXTERNAL system
+# (`aoex prvd connect openbao --endpoint https://bao.example.com:8200 …`).
+# The image is pinned by digest (OpenBao 2.7.3).
+recipe: openbao
+form: container
+what: "OpenBao 2.7 development server — the API on the loopback, nothing kept (in memory)"
+name: ao-openbao
+image: quay.io/openbao/openbao@sha256:b9418c63e2185157d8ee8689a8a93265d5aadad677d6320156172bd42ad3b10b
+args: "server -dev -dev-listen-address=0.0.0.0:8200"
+ports: ["{address}:{port}:8200/tcp"]
+cpus: 1
+memory: 512M
+settings:
+  address: {default: 127.0.0.1, what: "the host address the API is published on"}
+  port: {default: 8200, what: "the host port of the API"}
+health: {kind: http, port: "{port}", path: /v1/sys/health, timeout: 60}
+endpoint: "http://{address}:{port}"
