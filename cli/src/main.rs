@@ -319,9 +319,16 @@ pub enum ListCmd {
     },
 }
 
+/// THE READS whose verb is no read (the dry-run registry's `class: read`
+/// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
+/// run's latch they run — never reported as not run.
+const READS: &[&str] = &["docs"];
+
 fn main() -> ExitCode {
     // the release this binary was built from: `--version`, `info`, the GUI
     command_spec::release_main!();
+    // the reads whose verb is no read run under the dry run's latch (READS)
+    command_spec::dry_run::declare_reads(READS);
     // the fleet policy: set | get policy, --policy P | none, the default policy
     let cli = command_spec::clap_bridge::parse_with_policy::<Cli>();
     match ops::run(cli) {
