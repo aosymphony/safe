@@ -1,0 +1,38 @@
+# safe's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what safe does with the outside system for ITS purpose (AO holds
+# references, never secrets — a reference is resolved through the product the
+# estate put behind the backend).
+# Only the manifest rendering is built; the driver safe-drv-bao is Phase 1.
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: openbao
+title: OpenBao
+vendor: the OpenBao project (Linux Foundation)
+what: "the open-source secrets manager (a fork of HashiCorp Vault) — the policies AO needs in it are rendered from AO's access policy; its driver (KV, database secrets, Transit keys) is declared, not built"
+class: secrets
+version: 0.1.0
+state: partial
+licence: Proprietary
+docs: [docs/md/drivers.md]
+contributes:
+  - point: safe.manifest@1
+    name: bao
+    load: builtin
+    crate: aoex-safe
+    operations: [render]
+    state: partial
+    note: "cli/src/ops.rs render manifest: for a backend of kind bao, `openbao_policies` per principal (paths as AO references them — a KV v2 mount inserts /data/, a + is one segment — with the capabilities each operation needs) derived from policy.yaml — unit-tested and shown by the example of the manifest; never applied by AO, no OpenBao was asked"
+  - point: safe.secret-backend@1
+    name: bao
+    load: builtin
+    crate: safe-drv-bao
+    state: planned
+    note: "Phase 1: secrets get and lease (KV, database secrets) — the crate safe-drv-bao does not exist; a backend of kind bao is shown by `show capabilities` as planned and `set secret safe://bao/…` is refused (a vault takes no value from AO)"
+  - point: safe.key-backend@1
+    name: bao
+    load: builtin
+    crate: safe-drv-bao
+    state: planned
+    note: "Phase 1: Transit keys — wrap, generate, rotate, destroy, versions; not built, `aoex safe rotate key --dry-run` reports what a rotation would do and that the real run would be refused"

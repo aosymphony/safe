@@ -1,0 +1,24 @@
+# safe's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what safe does with the outside system for ITS purpose (AO holds
+# references, never secrets — a reference is resolved through the product the
+# estate put behind the backend).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: azure-key-vault
+title: Azure Key Vault
+vendor: Microsoft
+what: "Microsoft's cloud secrets and key service — declared for later, not built"
+class: secrets
+version: 0.1.0
+state: planned
+licence: Proprietary
+docs: [docs/md/drivers.md]
+contributes:
+  - point: safe.secret-backend@1
+    name: azure
+    load: builtin
+    crate: safe-drv-azure
+    state: planned
+    note: "later (no phase): the crate does not exist; the kind is listed by `aoex safe show capabilities` as planned"

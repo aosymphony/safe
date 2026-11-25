@@ -1,0 +1,35 @@
+# safe's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what safe does with the outside system for ITS purpose (AO holds
+# references, never secrets — a reference is resolved through the product the
+# estate put behind the backend).
+# Proven against a stand-in KV v2 vault on the loopback only
+# (specs/example/fixtures/vault-stand-in.py) — no HashiCorp Vault was asked.
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: hashicorp-vault
+title: HashiCorp Vault
+vendor: HashiCorp (IBM)
+what: "the secrets manager — a static secret of its KV v2 store read through a prvd vault connection; the policies AO needs in it rendered from AO's access policy"
+class: secrets
+version: 0.1.0
+state: partial
+licence: Proprietary
+connections: [vault]
+docs: [docs/md/drivers.md, docs/md/references.md]
+contributes:
+  - point: safe.secret-backend@1
+    name: vault-kv
+    load: builtin
+    crate: safe-drv-prvd
+    operations: [get]
+    state: partial
+    note: "lib/drv-prvd: a `vault:<connection>/<path>#<field>` reference (or safe://<connection>/… where a prvd vault connection of that name exists) is read by running `aoex-prvd secret read`, the value taken from its stdout — static credentials only, no lease. Stand-in: the example test-ref-vault reads through a prvd vault connection from a stand-in KV v2 vault on 127.0.0.1 and shows a missing field and a missing path; a unit test runs a stand-in aoex-prvd"
+  - point: safe.manifest@1
+    name: vault-kv
+    load: builtin
+    crate: aoex-safe
+    operations: [render]
+    state: partial
+    note: "cli/src/ops.rs render manifest: for a backend of kind vault-kv, the policies per principal (path + capabilities) derived from policy.yaml — unit-tested; never applied by AO"
