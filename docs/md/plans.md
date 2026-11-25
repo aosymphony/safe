@@ -7,7 +7,9 @@ What is built is in the README's status; this is the work after it, by phase (de
 - `safe-drv-bao` on `vaultrs` ([crate-evaluation.md](crate-evaluation.md) §1): KV v2, dynamic database credentials with lease, renew and revoke, Transit wrap, unwrap and rotate.
 - Authentication by FreeIPA client certificate or iris JWT; until FreeIPA runs, an AppRole secret id kept as an encrypted systemd credential ([secrets-today.md](secrets-today.md) §4.3).
 - The OpenBao cluster on ao01–ao03 (three nodes, Raft on local disks, cluster traffic on the 100 GbE network).
-- The first consumer resolves its references through safe: wfen credentials (`ref: safe://…`), then prvd connection `<field>_ref`, then identity provider client secrets ([secrets-today.md](secrets-today.md) §4.2).
+- wfen resolves its `safe://` references through safe (credentials and a step's `env:`, [references.md](references.md) §3); the next consumers are prvd connection `<field>_ref`, then identity provider client secrets ([secrets-today.md](secrets-today.md) §4.2).
+- A per-job cache of resolved values (off by default, in memory, no longer than the job) for runs whose steps read one reference many times.
+- wfen's worker hardening (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0, design §3.3) before it holds a value.
 - A prot backup job takes a dynamic database credential and revokes it at job end; leases not revoked at job end raise an alert.
 - The principal comes from idnt (`idnt-core`'s `AoPrincipal` replaces `safe_core::AoPrincipal`).
 
