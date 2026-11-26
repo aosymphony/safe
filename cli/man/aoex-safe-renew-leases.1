@@ -1,0 +1,47 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-renew-leases 1  "aoex-safe-renew-leases " 
+.SH NAME
+aoex\-safe\-renew\-leases \- One pass of the lease tracker: renew, revoke what was left, report
+.SH SYNOPSIS
+\fBaoex\-safe\-renew\-leases\fR [\fB\-\-before\-seconds\fR] [\fB\-\-revoke\-ended\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+One pass of the lease tracker: renew, revoke what was left, report.
+.PP
+For every open lease of the ledger: one past its time to live is closed as expired; one whose consumer (the process that holds it) ended raises the alert `unrevoked` in the audit — once — and is revoked at its backend; one a living consumer holds is renewed when a third of its time to live is left (or `\-\-before\-seconds`), as long as AO\*(Aqs policy still allows what made it. A schedule runs the pass (every minute for leases of minutes). Exit 0, 1 when a renewal or a revocation failed or an unrevoked lease was left standing.
+.SH OPTIONS
+.TP
+\fB\-\-before\-seconds\fR \fI<BEFORE_SECONDS>\fR [default: 0]
+Renew a lease with this many seconds left, or fewer (0 = a third of its time to live)
+.TP
+\fB\-\-revoke\-ended\fR [\fI<REVOKE_ENDED>\fR] [default: true]
+false = raise the alert for a lease its consumer left, but do not revoke it (an operator decides: revoke lease)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: what the pass would renew, revoke and close; no backend asked, nothing changed
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-json\fR
+JSON instead of text
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

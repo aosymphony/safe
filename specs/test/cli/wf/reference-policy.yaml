@@ -24,7 +24,7 @@ tasks:
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
-    printf '%s\n' 'backends:' '  bao:' '    kind: bao' > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' '    token_env: SAFE_SC_NO_TOKEN' '  kmip:' '    kind: kmip' > "${AO_HOME}/config/safe/backends.yaml";
     printf '%s\n'
     'policy:'
     '  - refs: "safe://env/SAFE_SC_*"'
@@ -60,7 +60,8 @@ tasks:
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
     aoex safe show capabilities > "${WORK}/caps.txt";
-    grep -q 'not built yet' "${WORK}/caps.txt";
+    grep -q 'not built yet — Phase 3' "${WORK}/caps.txt";
+    grep -q 'secrets  get, lease, store, list, versions' "${WORK}/caps.txt";
     grep -q 'plain' "${WORK}/caps.txt";
     aoex safe render manifest --backend bao > "${WORK}/manifest.yaml";
     grep -q 'openbao_policies' "${WORK}/manifest.yaml";

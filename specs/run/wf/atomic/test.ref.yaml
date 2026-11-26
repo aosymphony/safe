@@ -17,11 +17,12 @@ variables:
   REASON: 'test ref'  # Why — recorded in the audit
   JOB_ID: ''  # The job this test is for (its run id), recorded in the audit (empty = no job)
   JOB_KIND: ''  # The job's kind (`prot.backup`): the policy's job_kind (empty = no job kind)
+  HOLD_PID: '0'  # A dynamic credential only: keep the lease, held by the process with this pid — the tracker renews it while that process lives and revokes it when it ended (0 = lease and revoke at once)
   JSON: 'false'  # JSON instead of text — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: ref
   command: >-
-    aoex safe test ref "${REFERENCE}" --reason "${REASON}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}"
+    aoex safe test ref "${REFERENCE}" --reason "${REASON}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --hold-pid "${HOLD_PID}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

@@ -1,0 +1,43 @@
+# AO workflow — scenario: openbao-live
+#
+# THE OPENBAO DRIVER AND THE LEASE TRACKER AGAINST A REAL OPENBAO — the
+# end-to-end script specs/test/e2e/openbao-e2e.sh as a scenario of the suite:
+# an OpenBao in a container on the loopback (storage on disk, TLS with a
+# throwaway CA, initialised and unsealed by the script — not the dev server),
+# a PostgreSQL beside it for the database secrets engine, then through the
+# command line: KV v2 written, tested, listed, versioned; AppRole, token and
+# namespace logins, a wrong CA and a wrong secret id; AO's and OpenBao's
+# refusals; a dynamic database account leased and revoked, held and renewed,
+# left unrevoked (the alert) and revoked by an operator and by the pass; where
+# the workflow engine is installed, a step of a run takes a dynamic account,
+# logs in to PostgreSQL with it and leaves none behind; a sealed OpenBao. PostgreSQL itself is asked whether the accounts are gone,
+# OpenBao whether the tokens are.
+# A LIVE scenario: it runs where podman and the two images are (the gate
+# hosts) and SKIPs (77) elsewhere — the script's own `skip: …`. The unseal
+# keys and the root token exist only in the script's run directory and are
+# removed with it; both containers are removed at its end.
+name: openbao-live
+description: |-
+  Scenario: the OpenBao driver and the lease tracker end to end against a real OpenBao and PostgreSQL in containers — KV v2, AppRole/token/namespace logins, TLS, dynamic credentials leased, renewed, left unrevoked and revoked, sealed (specs/test/e2e/openbao-e2e.sh).
+runner: shell
+kinds: [integration]
+audience: live
+needs:
+  - "podman"
+  - "podman images quay.io/openbao/openbao and docker.io/library/postgres:16-alpine (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: the-openbao-driver-and-the-leases-end-to-end
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    BAO_E2E_DIR="${SCRATCH}/bao" AO_SAFE_BIN="$(command -v aoex-safe)" AO_WFEN_BIN="$(command -v aoex-wfen || true)"
+    bash "${REPO}/specs/test/e2e/openbao-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    aoex safe info > /dev/null;
+    grep -q '^openbao e2e: ok' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out

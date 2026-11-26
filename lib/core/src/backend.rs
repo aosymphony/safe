@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use crate::context::AccessContext;
 use crate::error::{Result, SafeError};
 use crate::reference::{KeyRef, SecretRef};
-use crate::secret::{Checkout, Dek, KeyVersion, Lease, Secret, WrappedDek};
+use crate::secret::{Checkout, Dek, KeyVersion, Lease, LeaseId, LeaseKind, LeaseTerm, Secret, SecretVersion, SessionLease, WrappedDek};
 
 /// Every operation of both planes — the words of the policy's `operations`
 /// and of the audit.
@@ -23,6 +23,8 @@ pub enum Operation {
     Get,
     /// read and drop at once: "can it be had?" (the command line's test)
     Probe,
+    /// names and versions below a path — metadata, never a value
+    List,
     /// write a value (the development driver only; vaults are written by their owners)
     Store,
     Lease,
@@ -41,6 +43,7 @@ impl Operation {
     pub const ALL: &'static [Operation] = &[
         Operation::Get,
         Operation::Probe,
+        Operation::List,
         Operation::Store,
         Operation::Lease,
         Operation::Renew,
@@ -58,6 +61,7 @@ impl Operation {
         match self {
             Operation::Get => "get",
             Operation::Probe => "probe",
+            Operation::List => "list",
             Operation::Store => "store",
             Operation::Lease => "lease",
             Operation::Renew => "renew",
@@ -78,8 +82,9 @@ impl Operation {
     }
 
     /// Does the operation hand a value (or a data key) to the caller?
+    /// (A renewal does not: it extends a lease its holder already has.)
     pub fn releases_value(self) -> bool {
-        matches!(self, Operation::Get | Operation::Lease | Operation::Renew | Operation::Checkout | Operation::GenerateDek | Operation::Unwrap)
+        matches!(self, Operation::Get | Operation::Lease | Operation::Checkout | Operation::GenerateDek | Operation::Unwrap)
     }
 
     /// Does it change or destroy key material — named explicitly in a rule, never by default?
@@ -106,12 +111,16 @@ pub struct SecretCaps {
     pub dynamic: bool,
     pub pam_checkout: bool,
     pub store: bool,
+    /// names below a path (metadata only)
+    pub list: bool,
+    /// the versions of a secret (metadata only)
+    pub versions: bool,
 }
 
 impl SecretCaps {
     pub fn names(&self) -> Vec<&'static str> {
         let mut v = Vec::new();
-        for (on, n) in [(self.get, "get"), (self.dynamic, "lease"), (self.pam_checkout, "checkout"), (self.store, "store")] {
+        for (on, n) in [(self.get, "get"), (self.dynamic, "lease"), (self.pam_checkout, "checkout"), (self.store, "store"), (self.list, "list"), (self.versions, "versions")] {
             if on {
                 v.push(n);
             }
@@ -181,6 +190,54 @@ pub trait SecretBackend: Send + Sync {
     async fn revoke(&self, _l: &Lease) -> Result<()> {
         Err(unsupported(self.id(), self.kind(), Operation::Revoke))
     }
+
+    /// Is the reference a DYNAMIC credential of this backend (made per
+    /// request, with a lease) — had by [`SecretBackend::lease`], never by `get`?
+    fn dynamic(&self, _r: &SecretRef) -> bool {
+        false
+    }
+
+    /// Renew a lease by its id — what the lease tracker does for a consumer
+    /// that still holds it. No value is involved.
+    async fn renew_id(&self, _kind: LeaseKind, _id: &LeaseId) -> Result<LeaseTerm> {
+        Err(unsupported(self.id(), self.kind(), Operation::Renew))
+    }
+
+    /// Revoke a lease by its id (the consumer ended, or an operator said so).
+    async fn revoke_id(&self, _kind: LeaseKind, _id: &LeaseId) -> Result<()> {
+        Err(unsupported(self.id(), self.kind(), Operation::Revoke))
+    }
+
+    /// THE SESSION of this driver with its backend, when it is a lease of
+    /// its own (a login token with a time to live): its accessor, never the
+    /// token. `None`: no login happened, or the credential is not AO's to
+    /// end (a token an operator configured).
+    fn session(&self) -> Option<SessionLease> {
+        None
+    }
+
+    /// Leave the session open and forget it: its token was recorded as a
+    /// lease of a consumer (the tracker renews and revokes it by its
+    /// accessor) — because a lease lives no longer than the login that
+    /// took it, a HELD lease needs its login held too.
+    fn leave_session(&self) {}
+
+    /// End the session: revoke the login token this driver obtained.
+    async fn end_session(&self) -> Result<()> {
+        Ok(())
+    }
+
+    /// The names directly below a path (a trailing `/` marks a folder) —
+    /// metadata only.
+    async fn list(&self, _r: &SecretRef, _ctx: &AccessContext) -> Result<Vec<String>> {
+        Err(unsupported(self.id(), self.kind(), Operation::List))
+    }
+
+    /// The versions of a secret, oldest first — metadata only.
+    async fn versions(&self, _r: &SecretRef, _ctx: &AccessContext) -> Result<Vec<SecretVersion>> {
+        Err(unsupported(self.id(), self.kind(), Operation::List))
+    }
+
     async fn checkout(&self, _r: &SecretRef, _ctx: &AccessContext) -> Result<Checkout> {
         Err(unsupported(self.id(), self.kind(), Operation::Checkout))
     }

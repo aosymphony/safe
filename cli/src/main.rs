@@ -8,11 +8,19 @@
 //! (`$AO_DATA/state/safe/audit.jsonl`).
 //!
 //! The command line NEVER shows a value: `test ref` reads and drops it
-//! (a probe), `set secret` takes it on stdin, and an operation that hands a
-//! value over (`get`, `lease`, `checkout`, `unwrap`) is released to a
-//! worker executing a job only — refused here by policy.
+//! (a probe; a dynamic credential is leased and revoked at once),
+//! `set secret` takes it on stdin, `list secrets` and `show secret` are
+//! names and versions, and an operation that hands a value over (`get`,
+//! `lease`, `checkout`, `unwrap`) is released to a worker executing a job
+//! only — refused here by policy.
+//!
+//! THE LEASES (dynamic credentials, login tokens) are tracked
+//! (`$AO_DATA/state/safe/leases/`): `list leases`, `renew leases` (one
+//! pass: renew what a living consumer holds, revoke what an ended one
+//! left), `revoke lease`.
 
 mod about;
+mod leases;
 mod ops;
 
 use std::path::PathBuf;
@@ -53,7 +61,8 @@ pub enum Top {
         cmd: CheckCmd,
     },
     /// Show: capabilities — the backends of this estate, their kinds, what
-    /// each can do and which drivers are built.
+    /// each can do and which drivers are built; secret — the versions of
+    /// one secret (never a value).
     Show {
         #[command(subcommand)]
         cmd: ShowCmd,
@@ -76,10 +85,23 @@ pub enum Top {
         #[command(subcommand)]
         cmd: RotateCmd,
     },
-    /// List: events — the audit of every access, hash-chained.
+    /// List: events — the audit of every access, hash-chained; leases —
+    /// the dynamic credentials and login tokens AO holds, with their time
+    /// left; secrets — the names below a path (never a value).
     List {
         #[command(subcommand)]
         cmd: ListCmd,
+    },
+    /// Renew: leases — one pass of the lease tracker: renew what a living
+    /// consumer holds, revoke what an ended consumer left.
+    Renew {
+        #[command(subcommand)]
+        cmd: RenewCmd,
+    },
+    /// Revoke: lease — end a lease at its backend now.
+    Revoke {
+        #[command(subcommand)]
+        cmd: RevokeCmd,
     },
     /// What safe is, and which of its commands are built.
     Info {
@@ -123,6 +145,13 @@ pub enum TestCmd {
     /// line in the audit. Exit 0 readable, 1 the backend failed or has no
     /// such value, 2 a malformed reference or a driver not built yet,
     /// 3 refused by policy (or the development driver in a production build).
+    ///
+    /// A DYNAMIC credential (an OpenBao database role,
+    /// `safe://bao/database/creds/<role>`) is tested by leasing it: the
+    /// account is made, the lease recorded by the tracker, the value
+    /// dropped, and the lease revoked at once — unless `--hold-pid` names a
+    /// process that holds it, which tests the lease's whole life (renewed
+    /// while the process lives, revoked when it ended).
     #[command(name = "ref")]
     Ref {
         /// The reference: safe://<backend>/<path>[#<field>], env:NAME,
@@ -140,6 +169,11 @@ pub enum TestCmd {
         /// no job kind).
         #[arg(long, value_name = "JOB_KIND")]
         job_kind: Option<String>,
+        /// A dynamic credential only: keep the lease, held by the process
+        /// with this pid — the tracker renews it while that process lives
+        /// and revokes it when it ended (0 = lease and revoke at once).
+        #[arg(long, value_name = "HOLD_PID", default_value_t = 0)]
+        hold_pid: u32,
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -213,6 +247,23 @@ pub enum ShowCmd {
         /// One backend id (empty = every backend).
         #[arg(value_name = "BACKEND")]
         backend: Option<String>,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show the versions of one secret — never a value.
+    ///
+    /// For a secret of a versioned store (OpenBao KV v2): every version
+    /// with when it was written, whether it is deleted or destroyed, and
+    /// which one is current. Metadata only: no value is read. Needs a
+    /// policy rule that allows the operation list; recorded in the audit.
+    /// Exit 0, 1 no such secret or the backend failed, 2 a backend without
+    /// versions, 3 refused by policy.
+    #[command(name = "secret")]
+    Secret {
+        /// The secret's reference (a field, if named, is ignored).
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -316,6 +367,125 @@ pub enum ListCmd {
         /// JSON instead of text.
         #[arg(long)]
         json: bool,
+    },
+    /// List the leases AO holds: dynamic credentials and login tokens,
+    /// each with its consumer and its time left.
+    ///
+    /// The tracker's ledger, `$AO_DATA/state/safe/leases/`: one record per
+    /// lease — its short name, its status (`held`, `near-expiry`,
+    /// `unrevoked`: its consumer ended and left it, `expired`: past its
+    /// time to live and never revoked; with `--state all` also the closed
+    /// ones: `revoked`, `gone`), its kind, the seconds left, the renewals,
+    /// the reference and the consumer (a process, its job). Never a value.
+    /// `--emit` chooses the form: `table`; `gauges`, one JSON object of
+    /// gauges (`safe.leases.near_expiry`, `safe.leases.unrevoked`,
+    /// `safe.leases.held`, `safe.leases.expired`, `safe.lease.seconds_left`)
+    /// for a monitoring collector; `lines`, InfluxDB line protocol
+    /// (`safe_lease_seconds_left` per lease). Exit 1 from the table when a
+    /// lease is unrevoked or expired — the alert; a feed carries it as a
+    /// gauge and exits 0.
+    #[command(name = "leases")]
+    Leases {
+        /// Which leases: open (still at their backend) or all (the closed
+        /// ones of the last days too).
+        #[arg(long, value_name = "STATE", default_value = "open", value_parser = ["open", "all"])]
+        state: String,
+        /// A lease is near its expiry with this many seconds left, or fewer.
+        #[arg(long, value_name = "NEAR_SECONDS", default_value_t = 300)]
+        near_seconds: u64,
+        /// The form: table · gauges · lines.
+        #[arg(long, value_name = "EMIT", default_value = "table", value_parser = ["table", "gauges", "lines"])]
+        emit: String,
+        /// The leases as JSON (with --emit table).
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the names below a path of a secret store — never a value.
+    ///
+    /// For a backend that can list (OpenBao KV v2): the names directly
+    /// below the reference's path; a name ending in `/` is a folder.
+    /// Metadata only. Needs a policy rule that allows the operation list;
+    /// recorded in the audit. Exit 0, 1 no such path or the backend
+    /// failed, 2 a backend that cannot list, 3 refused by policy.
+    #[command(name = "secrets")]
+    Secrets {
+        /// The path: safe://<backend>/<mount>[/<path>].
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum RenewCmd {
+    /// One pass of the lease tracker: renew, revoke what was left, report.
+    ///
+    /// For every open lease of the ledger: one past its time to live is
+    /// closed as expired; one whose consumer (the process that holds it)
+    /// ended raises the alert `unrevoked` in the audit — once — and is
+    /// revoked at its backend; one a living consumer holds is renewed when
+    /// a third of its time to live is left (or `--before-seconds`), as long
+    /// as AO's policy still allows what made it. A schedule runs the pass
+    /// (every minute for leases of minutes). Exit 0, 1 when a renewal or a
+    /// revocation failed or an unrevoked lease was left standing.
+    #[command(name = "leases")]
+    Leases {
+        /// Renew a lease with this many seconds left, or fewer (0 = a third
+        /// of its time to live).
+        #[arg(long, value_name = "BEFORE_SECONDS", default_value_t = 0)]
+        before_seconds: u64,
+        /// false = raise the alert for a lease its consumer left, but do
+        /// not revoke it (an operator decides: revoke lease).
+        #[arg(long = "revoke-ended", value_name = "REVOKE_ENDED", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = true)]
+        revoke_ended: bool,
+        /// true = a DRY RUN: what the pass would renew, revoke and close;
+        /// no backend asked, nothing changed.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum RevokeCmd {
+    /// Revoke a lease at its backend now: one lease, a job's leases, or
+    /// every lease an ended consumer left.
+    ///
+    /// The lease is ended at its backend (a dynamic account is dropped, a
+    /// token invalidated), its record closed, the revocation written to
+    /// the audit with who revoked and why. Name the lease by its short
+    /// name (or its id), or `--job-id` for every open lease of a job, or
+    /// `--ended` for every lease whose consumer ended. Needs a policy rule
+    /// that allows the operation revoke on the lease's reference. A lease
+    /// the backend no longer knows is closed as gone. Exit 0, 1 no such
+    /// lease or the backend failed, 2 nothing named, 3 refused by policy.
+    #[command(name = "lease")]
+    Lease {
+        /// The lease: its short name (a prefix that names one lease), or
+        /// its id (empty = by --job-id or --ended).
+        #[arg(value_name = "LEASE_NAME")]
+        lease: Option<String>,
+        /// Every open lease of this job (empty = not by job).
+        #[arg(long, value_name = "JOB_ID")]
+        job_id: Option<String>,
+        /// true = every lease whose consumer ended.
+        #[arg(long = "ended", value_name = "ENDED", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        ended: bool,
+        /// Why — recorded in the audit.
+        #[arg(long, default_value = "revoke lease")]
+        reason: String,
+        /// true = a DRY RUN: the leases it would revoke and whether the
+        /// policy allows it; no backend asked, nothing changed.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
     },
 }
 

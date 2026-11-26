@@ -4,11 +4,13 @@
 .SH NAME
 aoex\-safe\-test\-ref \- Test a reference: parse it, find its backend, check the policy and read the value once without showing it
 .SH SYNOPSIS
-\fBaoex\-safe\-test\-ref\fR [\fB\-\-reason\fR] [\fB\-\-job\-id\fR] [\fB\-\-job\-kind\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
+\fBaoex\-safe\-test\-ref\fR [\fB\-\-reason\fR] [\fB\-\-job\-id\fR] [\fB\-\-job\-kind\fR] [\fB\-\-hold\-pid\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
 .SH DESCRIPTION
 Test a reference: parse it, find its backend, check the policy and read the value once without showing it.
 .PP
 The reference is parsed (a legacy form is shown with its canonical one), its backend found (configured, built in, or a prvd vault connection), AO\*(Aqs policy asked for the operation `probe` with you as the principal on the command line, and the driver reads the value and drops it at once. The value is never printed. Every test is a line in the audit. Exit 0 readable, 1 the backend failed or has no such value, 2 a malformed reference or a driver not built yet, 3 refused by policy (or the development driver in a production build).
+.PP
+A DYNAMIC credential (an OpenBao database role, `safe://bao/database/creds/<role>`) is tested by leasing it: the account is made, the lease recorded by the tracker, the value dropped, and the lease revoked at once — unless `\-\-hold\-pid` names a process that holds it, which tests the lease\*(Aqs whole life (renewed while the process lives, revoked when it ended).
 .SH OPTIONS
 .TP
 \fB\-\-reason\fR \fI<REASON>\fR [default: test ref]
@@ -22,6 +24,9 @@ May also be specified with the \fBAO_RUN_ID\fR environment variable.
 .TP
 \fB\-\-job\-kind\fR \fI<JOB_KIND>\fR
 The job\*(Aqs kind (`prot.backup`): the policy\*(Aqs job_kind (empty = no job kind)
+.TP
+\fB\-\-hold\-pid\fR \fI<HOLD_PID>\fR [default: 0]
+A dynamic credential only: keep the lease, held by the process with this pid — the tracker renews it while that process lives and revokes it when it ended (0 = lease and revoke at once)
 .TP
 \fB\-\-json\fR
 JSON instead of text

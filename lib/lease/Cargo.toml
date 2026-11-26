@@ -1,0 +1,22 @@
+[package]
+name = "safe-lease"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the lease tracker: every lease (a dynamic credential, a driver's login token) recorded with its time to live and its consumer, renewed while the consumer lives, revoked when it ended, audited; the gauges of leases near expiry and of leases left unrevoked"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+safe-audit.workspace = true
+safe-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+pollster.workspace = true
+tempfile.workspace = true

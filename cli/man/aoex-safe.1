@@ -31,7 +31,7 @@ aoex\-safe\-check(1)
 Check: access — would AO\*(Aqs policy allow this operation on this reference, for this principal, in this job?
 .TP
 aoex\-safe\-show(1)
-Show: capabilities — the backends of this estate, their kinds, what each can do and which drivers are built
+Show: capabilities — the backends of this estate, their kinds, what each can do and which drivers are built; secret — the versions of one secret (never a value)
 .TP
 aoex\-safe\-render(1)
 Render: manifest — what AO needs inside each backend (paths, principals, operations), from the policy
@@ -43,7 +43,13 @@ aoex\-safe\-rotate(1)
 Rotate: key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
 .TP
 aoex\-safe\-list(1)
-List: events — the audit of every access, hash\-chained
+List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the names below a path (never a value)
+.TP
+aoex\-safe\-renew(1)
+Renew: leases — one pass of the lease tracker: renew what a living consumer holds, revoke what an ended consumer left
+.TP
+aoex\-safe\-revoke(1)
+Revoke: lease — end a lease at its backend now
 .TP
 aoex\-safe\-info(1)
 What safe is, and which of its commands are built

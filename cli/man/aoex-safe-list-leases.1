@@ -1,0 +1,49 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-list-leases 1  "aoex-safe-list-leases " 
+.SH NAME
+aoex\-safe\-list\-leases \- List the leases AO holds: dynamic credentials and login tokens, each with its consumer and its time left
+.SH SYNOPSIS
+\fBaoex\-safe\-list\-leases\fR [\fB\-\-state\fR] [\fB\-\-near\-seconds\fR] [\fB\-\-emit\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+List the leases AO holds: dynamic credentials and login tokens, each with its consumer and its time left.
+.PP
+The tracker\*(Aqs ledger, `$AO_DATA/state/safe/leases/`: one record per lease — its short name, its status (`held`, `near\-expiry`, `unrevoked`: its consumer ended and left it, `expired`: past its time to live and never revoked; with `\-\-state all` also the closed ones: `revoked`, `gone`), its kind, the seconds left, the renewals, the reference and the consumer (a process, its job). Never a value. `\-\-emit` chooses the form: `table`; `gauges`, one JSON object of gauges (`safe.leases.near_expiry`, `safe.leases.unrevoked`, `safe.leases.held`, `safe.leases.expired`, `safe.lease.seconds_left`) for a monitoring collector; `lines`, InfluxDB line protocol (`safe_lease_seconds_left` per lease). Exit 1 from the table when a lease is unrevoked or expired — the alert; a feed carries it as a gauge and exits 0.
+.SH OPTIONS
+.TP
+\fB\-\-state\fR \fI<STATE>\fR [default: open]
+Which leases: open (still at their backend) or all (the closed ones of the last days too)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+open
+.IP \(bu 2
+all
+.RE
+.TP
+\fB\-\-near\-seconds\fR \fI<NEAR_SECONDS>\fR [default: 300]
+A lease is near its expiry with this many seconds left, or fewer
+.TP
+\fB\-\-emit\fR \fI<EMIT>\fR [default: table]
+The form: table · gauges · lines
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+table
+.IP \(bu 2
+gauges
+.IP \(bu 2
+lines
+.RE
+.TP
+\fB\-\-json\fR
+The leases as JSON (with \-\-emit table)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

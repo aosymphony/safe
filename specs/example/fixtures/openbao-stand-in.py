@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""A stand-in OpenBao for safe's examples, scenarios and tests — never a
+real one (the real one: specs/test/e2e/openbao-e2e.sh). Standard library only.
+
+  openbao-stand-in.py serve DIR [--port N] [--ttl SECONDS] [--lease-ttl SECONDS]
+
+serves on 127.0.0.1 what safe's bao driver asks of OpenBao's HTTP API:
+
+  login      POST auth/approle/login {role_id, secret_id} — DIR/role-id and
+             DIR/secret-id (made by the caller, mode 0600) → a token of
+             600 s with an accessor; DIR/token (if there) is a token an
+             operator configured. Any other token: 403.
+  KV v2      mount `kv`: GET|POST kv/data/<path> (versions, check-and-set),
+             GET kv/metadata/<path> (versions), GET kv/metadata/<path>?list=true
+             — seeded from DIR/kv.json ({"<path>": {"<field>": "<value>"}})
+  dynamic    GET database/creds/<role> — an "account" with a lease of
+             --lease-ttl seconds (default 60); PUT sys/leases/renew|revoke
+  tokens     PUT auth/token/renew-accessor|revoke-accessor, POST
+             auth/token/revoke-self — a token revoked takes its leases with it,
+             as OpenBao does
+  sealed     while DIR/sealed exists every request but sys/seal-status
+             answers 503 "Vault is sealed"
+
+After every change DIR/state.json says what a test checks: the live
+accounts and tokens, and how often each lease was revoked. Writes DIR/url
+and DIR/pid (to stop it: kill "$(cat DIR/pid)"); ends by itself after --ttl
+seconds (default 600). Logs no request, no value.
+"""
+import argparse
+import hmac
+import http.server
+import json
+import os
+import pathlib
+import secrets
+import threading
+import time
+
+
+def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
+    threading.Timer(ttl, lambda: os._exit(0)).start()
+    lock = threading.Lock()
+    read = lambda name: (d / name).read_text().strip() if (d / name).exists() else None
+    kv = {}  # path -> [ {data, created, deleted} ]  (index 0 = version 1)
+    if (d / "kv.json").exists():
+        for path, data in json.loads((d / "kv.json").read_text()).items():
+            kv[path.strip("/")] = [{"data": data, "created": "2026-01-01T00:00:00Z"}]
+    tokens = {}  # token -> {accessor, expires}
+    leases = {}  # lease id -> {token, expires, user}
+    revoked = {}  # lease id -> times revoked
+    n = [0]
+
+    def state():
+        tmp = d / ".state.tmp"
+        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0]}))
+        tmp.replace(d / "state.json")
+
+    def drop_token(tok):
+        tokens.pop(tok, None)
+        for lid in [l for l, v in leases.items() if v["token"] == tok]:
+            leases.pop(lid)
+            revoked[lid] = revoked.get(lid, 0) + 1
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def answer(self, code, body=None):
+            raw = b"" if body is None else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def body(self):
+            n_ = int(self.headers.get("Content-Length") or 0)
+            try:
+                return json.loads(self.rfile.read(n_) or b"{}")
+            except ValueError:
+                return {}
+
+        def authed(self):
+            given = self.headers.get("X-Vault-Token", "")
+            static = read("token")
+            if static and hmac.compare_digest(given.encode(), static.encode()):
+                return given
+            t = tokens.get(given)
+            return given if t and t["expires"] > time.time() else None
+
+        def handle_one(self, method):
+            with lock:
+                try:
+                    self.route(method)
+                finally:
+                    state()
+
+        def route(self, method):
+            path, _, query = self.path.partition("?")
+            path = path[len("/v1/"):].strip("/") if path.startswith("/v1/") else path
+            if path == "sys/seal-status":
+                return self.answer(200, {"sealed": (d / "sealed").exists(), "initialized": True, "version": "stand-in"})
+            if (d / "sealed").exists():
+                return self.answer(503, {"errors": ["Vault is sealed"]})
+            if path == "auth/approle/login" and method == "POST":
+                b = self.body()
+                if b.get("role_id") == read("role-id") and b.get("secret_id") == read("secret-id") and read("role-id"):
+                    tok, acc = "s." + secrets.token_hex(12), secrets.token_hex(8)
+                    tokens[tok] = {"accessor": acc, "expires": time.time() + 600}
+                    return self.answer(200, {"auth": {"client_token": tok, "accessor": acc, "lease_duration": 600, "renewable": True}})
+                return self.answer(400, {"errors": ["invalid role or secret ID"]})
+            tok = self.authed()
+            if tok is None:
+                return self.answer(403, {"errors": ["permission denied"]})
+            if path == "auth/token/revoke-self":
+                drop_token(tok)
+                return self.answer(204)
+            if path in ("auth/token/renew-accessor", "auth/token/revoke-accessor"):
+                acc = self.body().get("accessor")
+                hit = [t for t, v in tokens.items() if v["accessor"] == acc]
+                if not hit:
+                    return self.answer(400, {"errors": ["invalid accessor"]})
+                if path.endswith("revoke-accessor"):
+                    drop_token(hit[0])
+                    return self.answer(204)
+                tokens[hit[0]]["expires"] = time.time() + 600
+                n[0] += 1
+                return self.answer(200, {"auth": {"lease_duration": 600, "renewable": True}})
+            if path in ("sys/leases/renew", "sys/leases/revoke"):
+                lid = self.body().get("lease_id")
+                if path.endswith("revoke"):
+                    # as OpenBao: revoking what is gone is no error
+                    if leases.pop(lid, None) is not None or lid in revoked:
+                        revoked[lid] = revoked.get(lid, 0) + 1
+                    return self.answer(204)
+                if lid not in leases:
+                    return self.answer(400, {"errors": ["lease not found"]})
+                leases[lid]["expires"] = time.time() + lease_ttl
+                n[0] += 1
+                return self.answer(200, {"lease_id": lid, "lease_duration": lease_ttl, "renewable": True})
+            if path.startswith("database/creds/") and method == "GET":
+                role = path.rsplit("/", 1)[1]
+                if role == "closed":
+                    return self.answer(403, {"errors": ["1 error occurred:\n\t* permission denied\n\n"]})
+                lid = "%s/%s" % (path, secrets.token_hex(10))
+                user = "v-%s-%s" % (role, secrets.token_hex(4))
+                leases[lid] = {"token": tok, "expires": time.time() + lease_ttl, "user": user}
+                return self.answer(200, {"lease_id": lid, "lease_duration": lease_ttl, "renewable": True, "data": {"username": user, "password": secrets.token_hex(12)}})
+            if path.startswith("kv/data/"):
+                key = path[len("kv/data/"):]
+                if key.startswith("closed/"):
+                    return self.answer(403, {"errors": ["1 error occurred:\n\t* permission denied\n\n"]})
+                vs = kv.get(key, [])
+                if method == "GET":
+                    want = [q[8:] for q in query.split("&") if q.startswith("version=")]
+                    i = int(want[0]) if want else len(vs)
+                    if not 1 <= i <= len(vs):
+                        return self.answer(404, {"errors": []})
+                    return self.answer(200, {"data": {"data": vs[i - 1]["data"], "metadata": {"version": i, "created_time": vs[i - 1]["created"], "deletion_time": "", "destroyed": False}}})
+                b = self.body()
+                cas = (b.get("options") or {}).get("cas")
+                if cas is not None and cas != len(vs):
+                    return self.answer(400, {"errors": ["check-and-set parameter did not match the current version"]})
+                kv.setdefault(key, []).append({"data": b.get("data") or {}, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+                return self.answer(200, {"data": {"version": len(kv[key])}})
+            if path == "kv/metadata" or path.startswith("kv/metadata/"):
+                key = path[len("kv/metadata"):].strip("/")
+                if "list=true" in query:
+                    below = set()
+                    for k in kv:
+                        if key == "" or k.startswith(key + "/"):
+                            rest = k[len(key):].strip("/")
+                            below.add(rest.split("/")[0] + ("/" if "/" in rest else ""))
+                    return self.answer(200, {"data": {"keys": sorted(below)}}) if below else self.answer(404, {"errors": []})
+                if key not in kv:
+                    return self.answer(404, {"errors": []})
+                return self.answer(200, {"data": {"current_version": len(kv[key]), "versions": {str(i + 1): {"created_time": v["created"], "deletion_time": "", "destroyed": False} for i, v in enumerate(kv[key])}}})
+            return self.answer(404, {"errors": []})
+
+        def do_GET(self):
+            self.handle_one("GET")
+
+        def do_POST(self):
+            self.handle_one("POST")
+
+        def do_PUT(self):
+            self.handle_one("PUT")
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+    state()
+    (d / "url").write_text(f"http://127.0.0.1:{srv.server_port}\n")
+    (d / "pid").write_text(f"{os.getpid()}\n")
+    srv.serve_forever()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="verb", required=True)
+    s = sub.add_parser("serve")
+    s.add_argument("dir")
+    s.add_argument("--port", type=int, default=0)
+    s.add_argument("--ttl", type=int, default=600)
+    s.add_argument("--lease-ttl", type=int, default=60)
+    a = p.parse_args()
+    serve(pathlib.Path(a.dir), a.port, a.ttl, a.lease_ttl)
+
+
+if __name__ == "__main__":
+    main()

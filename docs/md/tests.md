@@ -13,25 +13,29 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 3 cases in 3 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 5 cases in 5 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 1 |
+| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 1 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
-| unit tests | `#[test]` in the crates' `src/` | 57 |
-| integration tests | `#[test]` in the crates' `tests/` | 9 |
+| unit tests | `#[test]` in the crates' `src/` | 84 |
+| integration tests | `#[test]` in the crates' `tests/` | 13 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 8 | 9 | 0 |
+| `aoex-safe` | 14 | 13 | 0 |
 | `safe-audit` | 5 | 0 | 0 |
 | `safe-core` | 26 | 0 | 0 |
+| `safe-drv-bao` | 8 | 0 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-prvd` | 3 | 0 | 0 |
+| `safe-lease` | 13 | 0 | 0 |
 | `safe-policy` | 12 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-11 commands; 9 have every test kind their class requires.
+16 commands; 14 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -48,30 +52,77 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `info` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `info` | unit | `aoex-safe` `the_title_and_class_come_from_repo_conf` | test | the title and class come from repo conf |
 | `list events` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
+| `list events` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list events` | unit | `aoex-safe` `list_events_reads_the_audit_chain_and_reports_a_break` | test | list events reads the audit chain and reports a break |
 | `list events` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `list events` | integration | `aoex-safe` `a_broken_audit_chain_is_reported` | test | a broken audit chain is reported |
+| `list events` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `list leases` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `list leases` | unit | `aoex-safe` `list_leases_shows_the_ledger_and_exits_1_on_a_lease_left_unrevoked` | test | list leases shows the ledger and exits 1 on a lease left unrevoked |
+| `list leases` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
+| `list leases` | integration | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `list leases` | integration | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
+| `list leases` | stress | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
+| `list leases` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `list leases` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `list secrets` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `list secrets` | unit | `aoex-safe` `list_secrets_needs_a_rule_and_a_backend_that_lists` | test | list secrets needs a rule and a backend that lists |
+| `list secrets` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
+| `list secrets` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `render manifest` | unit | `aoex-safe` `render_manifest_writes_the_vault_policies_from_the_rules` | test | render manifest writes the vault policies from the rules |
 | `render manifest` | integration | `aoex-safe` `capabilities_and_manifest` | test | capabilities and manifest |
+| `renew leases` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `renew leases` | unit | `aoex-safe` `renew_leases_dry_run_reports_and_asks_no_backend` | test | renew leases dry run reports and asks no backend |
+| `renew leases` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
+| `renew leases` | integration | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `renew leases` | integration | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
+| `renew leases` | stress | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
+| `renew leases` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `renew leases` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `revoke lease` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `revoke lease` | unit | `aoex-safe` `revoke_lease_names_its_leases_checks_the_policy_and_dry_runs` | test | revoke lease names its leases checks the policy and dry runs |
+| `revoke lease` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
+| `revoke lease` | integration | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `revoke lease` | integration | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
+| `revoke lease` | stress | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
+| `revoke lease` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `revoke lease` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 | `rotate key` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `rotate key` | unit | `safe-core` `the_keys_plane_rotates_rewraps_and_shreds_through_dyn` | test | the keys plane rotates rewraps and shreds through dyn |
 | `rotate key` | integration | `aoex-safe` `rotate_key_is_a_dry_run_only` | test | rotate key is a dry run only |
 | `set policy` | — | — | — | excluded by the test plan |
 | `set secret` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
+| `set secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `set secret` | unit | `aoex-safe` `set_secret_dry_runs_store_nothing_and_a_vault_takes_no_value` | test | set secret dry runs store nothing and a vault takes no value |
+| `set secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `set secret` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `set secret` | integration | `aoex-safe` `refusals_carry_the_fleet_exit_codes` | test | refusals carry the fleet exit codes |
+| `set secret` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `show capabilities` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `show capabilities` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `show capabilities` | unit | `aoex-safe` `show_capabilities_lists_every_backend_with_its_driver` | test | show capabilities lists every backend with its driver |
+| `show capabilities` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `show capabilities` | integration | `aoex-safe` `capabilities_and_manifest` | test | capabilities and manifest |
+| `show capabilities` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `show secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `show secret` | unit | `aoex-safe` `show_secret_needs_a_rule_and_a_versioned_store` | test | show secret needs a rule and a versioned store |
+| `show secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
+| `show secret` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
+| `test ref` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
+| `test ref` | unit | `aoex-safe` `test_ref_holds_only_the_lease_of_a_dynamic_credential` | test | test ref holds only the lease of a dynamic credential |
 | `test ref` | unit | `aoex-safe` `test_ref_reads_a_reference_unseen_and_audits_the_attempt` | test | test ref reads a reference unseen and audits the attempt |
+| `test ref` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
+| `test ref` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
+| `test ref` | integration | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 | `test ref` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `test ref` | integration | `aoex-safe` `a_legacy_reference_is_shown_with_its_canonical_form` | test | a legacy reference is shown with its canonical form |
 | `test ref` | integration | `aoex-safe` `refusals_carry_the_fleet_exit_codes` | test | refusals carry the fleet exit codes |
-| `test ref` | integration | `aoex-safe` `a_broken_audit_chain_is_reported` | test | a broken audit chain is reported |
+| `test ref` | integration | 1 more in `aoex-safe` | test | |
+| `test ref` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `test ref` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 
 ## 3. Not tested yet
 

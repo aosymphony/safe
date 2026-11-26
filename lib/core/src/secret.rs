@@ -82,6 +82,55 @@ pub struct Lease {
     pub renewable: bool,
 }
 
+/// What a lease is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LeaseKind {
+    /// a dynamic credential (a database account made for one consumer)
+    Dynamic,
+    /// a login token of a driver (AppRole): its id is the token's ACCESSOR
+    Token,
+}
+
+impl LeaseKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LeaseKind::Dynamic => "dynamic",
+            LeaseKind::Token => "token",
+        }
+    }
+}
+
+/// What a renewal granted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeaseTerm {
+    pub ttl: std::time::Duration,
+    pub renewable: bool,
+}
+
+/// A driver's own login at its backend, as a lease: the token's accessor
+/// (an id that can renew and revoke the token but is not the token).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionLease {
+    pub id: LeaseId,
+    /// how the login was made (`approle`)
+    pub method: String,
+    pub ttl: std::time::Duration,
+    pub renewable: bool,
+}
+
+/// One version of a secret in its backend — metadata, no value.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct SecretVersion {
+    pub version: u64,
+    /// RFC 3339, as the backend says
+    pub created: String,
+    /// soft-deleted at (empty: not deleted)
+    pub deleted: String,
+    pub destroyed: bool,
+    pub current: bool,
+}
+
 /// A PAM credential checked out: given back by `checkin` (the vault
 /// rotates it then).
 pub struct Checkout {

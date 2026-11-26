@@ -46,13 +46,14 @@ Each line is one step; a step changes the family named in it.
 
 ### 4.2 With OpenBao (Phase 1)
 
+- The driver for it is built (`safe-drv-bao`, [drivers.md](drivers.md) §3); no OpenBao runs on the nodes — whether one does, and who holds its unseal keys, is an open decision.
 - The OpenBao cluster on ao01–ao03 is the backend `bao`; AO's own secrets move under `safe://bao/kv/ao/…`.
 - Service account keys: `$AO_DATA/ao/service/<name>.key` → `safe://bao/kv/ao/service/<name>#key`; op/user writes the key through safe, the engine reads it at start (a worker read, audited).
 - Session and access keys: kept in OpenBao and loaded into memory at service start (a verification never waits on the vault); rotation becomes a rotation in OpenBao with the old key listed until its tokens expire.
 - Identity client secrets: `identity.yaml` takes `client_secret_ref: safe://bao/kv/ao/idp/keycloak#ao-fleet` beside `client_secret_file`; `keycloak-node.sh` writes the generated secrets to OpenBao instead of `/root/keycloak/`.
 - ctpl's JWT secret: `safe://bao/kv/ao/ctpl#jwt`.
 - The break-glass password and authenticator stay offline and outside OpenBao: break-glass must work while OpenBao is down.
-- wfen credentials accept `ref: safe://…`; `vault:` keeps working, as the same reference.
+- wfen credentials and a step's `env:` take `safe://bao/…` references as they take every `safe://` reference today ([references.md](references.md) §3); `vault:` keeps working, as the same reference.
 - prvd connection files accept a safe reference in `<field>_ref`.
 
 ### 4.3 Bootstrap material on the nodes

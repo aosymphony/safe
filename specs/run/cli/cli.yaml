@@ -185,7 +185,11 @@ commands:
         - 'true'
         - 'false'
   list:
-    about: 'List: events — the audit of every access, hash-chained'
+    about: |-
+      List: events — the audit of every access, hash-chained; leases
+      — the dynamic credentials and login tokens AO holds, with
+      their time left; secrets — the names below a path (never a
+      value)
     compiled: true
     commands:
       events:
@@ -220,6 +224,88 @@ commands:
             A reference pattern (`*` any characters; empty = every
             event)
           type: string
+      leases:
+        about: |-
+          List the leases AO holds: dynamic credentials and login tokens,
+          each with its consumer and its time left
+        about_long: |-
+          List the leases AO holds: dynamic credentials and login tokens,
+          each with its consumer and its time left.
+
+          The tracker's ledger, `$AO_DATA/state/safe/leases/`: one record
+          per lease — its short name, its status (`held`, `near-expiry`,
+          `unrevoked`: its consumer ended and left it, `expired`: past its
+          time to live and never revoked; with `--state all` also the
+          closed ones: `revoked`, `gone`), its kind, the seconds left, the
+          renewals, the reference and the consumer (a process, its job).
+          Never a value. `--emit` chooses the form: `table`; `gauges`, one
+          JSON object of gauges (`safe.leases.near_expiry`,
+          `safe.leases.unrevoked`, `safe.leases.held`,
+          `safe.leases.expired`, `safe.lease.seconds_left`) for a
+          monitoring collector; `lines`, InfluxDB line protocol
+          (`safe_lease_seconds_left` per lease). Exit 1 from the table
+          when a lease is unrevoked or expired — the alert; a feed
+          carries it as a gauge and exits 0.
+        parameters:
+          state:
+            help: |-
+              Which leases: open (still at their backend) or all (the
+              closed ones of the last days too)
+            type: enum
+            value: STATE
+            default: open
+            possible_values:
+            - open
+            - all
+          near-seconds:
+            help: |-
+              A lease is near its expiry with this many seconds left,
+              or fewer
+            type: uint
+            value: NEAR_SECONDS
+            default: '300'
+          emit:
+            help: |-
+              The form: table · gauges · lines
+            type: enum
+            value: EMIT
+            default: table
+            possible_values:
+            - table
+            - gauges
+            - lines
+          json:
+            help: |-
+              The leases as JSON (with --emit table)
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+      secrets:
+        about: List the names below a path of a secret store — never a value
+        about_long: |-
+          List the names below a path of a secret store — never a value.
+
+          For a backend that can list (OpenBao KV v2): the names directly
+          below the reference's path; a name ending in `/` is a folder.
+          Metadata only. Needs a policy rule that allows the operation
+          list; recorded in the audit. Exit 0, 1 no such path or the
+          backend failed, 2 a backend that cannot list, 3 refused by
+          policy.
+        parameters:
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: reference
+          help: |-
+            The path: safe://<backend>/<mount>[/<path>]
+          type: string
+          required: true
   render:
     about: |-
       Render: manifest — what AO needs inside each backend (paths,
@@ -251,6 +337,122 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+  renew:
+    about: |-
+      Renew: leases — one pass of the lease tracker: renew what a
+      living consumer holds, revoke what an ended consumer left
+    compiled: true
+    commands:
+      leases:
+        about: |-
+          One pass of the lease tracker: renew, revoke what was left,
+          report
+        about_long: |-
+          One pass of the lease tracker: renew, revoke what was left,
+          report.
+
+          For every open lease of the ledger: one past its time to live is
+          closed as expired; one whose consumer (the process that holds
+          it) ended raises the alert `unrevoked` in the audit — once —
+          and is revoked at its backend; one a living consumer holds is
+          renewed when a third of its time to live is left (or
+          `--before-seconds`), as long as AO's policy still allows what
+          made it. A schedule runs the pass (every minute for leases of
+          minutes). Exit 0, 1 when a renewal or a revocation failed or an
+          unrevoked lease was left standing.
+        parameters:
+          before-seconds:
+            help: |-
+              Renew a lease with this many seconds left, or fewer (0 =
+              a third of its time to live)
+            type: uint
+            value: BEFORE_SECONDS
+            default: '0'
+          revoke-ended:
+            help: |-
+              false = raise the alert for a lease its consumer left,
+              but do not revoke it (an operator decides: revoke lease)
+            type: enum
+            value: REVOKE_ENDED
+            default: 'true'
+            possible_values:
+            - 'true'
+            - 'false'
+          dry-run:
+            help: |-
+              true = a DRY RUN: what the pass would renew, revoke and
+              close; no backend asked, nothing changed
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+  revoke:
+    about: 'Revoke: lease — end a lease at its backend now'
+    compiled: true
+    commands:
+      lease:
+        about: |-
+          Revoke a lease at its backend now: one lease, a job's leases, or
+          every lease an ended consumer left
+        about_long: |-
+          Revoke a lease at its backend now: one lease, a job's leases, or
+          every lease an ended consumer left.
+
+          The lease is ended at its backend (a dynamic account is dropped,
+          a token invalidated), its record closed, the revocation written
+          to the audit with who revoked and why. Name the lease by its
+          short name (or its id), or `--job-id` for every open lease of a
+          job, or `--ended` for every lease whose consumer ended. Needs a
+          policy rule that allows the operation revoke on the lease's
+          reference. A lease the backend no longer knows is closed as
+          gone. Exit 0, 1 no such lease or the backend failed, 2 nothing
+          named, 3 refused by policy.
+        parameters:
+          job-id:
+            help: |-
+              Every open lease of this job (empty = not by job)
+            type: string
+            value: JOB_ID
+          ended:
+            help: |-
+              true = every lease whose consumer ended
+            type: enum
+            value: ENDED
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          reason:
+            help: |-
+              Why — recorded in the audit
+            type: string
+            value: REASON
+            default: revoke lease
+          dry-run:
+            help: |-
+              true = a DRY RUN: the leases it would revoke and whether
+              the policy allows it; no backend asked, nothing changed
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: lease
+          help: |-
+            The lease: its short name (a prefix that names one
+            lease), or its id (empty = by --job-id or --ended)
+          type: string
   rotate:
     about: |-
       Rotate: key — a new version of a key-encryption key (dry run
@@ -324,10 +526,15 @@ commands:
             - test ref
             - check access
             - show capabilities
+            - show secret
             - render manifest
             - set secret
             - rotate key
             - list events
+            - list leases
+            - list secrets
+            - renew leases
+            - revoke lease
             - info
             - docs
           name:
@@ -391,11 +598,41 @@ commands:
             parameters:
             - since
             - json
+          list leases:
+            about: |-
+              List the leases AO holds: dynamic credentials and login tokens,
+              each with its consumer and its time left
+            parameters:
+            - state
+            - near-seconds
+            - emit
+            - json
+          list secrets:
+            about: |-
+              List the names below a path of a secret store — never a value
+            parameters:
+            - json
           render manifest:
             about: 'Render the manifest: what AO needs inside each backend'
             parameters:
             - backend
             - json
+          renew leases:
+            about: |-
+              One pass of the lease tracker: renew, revoke what was left,
+              report
+            parameters:
+            - before-seconds
+            - revoke-ended
+            - json
+          revoke lease:
+            about: |-
+              Revoke a lease at its backend now: one lease, a job's leases, or
+              every lease an ended consumer left
+            parameters:
+            - job-id
+            - ended
+            - reason
           rotate key:
             about: Rotate a key-encryption key — the dry run
             parameters:
@@ -412,6 +649,10 @@ commands:
             about: Show the backends and what each can do
             parameters:
             - json
+          show secret:
+            about: Show the versions of one secret — never a value
+            parameters:
+            - json
           test ref:
             about: |-
               Test a reference: parse it, find its backend, check the policy
@@ -420,6 +661,7 @@ commands:
             - reason
             - job-id
             - job-kind
+            - hold-pid
             - json
       secret:
         about: Store a secret read from stdin — the development driver only
@@ -460,7 +702,8 @@ commands:
   show:
     about: |-
       Show: capabilities — the backends of this estate, their kinds,
-      what each can do and which drivers are built
+      what each can do and which drivers are built; secret — the
+      versions of one secret (never a value)
     compiled: true
     commands:
       capabilities:
@@ -488,6 +731,31 @@ commands:
           help: |-
             One backend id (empty = every backend)
           type: string
+      secret:
+        about: Show the versions of one secret — never a value
+        about_long: |-
+          Show the versions of one secret — never a value.
+
+          For a secret of a versioned store (OpenBao KV v2): every version
+          with when it was written, whether it is deleted or destroyed,
+          and which one is current. Metadata only: no value is read. Needs
+          a policy rule that allows the operation list; recorded in the
+          audit. Exit 0, 1 no such secret or the backend failed, 2 a
+          backend without versions, 3 refused by policy.
+        parameters:
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: reference
+          help: |-
+            The secret's reference (a field, if named, is ignored)
+          type: string
+          required: true
   test:
     about: |-
       Test: ref — parse a reference, find its backend, check the
@@ -511,6 +779,13 @@ commands:
           the backend failed or has no such value, 2 a malformed reference
           or a driver not built yet, 3 refused by policy (or the
           development driver in a production build).
+
+          A DYNAMIC credential (an OpenBao database role,
+          `safe://bao/database/creds/<role>`) is tested by leasing it: the
+          account is made, the lease recorded by the tracker, the value
+          dropped, and the lease revoked at once — unless `--hold-pid`
+          names a process that holds it, which tests the lease's whole
+          life (renewed while the process lives, revoked when it ended).
         parameters:
           reason:
             help: |-
@@ -531,6 +806,15 @@ commands:
               (empty = no job kind)
             type: string
             value: JOB_KIND
+          hold-pid:
+            help: |-
+              A dynamic credential only: keep the lease, held by the
+              process with this pid — the tracker renews it while
+              that process lives and revokes it when it ended (0 =
+              lease and revoke at once)
+            type: uint
+            value: HOLD_PID
+            default: '0'
           json:
             help: |-
               JSON instead of text

@@ -1,0 +1,82 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example renew-leases
+#
+# ONE PASS OF THE LEASE TRACKER: `aoex safe renew leases` goes over the ledger
+# — a lease a LIVING consumer holds is renewed when it is due (a third of its
+# time left, or --before-seconds); a lease whose consumer ENDED raises the
+# alert `unrevoked` in the audit, once, and is revoked at OpenBao (unless
+# --revoke-ended false leaves that to an operator: then the pass exits 1). A
+# schedule runs the pass; a dry run says what it would do and asks no backend.
+# The
+# backends, AO's policy and a consumer (a process of this run that stands for
+# a job) are of the example; the OpenBao is a stand-in on 127.0.0.1 whose
+# database role makes accounts of 60 s.
+
+name: renew-leases
+kind: atomic
+group: execute
+card: renew leases
+description: |-
+  The lease tracker's pass against a stand-in OpenBao: nothing due, a dry run, a renewal of a held lease and its login; the consumer ends — the alert (one audit event per lease, exit 1 when told not to revoke), then the pass revokes them: no account, no token left.
+runner: shell
+variables:
+  BEFORE_SECONDS: '0'   # --before-seconds: 0 — a lease is due at a third of its time to live; a later step passes more
+  REVOKE_ENDED: 'true'  # --revoke-ended: what an ended consumer left is revoked; a later step passes false
+  DRY_RUN_FLAG: 'false' # --dry-run: the real pass; a later step passes true
+  JSON: 'false'         # --json: text
+  WORK: ''              # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the login of the stand-in and the three secrets it holds are random values of this run
+  command: >-
+    set -e; mkdir -p "${WORK}/bao" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; };
+    ( umask 077; openssl rand -hex 8 > "${WORK}/bao/role-id"; openssl rand -hex 16 > "${WORK}/bao/secret-id";
+    printf '{"ao/app/db": {"username": "svc-ao", "password": "%s"}, "ao/app/api": {"token": "%s"}, "ao/net/sw1": {"community": "%s"}}\n' "$(openssl rand -hex 12)" "$(openssl rand -hex 12)" "$(openssl rand -hex 12)" > "${WORK}/bao/kv.json" );
+    printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/*"' '    operations: [probe, renew, revoke]' '  - refs: "safe://bao/auth/*"' '    operations: [revoke]' '    note: an operator may end a login AO holds' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+- name: the-stand-in-openbao
+  depends_on: [a-scratch-estate]
+  # backends.yaml names the address and WHERE the AppRole's ids are — never a value; the stand-in ends by itself after 300 s
+  command: >-
+    set -e; { setsid python3 "${FIXTURES}/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 --lease-ttl 60 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/bao/url" && break; sleep 0.2; done; test -s "${WORK}/bao/url";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' "    address: $(cat "${WORK}/bao/url")" "    role_id_file: ${WORK}/bao/role-id" "    secret_id_file: ${WORK}/bao/secret-id" > "${AO_HOME}/config/safe/backends.yaml"; cat "${AO_HOME}/config/safe/backends.yaml"
+- name: a-lease-held-by-a-consumer
+  depends_on: [the-stand-in-openbao]
+  command: >-
+    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & echo $! > "${WORK}/consumer.pid"; }; aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(cat "${WORK}/consumer.pid")" --job-id run-4711 | grep -E '^(lease|result)'; python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print("stand-in: accounts", s["accounts"], "tokens", s["tokens"]); sys.exit(0 if (s["accounts"], s["tokens"]) == (int(sys.argv[2]), int(sys.argv[3])) else 1)' "${WORK}/bao/state.json" 1 1
+- name: renew-leases
+  depends_on: [a-lease-held-by-a-consumer]
+  # 60 s to live, just taken: nothing is due
+  command: >-
+    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN_FLAG}" --json "${JSON}" | tee "${WORK}/pass.txt"; grep -q '^renewed 0, revoked 0, unrevoked found 0, expired 0, failed 0' "${WORK}/pass.txt"
+- name: a-dry-run-then-the-renewal
+  depends_on: [renew-leases]
+  # --before-seconds 3600 makes both due: the dry run names them, the pass renews the credential and the login
+  command: >-
+    set -e; aoex safe renew leases --before-seconds 3600 --dry-run true 2>&1 | tee "${WORK}/dry.txt"; test "$(grep -c 'would be renewed' "${WORK}/dry.txt")" -eq 2; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt";
+    python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["renewed"] == 0' "${WORK}/bao/state.json";
+    aoex safe renew leases --before-seconds 3600 | tee "${WORK}/renew.txt"; grep -q '^renewed 2, revoked 0' "${WORK}/renew.txt"; python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["renewed"] == 2' "${WORK}/bao/state.json";
+    aoex safe list leases --json true | python3 -c 'import json,sys; l=json.load(sys.stdin)["leases"]; print([(x["kind"], x["renewals"], x["seconds_left"]) for x in l]); assert all(x["renewals"] == 1 for x in l)'
+- name: the-consumer-ends-the-alert-stands
+  depends_on: [a-dry-run-then-the-renewal]
+  # --revoke-ended false: the alert is raised (ONE event per lease, however often the pass runs) and left to an operator — exit 1
+  command: >-
+    set -e; kill "$(cat "${WORK}/consumer.pid")"; for i in $(seq 30); do test "$(ps -o stat= -p "$(cat "${WORK}/consumer.pid")" 2>/dev/null | cut -c1)" = "" && break; test "$(ps -o stat= -p "$(cat "${WORK}/consumer.pid")" | cut -c1)" = Z && break; sleep 0.1; done; for n in 1 2; do rc=0; aoex safe renew leases --revoke-ended false > "${WORK}/alert.txt" 2>&1 || rc=$?; test "$rc" -eq 1; done; cat "${WORK}/alert.txt"; grep -q 'left unrevoked: the consumer' "${WORK}/alert.txt";
+    aoex safe list events | grep ' unrevoked ' | tee "${WORK}/alerts.txt"; test "$(wc -l < "${WORK}/alerts.txt")" -eq 2; python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print("stand-in: accounts", s["accounts"], "tokens", s["tokens"]); sys.exit(0 if (s["accounts"], s["tokens"]) == (int(sys.argv[2]), int(sys.argv[3])) else 1)' "${WORK}/bao/state.json" 1 1
+- name: the-pass-revokes-what-was-left
+  depends_on: [the-consumer-ends-the-alert-stands]
+  command: >-
+    set -e; aoex safe renew leases | tee "${WORK}/revoke.txt"; grep -q '^renewed 0, revoked 2, unrevoked found 2' "${WORK}/revoke.txt"; python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print("stand-in: accounts", s["accounts"], "tokens", s["tokens"]); sys.exit(0 if (s["accounts"], s["tokens"]) == (int(sys.argv[2]), int(sys.argv[3])) else 1)' "${WORK}/bao/state.json" 0 0; aoex safe list leases | grep '^no open lease'
+- name: stop-the-stand-in
+  depends_on: [the-pass-revokes-what-was-left]
+  command: >-
+    kill "$(cat "${WORK}/bao/pid")" 2>/dev/null || true
