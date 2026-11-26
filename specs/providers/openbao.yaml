@@ -14,7 +14,7 @@ what: "the open-source secrets manager (a fork of HashiCorp Vault) — the polic
 class: secrets
 version: 0.1.0
 state: partial
-licence: Proprietary
+licence: MPL-2.0
 docs: [docs/md/drivers.md]
 contributes:
   - point: safe.manifest@1
