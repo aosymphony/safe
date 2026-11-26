@@ -43,7 +43,7 @@ tasks:
     SAFE_SC_PASS=sc-value-1 aoex safe test ref env:SAFE_SC_PASS > "${WORK}/test.txt";
     grep -q 'safe://env/SAFE_SC_PASS' "${WORK}/test.txt";
     grep -q 'readable' "${WORK}/test.txt";
-    ! grep -q 'sc-value-1' "${WORK}/test.txt";
+    ! grep -q 'sc-value-1' "${WORK}/test.txt" || exit 1;
     ! grep -q 'sc-value-1' "${AO_DATA}/state/safe/audit.jsonl"
 - name: the-policy-allows-and-refuses
   depends_on: [a-legacy-reference-tested]

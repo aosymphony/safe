@@ -125,6 +125,8 @@ tasks:
     rc=0; aoex safe revoke lease 0000dead > "${WORK}/nolease.txt" 2>&1 || rc=$?;
     test "$rc" -eq 1 && grep -q 'not found' "${WORK}/nolease.txt"
 - name: sealed-and-nothing-left
+  # (the engine's journal keeps the scenario's own text, workflow.yaml, which
+  # names the stand-in's values — that copy is not a leak)
   depends_on: [the-consumer-ends-the-alert-and-the-revocation]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
@@ -136,6 +138,6 @@ tasks:
     aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/unsealed.txt";
     grep -q '^result  *readable' "${WORK}/unsealed.txt";
     aoex safe list events > "${WORK}/events.txt";
-    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF "$v" "${AO_DATA}" "${WORK}"/*.txt "${WORK}"/*.json; done;
+    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF --exclude=workflow.yaml "$v" "${AO_DATA}" "${WORK}"/*.txt "${WORK}"/*.json || exit 1; done;
     test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tokens"])' "${WORK}/bao/state.json")" = 0;
     kill "$(cat "${WORK}/bao/pid")" 2>/dev/null || true
