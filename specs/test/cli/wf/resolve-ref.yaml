@@ -1,0 +1,41 @@
+# AO workflow — scenario: resolve-ref
+#
+# SAFE'S RESOLVER FOR A CONSUMING FAMILY in a scratch estate: `aoex safe
+# resolve ref` hands the value of a reference to the program that started it
+# — onto a pipe, exactly as stored, after AO's policy (get, channel worker,
+# this account) and safe's audit line; a canonical and a legacy reference; a
+# reference the policy does not give is refused (exit 3, nothing on stdout), a
+# missing one fails (exit 1); every access is audited and no value is in the
+# audit.
+name: resolve-ref
+description: |-
+  Scenario: resolve ref — the value to its consumer through a pipe, as stored, by AO's policy and safe's audit; refused (3) and not found (1) with nothing on stdout; no value in the audit.
+runner: shell
+variables:
+  WORK: ''          # the scratch for captures. Required.
+  ESTATE_DATA: ''   # the scratch estate's AO_DATA (its own, not the runner's). Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    ESTATE_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: single
+tasks:
+- name: a-value-to-its-consumer-by-policy-and-audit
+  command: >-
+    set -e; export AO_DATA="${ESTATE_DATA}"; unset AO_SAFE_CONFIG_DIR AO_SAFE_RESOLVING;
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    printf '%s\n' 'policy:' '  - refs: "safe://env/SAFE_RR_GIVE*"' '    operations: [get]' '  - refs: "safe://plain/*"' '    operations: [get]' > "${AO_HOME}/config/safe/policy.yaml";
+    ( umask 077; printf 'rr-file-value-2' > "${WORK}/secret" );
+    SAFE_RR_GIVE=rr-env-value-1 aoex safe resolve ref safe://env/SAFE_RR_GIVE --family scenario --reason "the scenario" > "${WORK}/env.out";
+    test "$(cat "${WORK}/env.out")" = rr-env-value-1;
+    aoex safe resolve ref "file:${WORK}/secret" --family scenario > "${WORK}/file.out";
+    test "$(cat "${WORK}/file.out")" = rr-file-value-2;
+    rc=0; SAFE_RR_OTHER=rr-other-3 aoex safe resolve ref safe://env/SAFE_RR_OTHER --family scenario > "${WORK}/other.out" 2> "${WORK}/other.err" || rc=$?;
+    test "$rc" -eq 3; test ! -s "${WORK}/other.out"; grep -q 'no rule allows' "${WORK}/other.err";
+    rc=0; aoex safe resolve ref safe://env/SAFE_RR_GIVE_NONE --family scenario > "${WORK}/none.out" 2> "${WORK}/none.err" || rc=$?;
+    test "$rc" -eq 1; test ! -s "${WORK}/none.out";
+    grep -q 'resolved for scenario' "${AO_DATA}/state/safe/audit.jsonl";
+    test "$(grep -c . "${AO_DATA}/state/safe/audit.jsonl")" -eq 4;
+    if grep -q 'rr-env-value-1\|rr-file-value-2\|rr-other-3' "${AO_DATA}/state/safe/audit.jsonl" "${WORK}/other.err" "${WORK}/none.err"; then echo "a value in the audit or an error" >&2; exit 1; fi

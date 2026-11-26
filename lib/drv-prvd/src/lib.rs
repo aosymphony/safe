@@ -1,14 +1,15 @@
 //! # safe-drv-prvd — the legacy references, wrapped
 //!
-//! The one-word references AO used before safe (prvd-conn's
-//! `prvd_conn::Reference`: wfen credential files, disc probe credentials)
-//! are resolved by prvd's own code behind the [`SecretBackend`] trait — no
-//! second implementation:
+//! The one-word references AO used before safe (prvd-conn's grammar: wfen
+//! credential files, disc probe credentials) are resolved behind the
+//! [`SecretBackend`] trait by prvd's rules — a file and a variable by
+//! safe-core's `legacy` (the same rules, in open code), a vault field by
+//! prvd's own binary (safe links no prvd crate):
 //!
 //! | kind | canonical reference | legacy form | resolved by |
 //! |---|---|---|---|
-//! | `env` | `safe://env/NAME` | `env:NAME` | `prvd_conn::SecretRef::Env` (a variable of the process environment) |
-//! | `plain` | `safe://plain/run/s/db` | `file:/run/s/db` | `prvd_conn::read_secret_file` (mode 0600 or stricter, else refused) |
+//! | `env` | `safe://env/NAME` | `env:NAME` | `safe_core::legacy::read_env` (a variable of the process environment, prvd's rule) |
+//! | `plain` | `safe://plain/run/s/db` | `file:/run/s/db` | `safe_core::legacy::read_secret_file` (mode 0600 or stricter, else refused — prvd's rule) |
 //! | `vault-kv` | `safe://<conn>/<path>#<field>` | `vault:<conn>/<path>#<field>` | `aoex-prvd secret read` — the value through a pipe, as wfen reads it |
 //!
 //! These are static credentials only (`get`); leases, checkouts and keys
@@ -64,9 +65,9 @@ impl PrvdBackend {
     }
 }
 
-fn conn_err(id: &str, r: &SecretRef, e: prvd_conn::ConnError) -> SafeError {
+fn legacy_err(id: &str, r: &SecretRef, e: safe_core::legacy::LegacyError) -> SafeError {
     match e {
-        prvd_conn::ConnError::MissingEnv { .. } => SafeError::NotFound { reference: r.canonical(), backend: id.to_string() },
+        safe_core::legacy::LegacyError::Missing(_) => SafeError::NotFound { reference: r.canonical(), backend: id.to_string() },
         other => SafeError::Backend { backend: id.to_string(), message: other.to_string() },
     }
 }
@@ -108,16 +109,16 @@ impl SecretBackend for PrvdBackend {
     async fn get(&self, r: &SecretRef, _ctx: &AccessContext) -> Result<Secret> {
         match self.kind {
             Kind::Env => {
-                let s = prvd_conn::SecretRef::Env(r.path().to_string()).read().map_err(|e| conn_err(&self.id, r, e))?;
-                Ok(Secret::from_vec(s.expose().as_bytes().to_vec()))
+                let s = safe_core::legacy::read_env(r.path()).map_err(|e| legacy_err(&self.id, r, e))?;
+                Ok(Secret::from_vec(s.as_bytes().to_vec()))
             }
             Kind::Plain => {
                 let p = r.file_path();
                 if !p.exists() {
                     return Err(SafeError::NotFound { reference: r.canonical(), backend: self.id.clone() });
                 }
-                let s = prvd_conn::read_secret_file(&p).map_err(|e| conn_err(&self.id, r, e))?;
-                Ok(Secret::from_vec(s.expose().as_bytes().to_vec()))
+                let s = safe_core::legacy::read_secret_file(&p).map_err(|e| legacy_err(&self.id, r, e))?;
+                Ok(Secret::from_vec(s.as_bytes().to_vec()))
             }
             Kind::VaultKv => {
                 let field = r.field().ok_or_else(|| SafeError::InvalidRef { reference: r.canonical(), why: "a vault-kv reference names its field (#<field>)".into() })?;

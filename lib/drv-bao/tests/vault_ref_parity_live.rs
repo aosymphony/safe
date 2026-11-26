@@ -3,7 +3,8 @@
 //!
 //! - prvd-conn's `vault:<connection>/<path>#<field>` (what `aoex prvd connect
 //!   --credentials vault:…` writes as `<field>_ref`; the connection's
-//!   `kv_mount`, default `secret`, is the mount);
+//!   `kv_mount`, default `secret`, is the mount), read by prvd itself:
+//!   `aoex-prvd secret read` (safe, open, links no prvd crate);
 //! - safe's own OpenBao driver with the equivalent canonical reference
 //!   `safe://<bao backend>/<kv mount>/<path>#<field>`;
 //! - safe's legacy path: the `vault:` spelling parsed by
@@ -52,6 +53,17 @@ struct Bao {
 impl Drop for Bao {
     fn drop(&mut self) {
         let _ = Command::new("podman").args(["rm", "--force", &self.name]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+}
+
+/// prvd's own read of a `vault:` reference: `aoex-prvd secret read` (the
+/// value on its stdout, no newline added).
+fn prvd_read(bin: &Path, home: &Path, vref: &str) -> Result<Vec<u8>, String> {
+    let out = Command::new(bin).args(["secret", "read", vref]).env("AO_HOME", home).env_remove("AO_OUTPUT").env_remove("AO_MODE").stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
     }
 }
 
@@ -178,13 +190,12 @@ fn a_vault_reference_reads_the_same_bytes_through_prvd_and_through_safe() {
     std::env::set_var("AO_HOME", &home);
     std::env::remove_var("AO_CONNECTIONS_DIR");
 
-    let resolver = prvd_conn::Resolver::new(&home, None);
     let backends = Backends::load(&home.join("config/safe"), Some(&home)).unwrap();
     let cfg: BackendConfig = serde_yaml::from_str(&format!("kind: bao\naddress: {addr}\ntoken_file: {tf}\n")).unwrap();
     let bao_drv = BaoBackend::open("bao", &cfg).unwrap();
     let prvd = prvd_bin();
     if prvd.is_none() {
-        eprintln!("SKIPPED (one leg): no aoex-prvd beside this target or in AO_TEST_PRVD_BIN — safe's legacy vault-kv path is not read");
+        eprintln!("SKIPPED (two legs): no aoex-prvd beside this target or in AO_TEST_PRVD_BIN — prvd's own read and safe's legacy vault-kv path are not read");
     }
     if let Some(p) = &prvd {
         std::env::set_var("AO_PRVD_BIN", p);
@@ -198,9 +209,11 @@ fn a_vault_reference_reads_the_same_bytes_through_prvd_and_through_safe() {
             let want = digest(&wanted(value));
             let vref = format!("vault:{conn}/ao/sso#{field}");
             let sref = format!("safe://bao/{mount}/ao/sso#{field}");
-            // 1. prvd-conn
-            let a = prvd_conn::SecretRef::Ref(vref.clone()).read_in(Some(&resolver)).unwrap_or_else(|e| panic!("prvd-conn {vref}: {e}"));
-            assert_eq!(digest(a.expose().as_bytes()), want, "prvd-conn's {vref} is not what was written");
+            // 1. prvd-conn, through prvd's own binary
+            if let Some(p) = &prvd {
+                let a = prvd_read(p, &home, &vref).unwrap_or_else(|e| panic!("prvd-conn {vref}: {e}"));
+                assert_eq!(digest(&a), want, "prvd-conn's {vref} is not what was written");
+            }
             // 2. safe's OpenBao driver, the canonical reference
             let b = pollster::block_on(bao_drv.get(&SecretRef::parse(&sref).unwrap(), &ctx())).unwrap_or_else(|e| panic!("safe {sref}: {e}"));
             assert_eq!(digest(b.expose()), want, "safe's {sref} is not what was written");
@@ -217,7 +230,9 @@ fn a_vault_reference_reads_the_same_bytes_through_prvd_and_through_safe() {
         }
         // what is not there fails in every reader
         for missing in [format!("vault:{conn}/ao/sso#nope"), format!("vault:{conn}/ao/none#client_secret")] {
-            assert!(prvd_conn::SecretRef::Ref(missing.clone()).read_in(Some(&resolver)).is_err(), "prvd-conn read {missing}");
+            if let Some(p) = &prvd {
+                assert!(prvd_read(p, &home, &missing).is_err(), "prvd-conn read {missing}");
+            }
             let canon = missing.replacen(&format!("vault:{conn}/"), &format!("safe://bao/{mount}/"), 1);
             assert!(pollster::block_on(bao_drv.get(&SecretRef::parse(&canon).unwrap(), &ctx())).is_err(), "safe read {canon}");
             if prvd.is_some() {

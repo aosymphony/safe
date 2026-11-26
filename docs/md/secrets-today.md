@@ -46,7 +46,7 @@ Each line is one step; a step changes the family named in it.
 
 ### 4.1 Now (Phase 0, this repo)
 
-- Every legacy reference (`env:`, `file:`, `vault:`) is a spelling of a safe reference and resolves through prvd's code (`safe-drv-prvd`) — [references.md](references.md) §2.
+- Every legacy reference (`env:`, `file:`, `vault:`) is a spelling of a safe reference and resolves by prvd's rules (`safe-drv-prvd`: a file and a variable by safe-core's `legacy`, a vault field through the `aoex-prvd` binary — safe links no prvd crate) — [references.md](references.md) §2.
 - Nothing moves yet: the files of §1–§3 stay where they are.
 - `aoex safe test ref` probes any of the legacy references and records the probe.
 
@@ -55,13 +55,15 @@ Each line is one step; a step changes the family named in it.
 - The driver for it is built (`safe-drv-bao`, [drivers.md](drivers.md) §3); it names its node's member first and the other members after it (`fallback_addresses`).
 - The cluster on ao01–ao03 is installed, initialised and backed up by op/ao's node kit (`fleet/nodes/install/openbao-*.sh`, op/ao `docs/md/openbao.md`): three Raft members, Shamir 3 of 5 with five holders, the root token revoked after the bootstrap.
 - It is the backend `bao`; AO's own secrets move under `safe://bao/kv/ao/…` with `aoex safe move secrets` ([moves.md](moves.md)): what a consumer reads by reference moves, the rest is held until its family reads one.
-- Service account keys: `$AO_DATA/ao/service/<name>.key` → `safe://bao/kv/ao/service/<name>#key`; op/user writes the key through safe, the engine reads it at start (a worker read, audited).
-- Session and access keys: kept in OpenBao and loaded into memory at service start (a verification never waits on the vault); rotation becomes a rotation in OpenBao with the old key listed until its tokens expire.
-- Identity client secrets: `identity.yaml` takes `client_secret_ref: safe://bao/kv/ao/idp/keycloak#ao-fleet` beside `client_secret_file`; `keycloak-node.sh` writes the generated secrets to OpenBao instead of `/root/keycloak/`.
-- ctpl's JWT secret: `safe://bao/kv/ao/ctpl#jwt`.
+- A family reads its own secret through safe's resolver, `aoex-safe resolve ref <reference> --family <family>` (policy `get`, audited, the value over a pipe) — [moves.md](moves.md) §5.
+- Service account keys: `$AO_DATA/ao/service/<name>.key` → `safe://bao/kv/ao/service/<name>#key`, named by `service/<name>.key.ref`; the engine reads it when it takes its service session (audited); a key in the store is rotated there.
+- Session and access keys: `safe://bao/kv/ao/user/session#key`, `…/user/access#key` (base64), named by `session.key.ref` and `access.key.ref`; the access key moves only when named (`--kind access-key`: every token-checking process would log in to the store — [moves.md](moves.md) §1); loaded into memory once at a process's start (a verification never waits on the vault); a store that cannot answer at start is a refusal — no other key, none created — and the file is read only where the reference file names it as its fallback; a rotation lists the old key (`previous:`) until its tokens expire.
+- Identity client secrets: `identity.yaml` and the identity-provider connections take `client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret` (and `admin_client_secret_ref`) beside `client_secret_file`; `keycloak-node.sh` writes the generated secrets to OpenBao instead of `/root/keycloak/` (next, op/ao).
+- ctpl's JWT secret: `safe://bao/kv/ao/ctpl#jwt`, named by `$AO_DATA/ctpl/jwt.secret.ref`, read at the server's start (a store that cannot answer refuses the start).
 - The break-glass password and authenticator stay offline and outside OpenBao: break-glass must work while OpenBao is down.
 - wfen credentials and a step's `env:` take `safe://bao/…` references as they take every `safe://` reference today ([references.md](references.md) §3); `vault:` keeps working, as the same reference.
-- prvd connection files accept a safe reference in `<field>_ref`.
+- prvd connection files accept a safe reference in `<field>_ref` (`password_ref: safe://bao/kv/ao/connections/<type>/<name>#password`).
+- vvft's platform credentials are held until vvft reads a reference per platform ([moves.md](moves.md) §6).
 
 ### 4.3 Bootstrap material on the nodes
 

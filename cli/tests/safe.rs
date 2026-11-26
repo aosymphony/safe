@@ -21,7 +21,7 @@ impl Estate {
         std::fs::write(
             dir.path().join("cfg/policy.yaml"),
             format!(
-                "policy:\n  - refs: \"safe://dev/*\"\n    principals: [\"{}\"]\n    operations: [probe, store]\n  - refs: \"safe://env/SAFE_T_*\"\n    operations: [probe]\n  - refs: \"safe://bao/database/creds/oracle-*\"\n    principals: [\"svc:ao-prot-worker\"]\n    require: {{ job_kind: [\"prot.backup\"] }}\n  - refs: \"safe://bao/kek/*\"\n    operations: [rotate]\n    require: {{ assurance: aal3, approval: dual, ticket: true }}\n",
+                "policy:\n  - refs: \"safe://dev/*\"\n    principals: [\"{}\"]\n    operations: [probe, store]\n  - refs: \"safe://env/SAFE_T_*\"\n    operations: [probe]\n  - refs: \"safe://bao/database/creds/oracle-*\"\n    principals: [\"svc:ao-prot-worker\"]\n    require: {{ job_kind: [\"prot.backup\"] }}\n  - refs: \"safe://bao/kek/*\"\n    operations: [rotate]\n    require: {{ assurance: aal3, approval: dual, ticket: true }}\n  - refs: \"safe://env/SAFE_T_GET*\"\n    operations: [get]\n",
                 me()
             ),
         )
@@ -100,6 +100,30 @@ fn store_then_test_a_dev_secret_never_showing_it() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert!(text(&o).contains("DRY RUN: nothing changed"));
     assert!(!e.dir.path().join("data/state/safe/file/dev/other").exists());
+}
+
+/// SAFE'S RESOLVER FOR A FAMILY: the value onto the pipe, exactly as
+/// stored, after the policy (get, channel worker) and the audit line; a
+/// reference the policy does not give is refused (exit 3), audited too.
+#[test]
+fn resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit() {
+    let e = Estate::new();
+    let o = e.cmd().args(["resolve", "ref", "safe://env/SAFE_T_GETME", "--family", "user", "--reason", "the test"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert_eq!(o.stdout, b"v-resolved", "as stored, no newline added");
+    let o = e.cmd().args(["resolve", "ref", "env:SAFE_T_GETME", "--family", "prvd"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
+    assert_eq!((o.status.code(), o.stdout.as_slice()), (Some(0), &b"v-resolved"[..]), "{}", text(&o));
+    // the policy gives probe only on the others: refused, nothing on stdout
+    let o = e.cmd().args(["resolve", "ref", "safe://env/SAFE_T_OTHER", "--family", "user"]).env("SAFE_T_OTHER", "v-other").stdin(Stdio::null()).output().unwrap();
+    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    assert!(o.stdout.is_empty() && !text(&o).contains("v-other"), "{}", text(&o));
+    // not there: exit 1
+    let o = e.run(&["resolve", "ref", "safe://env/SAFE_T_GETNONE"]);
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    let audit = e.audit();
+    assert!(audit.contains("resolved for user") && audit.contains("resolved for prvd"), "{audit}");
+    assert!(!audit.contains("v-resolved") && !audit.contains("v-other"), "{audit}");
+    assert_eq!(audit.lines().count(), 4, "every access, allowed or not, is a line");
 }
 
 #[test]

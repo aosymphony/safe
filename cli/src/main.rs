@@ -112,6 +112,15 @@ pub enum Top {
         #[command(subcommand)]
         cmd: MoveCmd,
     },
+    /// Resolve: ref — read one reference for a family that consumes it (its
+    /// own key or secret), the value onto a pipe — never a terminal. A STEP
+    /// (`STEPS`), not a command: no card, not in --help — a run of it as a
+    /// card would put the value into the engine's step output.
+    #[command(hide = true)]
+    Resolve {
+        #[command(subcommand)]
+        cmd: ResolveCmd,
+    },
     /// What safe is, and which of its commands are built.
     Info {
         /// As JSON.
@@ -542,21 +551,27 @@ pub enum MoveCmd {
     /// Every kind of file secret AO and its families keep is found below
     /// $AO_HOME and $AO_DATA (or --home / --data) and planned: MOVE when its
     /// consumer reads a reference of the store's kind (a wfen credential's
-    /// `ref: file:` becomes `ref: safe://bao/kv/ao/wfen/credentials/<name>#value`),
-    /// HELD when its consumer reads it by path only (the line names the
-    /// family change that moves it), STAYS when it must not move (TLS keys,
-    /// the break-glass material: it must work while the store is down).
-    /// No value is read for the plan and none is ever shown.
+    /// `ref: file:` becomes `ref: safe://bao/kv/ao/wfen/credentials/<name>#value`,
+    /// a connection's `password_file:` its `password_ref:`, a key read by its
+    /// path gets a reference file `<key>.ref` beside it), HELD when its
+    /// consumer reads it by path only (vvft's platform credentials: the line
+    /// names the family change that moves them), STAYS when it must not move
+    /// (TLS keys, the break-glass material: it must work while the store is
+    /// down). No value is read for the plan and none is ever shown.
     ///
     /// A run stores each value through --via (default: the destination's
     /// backend), reads it back through the destination's own login (as the
-    /// daemons log in) and compares, rewrites the one configuration line,
-    /// and asks the consumer to read it (`aoex wfen test credential`; a
-    /// failure puts the line back). The old file STAYS; the run is a journal
-    /// ($AO_DATA/state/safe/moves/). `--remove-old` is the second pass after
-    /// the verification: an old file is removed when its line still names
-    /// the reference and the store holds exactly its value. `--back` puts
-    /// every line back and writes a removed file again from the store.
+    /// daemons log in) and compares, rewrites the one configuration line (or
+    /// writes the key's reference file), and asks the consumer to read it
+    /// through safe's resolver (`aoex wfen test credential`, `aoex prvd check
+    /// connection`, `aoex user check identity | service-account | keys`,
+    /// `aoex ctpl check jwt-secret`; a failure puts it back). The old file
+    /// STAYS; the run is a journal ($AO_DATA/state/safe/moves/).
+    /// `--remove-old` is the second pass after the verification: an old file
+    /// is removed when its line still names the reference and the store holds
+    /// exactly its value. `--back` puts every line back, removes the
+    /// reference files and writes a removed file again from the store; both
+    /// take `--kind`.
     /// Needs AO's policy to allow store and probe on the references.
     /// Exit 0, 1 a move failed (the item is left as it was), 2 usage, 3
     /// refused by policy.
@@ -571,8 +586,10 @@ pub enum MoveCmd {
         /// login bao-migrate); empty = the destination's own.
         #[arg(long, value_name = "VIA")]
         via: Option<String>,
-        /// Only these kinds (repeat; empty = every kind): wfen-credential ·
+        /// Only these kinds (repeat; empty = every kind but access-key): wfen-credential ·
         /// connection-secret · idp-client-secret · service-key · session-key ·
+        /// access-key (moved only when named: every process that checks a
+        /// step token would log in to the store to load it) ·
         /// platform-credentials · ctpl-jwt-secret · tls-key · break-glass.
         #[arg(long = "kind", value_name = "KIND")]
         kinds: Vec<String>,
@@ -612,10 +629,48 @@ pub enum MoveCmd {
     },
 }
 
+#[derive(Subcommand)]
+pub enum ResolveCmd {
+    /// Read one reference for its consumer: the value onto a pipe, never a
+    /// terminal.
+    ///
+    /// SAFE'S RESOLVER FOR A FAMILY: a family that reads one of its own
+    /// secrets from the estate's store — a connection's `<field>_ref:
+    /// safe://…` (prvd-conn), an identity provider's `client_secret_ref`,
+    /// a key whose reference file stands beside it (`session.key.ref`,
+    /// `access.key.ref`, `service/<name>.key.ref`, `jwt.secret.ref`) —
+    /// starts `aoex-safe resolve ref <reference> --family <family>`: the store
+    /// is found in the estate's backends, AO's policy decides `get` for the
+    /// account this runs as (channel worker), the value is read and the
+    /// access written to safe's audit before the value is written to
+    /// stdout, as stored, no newline added. Refused when stdout is a
+    /// terminal. Exit 0, 1 the store failed or has no such secret, 2 usage,
+    /// 3 refused by policy.
+    #[command(name = "ref", hide = true)]
+    Ref {
+        /// The reference (safe://<backend>/<path>#<field>, or a legacy form).
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// The family that consumes it (user, prvd, ctpl, aoex …) — recorded
+        /// in the audit.
+        #[arg(long = "family", value_name = "FAMILY", default_value = "a family")]
+        consumer: String,
+        /// What it is for — recorded in the audit.
+        #[arg(long = "reason", value_name = "REASON", default_value = "its own secret")]
+        what: String,
+    },
+}
+
+/// THE STEPS (ao-ao docs/md/steps.md): compiled subcommands that are no
+/// commands of their own — kept in the spec as `step: true`, never given a
+/// card. `resolve ref` hands a value to the program that started it; as a
+/// card its value would land in the engine's step output.
+pub(crate) const STEPS: &[&str] = &["resolve", "resolve ref"];
+
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
-const READS: &[&str] = &["docs"];
+const READS: &[&str] = &["docs", "resolve ref"];
 
 fn main() -> ExitCode {
     // the release this binary was built from: `--version`, `info`, the GUI

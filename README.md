@@ -61,8 +61,9 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - the lease tracker: every lease recorded with its consumer, renewed while the consumer lives, revoked when it ended, the alert and the gauges ([docs/md/leases.md](docs/md/leases.md));
 - wfen resolves its `safe://` references through safe (the first consumer, [docs/md/references.md](docs/md/references.md) §3) and takes a step's dynamic credential through the lease tracker: revoked when the step ends ([docs/md/leases.md](docs/md/leases.md) §10);
 - the OpenBao driver names its node's member first and passes a sealed or unreachable one over for the next (`fallback_addresses`);
-- `move secrets`: AO's file secrets into the store with the configuration rewritten, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
-- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · rotate key (dry run) · move secrets · list events;
+- `move secrets`: AO's file secrets into the store with the configuration rewritten, each read back by its own consumer, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
+- `resolve ref` (a step, no card): safe's resolver for a family that reads its own secret from the store (prvd-conn's `_ref`, op/user's keys and client secrets, ctpl's JWT secret, the access key) — by AO's policy, audited, the value over a pipe;
+- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · rotate key (dry run) · move secrets · list events (and the step `resolve ref`);
 - the fleet gate `check-secret-values` (op/ao): no secret-looking value in a config file.
 
 **Not yet:**

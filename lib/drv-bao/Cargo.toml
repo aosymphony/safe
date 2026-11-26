@@ -10,7 +10,6 @@ publish = false
 [dependencies]
 safe-core.workspace = true
 async-trait.workspace = true
-prvd-conn.workspace = true
 zeroize.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
@@ -20,7 +19,5 @@ rustls-pki-types.workspace = true
 
 [dev-dependencies]
 safe-drv-prvd.workspace = true
-# the test reads a vault: reference in-process as prvd does (aoex-prvd is built with it)
-prvd-conn = { workspace = true, features = ["vault"] }
 pollster.workspace = true
 tempfile.workspace = true

@@ -15,20 +15,24 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data`) gets 
 | `stays` | it must not move |
 | `moved` | its configuration names the store already |
 
-| kind | found in | consumer | reference | verdict |
-|---|---|---|---|---|
-| `wfen-credential` | `$AO_HOME/config/wfen/credentials/<name>.yaml`, `ref: file:…` | wfen | `…/wfen/credentials/<name>#value` | move |
-| `connection-secret` | `$AO_HOME/config/[<family>/]connections/<type>/<name>.yaml`, `<field>_file:` | prvd-conn | `…/connections/<type>/<name>#<field>` | held: prvd-conn's `_ref` takes `keyfile:` and `vault-kv:` only |
-| `idp-client-secret` | `identity.yaml` (`$AO_DATA/ao`, `$AO_HOME/config`), `client_secret_file:`, `admin_client_secret_file:` | op/user | `…/idp/<client>#client_secret` | held: op/user's `client_secret_ref` takes `keyfile:` only |
-| `service-key` | `$AO_DATA/ao/service/<name>.key` | op/user | `…/service/<name>#key` | held: read by its path |
-| `session-key` | `$AO_DATA/ao/session.key`, `access.key` | every family's checks | `…/user/<name>#key` | held: loaded at service start is not built |
-| `platform-credentials` | `$AO_HOME/config/vvft/credentials/<host>_<port>.env` | vvft | `…/vvft/credentials/<name>#env` | held: read by its path |
-| `ctpl-jwt-secret` | `$AO_DATA/ctpl/jwt.secret` | ctpl | `…/ctpl#jwt` | held |
-| `tls-key` | `$AO_DATA/ao/tls/client-ca.key`, `$AO_DATA/<family>/fgui/tls/*.key` | the TLS stack | — | stays: moves to FreeIPA/certmonger, not into a KV store |
-| `break-glass` | `$AO_DATA/ao/break-glass*` | op/user's break-glass login | — | stays: it must work while the store is down |
+| kind | found in | consumer | reference | what the consumer reads afterwards | verdict |
+|---|---|---|---|---|---|
+| `wfen-credential` | `$AO_HOME/config/wfen/credentials/<name>.yaml`, `ref: file:…` | wfen | `…/wfen/credentials/<name>#value` | `ref: safe://…` | move |
+| `connection-secret` | `$AO_HOME/config/[<family>/]connections/<type>/<name>.yaml`, `<field>_file:` | prvd-conn (and op/user for its identity-provider connections) | `…/connections/<type>/<name>#<field>` | `<field>_ref: safe://…` | move |
+| `idp-client-secret` | `identity.yaml` (`$AO_DATA/ao`, `$AO_HOME/config`), `client_secret_file:`, `admin_client_secret_file:` | op/user | `…/idp/<client>#client_secret` | `client_secret_ref: safe://…` | move |
+| `service-key` | `$AO_DATA/ao/service/<name>.key` | op/user (the engine taking its service session) | `…/service/<name>#key` | `service/<name>.key.ref` | move |
+| `session-key` | `$AO_DATA/ao/session.key` | every family's session check | `…/user/session#key` (base64) | `session.key.ref` — loaded at start | move |
+| `access-key` | `$AO_DATA/ao/access.key` | every family's step-token check | `…/user/access#key` (base64) | `access.key.ref` — loaded at each process's start | held unless named: `--kind access-key` (the cost below) |
+| `ctpl-jwt-secret` | `$AO_DATA/ctpl/jwt.secret` | ctpl | `…/ctpl#jwt` | `jwt.secret.ref` — loaded at start | move |
+| `platform-credentials` | `$AO_HOME/config/vvft/credentials/<host>_<port>.env` | vvft | `…/vvft/credentials/<name>#env` | — | held: vvft reads the file by its path (§6) |
+| `tls-key` | `$AO_DATA/ao/tls/client-ca.key`, `$AO_DATA/<family>/fgui/tls/*.key` | the TLS stack | — | — | stays: moves to FreeIPA/certmonger, not into a KV store |
+| `break-glass` | `$AO_DATA/ao/break-glass*` | op/user's break-glass login | — | — | stays: it must work while the store is down |
 
-- A kind becomes `move` when its consumer reads `safe://` references of the store's kind: the table in `cli/src/moves.rs` (`KINDS`) changes with that family's change.
+- A kind is `move` when its consumer reads `safe://` references of the store's kind: the table in `cli/src/moves.rs` (`KINDS`) changes with that family's change.
 - `env:` credentials have no file and are not listed.
+- THE ACCESS KEY'S COST: the access key is loaded by every aoex process that checks a step token — the dispatcher and each family command, for every step of every run. Moved, each such process starts safe's resolver once: an AppRole login to OpenBao, one read, one line of safe's audit (an end-to-end run of the move journey wrote about a hundred audit lines). A store that cannot answer leaves those checks without a key (they fail closed). So the plan holds it (`held`, with this reason) unless it is named — `--kind access-key` — and the plan and the run then say `WARNING: the access key moves …`. The session key is loaded by the account plane and the GUI daemons, far fewer processes; it moves by default.
+- A key read by its path gets a REFERENCE FILE beside it, `<key>.ref` (0600): `ref: <reference>`, for the session and access keys `encoding: base64` (the store holds the key's 32 bytes as base64); its consumer reads the store when it is there (§5).
+- A line or reference file that names the destination already is `moved`; a key whose old file is gone is `moved` by its reference file alone.
 
 ## 2. A run
 
@@ -38,8 +42,19 @@ For each `move`, in this order:
 2. The source file read as its consumer reads it (mode 0600 or stricter, one trailing newline dropped).
 3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version).
 4. Read back through the destination's own login — the daemons' login — and compared in memory.
-5. The one configuration line rewritten (the file written beside and renamed, its mode kept); a line that changed since the plan is not touched.
-6. The consumer asked (`--verify consumer`, the default): `aoex wfen test credential <name>`; a failure puts the line back.
+5. The one configuration line rewritten (the file written beside and renamed, its mode kept), or the key's reference file written (0600, never over one that is there); a line that changed since the plan is not touched.
+6. The consumer asked (`--verify consumer`, the default) — it reads the reference as it does in service, through safe's resolver; a failure puts the line back (removes the reference file):
+
+   | kind | the consumer's own read | passes when |
+   |---|---|---|
+   | wfen-credential | `aoex wfen test credential <name>` | exit 0 |
+   | connection-secret | `aoex prvd [--family F] check connection <type>/<name>` | exit 0 |
+   | idp-client-secret | `aoex user check identity --provider <name>` (the identity provider is asked) | exit 0 |
+   | service-key | `aoex user check service-account --service-account <name>` | exit 0: the store's key matches the account's record |
+   | session-key, access-key | `aoex user check keys --output json` | the key it loaded has the file's fingerprint |
+   | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
+
+   `--verify store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
 
 - The run is a journal, `$AO_DATA/state/safe/moves/<id>.json` (0600): kinds, paths, lines, references, states — never a value.
@@ -48,9 +63,9 @@ For each `move`, in this order:
 
 ## 3. The second pass and the way back
 
-- `--remove-old`: for every moved item of the journals whose line still names the reference, the store's value is compared with the file's; equal, the file is overwritten and removed; otherwise it is kept and said so.
-- `--back`: every line of the journals put back (newest run first); a file that was removed is written again from the store (0600); the values stay in the store.
-- Both take `--dry-run`.
+- `--remove-old`: for every moved item of the journals whose line (or reference file) still names the reference, the store's value is compared with the file's; equal, the file is overwritten and removed; otherwise it is kept and said so. A reference file that names the file as its fallback (`fallback: file`) keeps it.
+- `--back`: every line of the journals put back and every reference file removed (newest run first); a file that was removed is written again from the store (0600, as its family writes it: a key's bytes, a service key and ctpl's secret without a newline); the values stay in the store.
+- Both take `--dry-run` and `--kind` (only the items of those kinds).
 
 ## 4. The logins
 
@@ -66,3 +81,18 @@ For each `move`, in this order:
       principals: ["aoadm"]
       operations: [store, probe]
   ```
+
+## 5. How a family reads the store: safe's resolver
+
+- `aoex safe resolve ref` is a STEP (`step: true` in the spec, hidden from `--help`, no card): it hands a value to the program that started it, and a card run would put that value into the engine's step output.
+- A consumer links no store driver and no policy code: it starts `aoex-safe resolve ref <reference> --family <family>` (command-spec `safe_ref`; prvd-conn's own copy of it) — `AO_SAFE_BIN`, else `aoex-safe` in `AO_PLUGIN_DIR`, beside the program, on PATH.
+- The resolver finds the store in `backends.yaml`, asks AO's policy for `get` on channel worker for the account the consumer runs as, writes safe's audit line (`resolved for <family>`) and hands the value over the pipe; never onto a terminal.
+- The step token is not handed on (the account's own check); inside the resolver (`AO_SAFE_RESOLVING`) no `safe://` reference is followed again.
+- A KEY is LOADED ONCE PER PROCESS (a service at its start, a command at its first check): a verification never waits on the store; each process that loads one is a line of safe's audit.
+- A STORE THAT CANNOT ANSWER is a refusal: no other key (the checks fail closed), none created, ctpl does not start; the old file is read instead only where the reference file says `fallback: file`.
+- A ROTATION lists the old key in the reference file: `previous: [{ref: …, until: <epoch>}]` — the tokens it signed verify until `until`; a service key in the store is rotated there (`aoex user rotate service-account` refuses it).
+
+## 6. vvft's platform credentials
+
+- Held: vvft reads `$AO_HOME/config/vvft/credentials/<host>_<port>.env` (`KEY=value` lines) by its path.
+- The change that moves them (op/vvft): each secret line as a reference — `<KEY>_ref: safe://bao/kv/ao/vvft/credentials/<host>_<port>#<KEY>` in the `.env`, or one reference per platform in vvft's registry — resolved through `command_spec::safe_ref::resolve(reference, "vvft", …)` when vvft reads the platform; then `platform-credentials` reads `READS_SAFE` in `KINDS` and the plan writes those lines.

@@ -50,6 +50,8 @@ pub(crate) struct Kind {
     pub(crate) note: &'static str,
     /// it must never move (the store must not be its only copy)
     pub(crate) stays: bool,
+    /// moved only when named (`--kind <name>`): without it, held with this why
+    pub(crate) opt_in: &'static str,
 }
 
 /// THE KINDS (secrets-today.md §1–§2), in the order they are listed.
@@ -57,51 +59,66 @@ pub(crate) const KINDS: &[Kind] = &[
     Kind {
         name: "wfen-credential",
         consumer: "wfen (the credential's ref:, resolved at a step's start)",
-        reads: &["file", "env", "plain", "vault-kv", "bao"],
+        reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "connection-secret",
-        consumer: "prvd-conn (a connection's <field>_file)",
-        reads: &[],
-        note: "prvd-conn's <field>_ref takes keyfile: and vault-kv: (token) only — follow-up: safe:// in prvd-conn's _ref (resolved through safe)",
+        consumer: "prvd-conn (a connection's <field>_ref: safe://…, read through safe's resolver)",
+        reads: READS_SAFE,
+        note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "idp-client-secret",
-        consumer: "op/user (identity.yaml client_secret_file, admin_client_secret_file)",
-        reads: &[],
-        note: "op/user resolves client_secret_ref as keyfile: only — follow-up: client_secret_ref: safe://bao/kv/ao/idp/… (secrets-today §4.2)",
+        consumer: "op/user (identity.yaml client_secret_ref / admin_client_secret_ref: safe://…)",
+        reads: READS_SAFE,
+        note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "service-key",
-        consumer: "op/user (the engine acting as AO_WFEN_SERVICE_ACCOUNT)",
-        reads: &[],
-        note: "op/user reads $AO_DATA/ao/service/<name>.key by its path — follow-up: write and read it through safe (secrets-today §4.2)",
+        consumer: "op/user (the engine acting as AO_WFEN_SERVICE_ACCOUNT: service/<name>.key.ref)",
+        reads: READS_SAFE,
+        note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "session-key",
-        consumer: "every family's session and step-token check",
-        reads: &[],
-        note: "read by its path at every check — follow-up: loaded from the store at service start, rotation with the old key listed (secrets-today §4.2)",
+        consumer: "every family's session check (session.key.ref — loaded at start)",
+        reads: READS_SAFE,
+        note: "",
         stays: false,
+        opt_in: "",
+    },
+    Kind {
+        name: "access-key",
+        consumer: "every family's step-token check (access.key.ref — loaded at each process's start)",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: ACCESS_KEY_COST,
     },
     Kind {
         name: "platform-credentials",
         consumer: "vvft (a platform's <host>_<port>.env)",
         reads: &[],
-        note: "vvft reads the KEY=value file by its path — follow-up: a reference per platform in vvft's registry",
+        note: "vvft reads the KEY=value file by its path — follow-up (op/vvft): a platform's credentials as safe references (`<KEY>_ref: safe://bao/kv/ao/vvft/credentials/<host>_<port>#<KEY>` in its .env, or one reference per platform in vvft's registry) resolved through command_spec::safe_ref::resolve; then KINDS reads it",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "ctpl-jwt-secret",
-        consumer: "ctpl",
-        reads: &[],
-        note: "ctpl reads $AO_DATA/ctpl/jwt.secret or CTPL_JWT_SECRET — follow-up: safe://bao/kv/ao/ctpl#jwt",
+        consumer: "ctpl (jwt.secret.ref, loaded at the server's start)",
+        reads: READS_SAFE,
+        note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "tls-key",
@@ -109,6 +126,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: &[],
         note: "a TLS private key is read by the TLS stack from a file — it moves to FreeIPA/certmonger (design §6), not into a KV store",
         stays: true,
+        opt_in: "",
     },
     Kind {
         name: "break-glass",
@@ -116,8 +134,22 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: &[],
         note: "break-glass must work while the store is down — it stays offline and outside it (secrets-today §4.2)",
         stays: true,
+        opt_in: "",
     },
 ];
+
+/// The store kinds a consumer reaches through safe's resolver: every kind
+/// safe resolves a static secret of.
+const READS_SAFE: &[&str] = &["file", "env", "plain", "vault-kv", "bao"];
+
+/// THE ACCESS KEY'S COST: every aoex process that checks a step token loads
+/// it — moved, each one logs in to the store and writes an audit line.
+const ACCESS_KEY_COST: &str = "moved only with --kind access-key: every aoex process that checks a step token (the dispatcher, each family command) would then log in to the store and write a line of safe's audit to load it";
+
+/// A binary key: stored base64 (the reference file says `encoding: base64`).
+fn binary(kind: &str) -> bool {
+    kind == "session-key" || kind == "access-key"
+}
 
 pub(crate) fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|k| k.name == name)
@@ -234,6 +266,27 @@ fn with_value(line: &str, key_from: &str, key_to: &str, value: &str) -> String {
     format!("{indent}{key_to}: {value}")
 }
 
+/// What names a key's reference file (command-spec's safe_ref, which the
+/// consumers read): `<key path>.ref`.
+const REF_SUFFIX: &str = ".ref";
+
+fn ref_file(key: &Path) -> PathBuf {
+    let mut s = key.as_os_str().to_owned();
+    s.push(REF_SUFFIX);
+    PathBuf::from(s)
+}
+
+/// The `ref:` a reference file names (none: no such file, or no `ref:`).
+fn ref_of(rf: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(rf).ok()?;
+    text.lines().filter(|l| !l.starts_with(char::is_whitespace)).filter_map(key_value).find(|(k, _)| k == "ref").map(|(_, v)| v)
+}
+
+/// Does the reference file name its key file as the fallback?
+fn falls_back_to_file(rf: &Path) -> bool {
+    std::fs::read_to_string(rf).ok().is_some_and(|t| t.lines().filter_map(key_value).any(|(k, v)| k == "fallback" && v == "file"))
+}
+
 fn name_of(p: &Path) -> String {
     p.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string()
 }
@@ -249,10 +302,13 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     let mut out = Vec::new();
     let want = |k: &str| only.is_empty() || only.iter().any(|o| o == k);
     let verdict = |k: &Kind| -> (Verdict, String) {
-        if k.stays {
+        if !k.opt_in.is_empty() && !only.iter().any(|o| o == k.name) {
+            (Verdict::Held, k.opt_in.to_string())
+        } else if k.stays {
             (Verdict::Stays, k.note.to_string())
         } else if k.reads.contains(&store_kind) {
-            (Verdict::Move, String::new())
+            // named on purpose: the plan says what it costs
+            (Verdict::Move, if k.opt_in.is_empty() { String::new() } else { format!("named on purpose — {}", k.opt_in.trim_start_matches("moved only with --kind access-key: ")) })
         } else if k.reads.is_empty() {
             (Verdict::Held, k.note.to_string())
         } else {
@@ -321,8 +377,12 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
                     let Ok(text) = std::fs::read_to_string(&f) else { continue };
                     for (i, line) in text.lines().enumerate() {
                         let Some((key, value)) = key_value(line) else { continue };
+                        if key.ends_with("_ref") && dest.is_ours(&value) {
+                            out.push(Item { kind: k.name.into(), name: format!("{ty}/{name}"), source: None, config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: None, reference: value.clone(), verdict: Verdict::Moved, why: String::new() });
+                            continue;
+                        }
                         let Some(field) = key.strip_suffix("_file") else { continue };
-                        if !prvd_conn::is_secret_like(field) || value.is_empty() {
+                        if !safe_core::legacy::is_secret_like(field) || value.is_empty() {
                             continue;
                         }
                         let p = PathBuf::from(&value);
@@ -341,8 +401,25 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         let k = kind("idp-client-secret").expect("kind");
         for f in [tree.data.join("ao/identity.yaml"), tree.home.join("config/identity.yaml")] {
             let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            // the provider a line belongs to: the last `name:` of a list item (`- name: kc`), or the mapping key above it
+            let mut provider = String::new();
             for (i, line) in text.lines().enumerate() {
+                let t = line.trim_start();
+                if let Some(rest) = t.strip_prefix("- ") {
+                    if let Some(("name", v)) = key_value(rest).as_ref().map(|(k, v)| (k.as_str(), v.clone())) {
+                        provider = v;
+                    }
+                } else if let Some((k, v)) = key_value(line) {
+                    if k == "name" || (v.is_empty() && line.starts_with("  ") && !line.starts_with("    ") && k != "providers") {
+                        provider = if k == "name" { v } else { k };
+                    }
+                }
                 let Some((key, value)) = key_value(line) else { continue };
+                if (key == "client_secret_ref" || key == "admin_client_secret_ref") && dest.is_ours(&value) {
+                    let name = if provider.is_empty() { "client".to_string() } else { provider.clone() };
+                    out.push(Item { kind: k.name.into(), name, source: None, config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: None, reference: value.clone(), verdict: Verdict::Moved, why: String::new() });
+                    continue;
+                }
                 if key != "client_secret_file" && key != "admin_client_secret_file" {
                     continue;
                 }
@@ -350,12 +427,13 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
                 let client = PathBuf::from(&value).file_name().and_then(|s| s.to_str()).unwrap_or("client").to_string();
                 let reference = dest.reference(&format!("idp/{}", if segment_ok(&client) { client.as_str() } else { "client" }), field);
                 let (v, why) = verdict(k);
-                out.push(Item { kind: k.name.into(), name: client, source: Some(PathBuf::from(&value)), config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: Some(with_value(line, &key, &format!("{field}_ref"), &reference)), reference, verdict: v, why });
+                let name = if provider.is_empty() { client } else { provider.clone() };
+                out.push(Item { kind: k.name.into(), name, source: Some(PathBuf::from(&value)), config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: Some(with_value(line, &key, &format!("{field}_ref"), &reference)), reference, verdict: v, why });
             }
         }
     }
 
-    // files read by their path: no configuration line names them
+    // files read by their path: the reference file beside each (`<file>.ref`) names the store
     let by_path = |out: &mut Vec<Item>, kname: &str, files: Vec<PathBuf>, rest: &dyn Fn(&Path) -> (String, String, String)| {
         if !want(kname) {
             return;
@@ -363,16 +441,49 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         let k = kind(kname).expect("kind");
         for f in files {
             let (name, path, field) = rest(&f);
+            if k.stays {
+                let (v, why) = verdict(k);
+                out.push(Item { kind: k.name.into(), name, source: Some(f), config: None, line: None, old: None, new: None, reference: String::new(), verdict: v, why });
+                continue;
+            }
+            let rf = ref_file(&f);
+            if let Some(named) = ref_of(&rf) {
+                // named by its reference file already: in the store (this one, or another)
+                out.push(Item { kind: k.name.into(), name, source: f.is_file().then_some(f.clone()), config: Some(rf), line: Some(1), old: None, new: None, reference: named, verdict: Verdict::Moved, why: String::new() });
+                continue;
+            }
+            if !f.is_file() {
+                continue;
+            }
             let reference = dest.reference(&path, &field);
-            let (v, why) = verdict(k);
-            out.push(Item { kind: k.name.into(), name, source: Some(f), config: None, line: None, old: None, new: None, reference, verdict: v, why });
+            let (mut v, mut why) = verdict(k);
+            if !segment_ok(&name.replace('/', "@")) {
+                (v, why) = (Verdict::Held, format!("the name `{name}` cannot be a path segment of a reference"));
+            }
+            let new = if binary(kname) { format!("ref: {reference}\nencoding: base64") } else { format!("ref: {reference}") };
+            out.push(Item { kind: k.name.into(), name, source: Some(f), config: Some(rf), line: Some(1), old: None, new: Some(new), reference, verdict: v, why });
         }
     };
-    by_path(&mut out, "service-key", files_with(&tree.data.join("ao/service"), "key"), &|f| (name_of(f), format!("service/{}", name_of(f)), "key".into()));
-    let keys: Vec<PathBuf> = ["session.key", "access.key"].iter().map(|n| tree.data.join("ao").join(n)).filter(|p| p.is_file()).collect();
-    by_path(&mut out, "session-key", keys, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
+    // a key file, or only its reference file (the old file removed): both name the key
+    let keys_in = |dir: &Path| -> Vec<PathBuf> {
+        let mut v = files_with(dir, "key");
+        for r in files_with(dir, "ref") {
+            let k = PathBuf::from(r.to_string_lossy().trim_end_matches(REF_SUFFIX));
+            if k.extension().is_some_and(|e| e == "key") && !v.contains(&k) {
+                v.push(k);
+            }
+        }
+        v.sort();
+        v
+    };
+    let present = |p: PathBuf| -> Option<PathBuf> { (p.is_file() || ref_file(&p).is_file()).then_some(p) };
+    by_path(&mut out, "service-key", keys_in(&tree.data.join("ao/service")), &|f| (name_of(f).replacen('@', "/", 1), format!("service/{}", name_of(f)), "key".into()));
+    let session: Vec<PathBuf> = present(tree.data.join("ao/session.key")).into_iter().collect();
+    by_path(&mut out, "session-key", session, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
+    let access: Vec<PathBuf> = present(tree.data.join("ao/access.key")).into_iter().collect();
+    by_path(&mut out, "access-key", access, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
     by_path(&mut out, "platform-credentials", files_with(&tree.home.join("config/vvft/credentials"), "env"), &|f| (name_of(f), format!("vvft/credentials/{}", name_of(f)), "env".into()));
-    let jwt: Vec<PathBuf> = [tree.data.join("ctpl/jwt.secret")].into_iter().filter(|p| p.is_file()).collect();
+    let jwt: Vec<PathBuf> = present(tree.data.join("ctpl/jwt.secret")).into_iter().collect();
     by_path(&mut out, "ctpl-jwt-secret", jwt, &|_| ("jwt".into(), "ctpl".into(), "jwt".into()));
     let mut tls: Vec<PathBuf> = [tree.data.join("ao/tls/client-ca.key")].into_iter().filter(|p| p.is_file()).collect();
     if let Ok(rd) = std::fs::read_dir(&tree.data) {
@@ -462,27 +573,196 @@ fn rewrite_line(file: &Path, n: usize, expect: &str, with: &str) -> Result<(), S
     std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// The consumer's own read of a moved item: `aoex wfen test credential
-/// <name>` (AO_AOEX_BIN, else `aoex` on PATH).
-fn consumer_check(item: &Item) -> Result<(), String> {
-    if item.kind != "wfen-credential" {
-        return Err(format!("no consumer check for {}", item.kind));
+/// THE REFERENCE FILE WRITTEN (a key read by its path): created 0600, never
+/// over one that is there (it changed since the plan).
+fn write_ref_file(rf: &Path, text: &str) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(rf).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("{}: there since the plan — not written", rf.display())
+        } else {
+            format!("{}: {e}", rf.display())
+        }
+    })?;
+    f.write_all(format!("{text}\n").as_bytes()).map_err(|e| format!("{}: {e}", rf.display()))
+}
+
+/// The reference file removed — only while it still reads what the move wrote.
+fn remove_ref_file(rf: &Path, text: &str) -> Result<(), String> {
+    let now = std::fs::read_to_string(rf).map_err(|e| format!("{}: {e}", rf.display()))?;
+    if now.trim_end() != text.trim_end() {
+        return Err(format!("{}: changed since the move — not removed", rf.display()));
     }
-    let bin = std::env::var("AO_AOEX_BIN").ok().filter(|b| !b.is_empty()).unwrap_or_else(|| "aoex".into());
-    let out = Command::new(&bin).args(["wfen", "test", "credential", &item.name]).stdin(std::process::Stdio::null()).output().map_err(|e| format!("{bin} wfen test credential {}: {e}", item.name))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        let said: String = String::from_utf8_lossy(&out.stderr).lines().chain(String::from_utf8_lossy(&out.stdout).lines()).filter(|l| !l.trim().is_empty()).take(2).collect::<Vec<_>>().join(" / ");
-        Err(format!("aoex wfen test credential {} exit {}: {}", item.name, out.status.code().unwrap_or(-1), said.chars().take(300).collect::<String>()))
+    std::fs::remove_file(rf).map_err(|e| format!("{}: {e}", rf.display()))
+}
+
+/// THE ITEM'S CONFIGURATION CHANGED: its one line rewritten, or (a key
+/// read by its path) its reference file written.
+fn apply(item: &Item) -> Result<(), String> {
+    match (&item.config, item.line, &item.old, &item.new) {
+        (Some(c), Some(n), Some(old), Some(new)) => rewrite_line(c, n, old, new),
+        (Some(rf), _, None, Some(new)) => write_ref_file(rf, new),
+        _ => Ok(()),
     }
 }
 
-/// A secret file's value, as its consumer reads it (prvd's rule: mode 0600
-/// or stricter, one trailing newline dropped).
-fn read_source(p: &Path) -> Result<Secret, String> {
-    let s = prvd_conn::read_secret_file(p).map_err(|e| e.to_string())?;
-    Ok(Secret::from_vec(s.expose().as_bytes().to_vec()))
+/// … and put back.
+fn undo(item: &Item) -> Result<(), String> {
+    match (&item.config, item.line, &item.old, &item.new) {
+        (Some(c), Some(n), Some(old), Some(new)) => rewrite_line(c, n, new, old),
+        (Some(rf), _, None, Some(new)) => remove_ref_file(rf, new),
+        _ => Ok(()),
+    }
+}
+
+/// Does the item's configuration still name the reference (as the move left it)?
+fn still_named(item: &Item) -> bool {
+    match (&item.config, item.line, &item.old, &item.new) {
+        (Some(c), Some(n), Some(_), Some(new)) => std::fs::read_to_string(c).ok().and_then(|t| t.split('\n').nth(n - 1).map(|l| l == new)).unwrap_or(false),
+        (Some(rf), _, None, Some(new)) => std::fs::read_to_string(rf).is_ok_and(|t| t.trim_end() == new.trim_end()),
+        _ => true,
+    }
+}
+
+/// A key's FINGERPRINT as command-spec's safe_ref computes it (sha256 over
+/// a fixed label and the key, 16 hex digits): the consumer's load and the
+/// file compared without showing either.
+pub(crate) fn fingerprint(key: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"ao-key-fingerprint\0");
+    h.update(key);
+    h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// What the consumer would hold of a value (the fingerprinted bytes): a
+/// binary key decoded, ctpl's secret without its blanks.
+fn consumed(kind: &str, stored: &Secret) -> Vec<u8> {
+    use base64::Engine as _;
+    if binary(kind) {
+        return std::str::from_utf8(stored.expose()).ok().and_then(|t| base64::engine::general_purpose::STANDARD.decode(t.trim()).ok()).unwrap_or_default();
+    }
+    if kind == "ctpl-jwt-secret" {
+        return stored.expose().iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
+    }
+    stored.expose().to_vec()
+}
+
+fn aoex_bin() -> String {
+    std::env::var("AO_AOEX_BIN").ok().filter(|b| !b.is_empty()).unwrap_or_else(|| "aoex".into())
+}
+
+/// The family whose own connections hold a connection file
+/// (`$AO_HOME/config/<family>/connections/…`), none for the shared ones.
+fn family_of(cfg: &Path, tree: &Tree) -> Option<String> {
+    let rel = cfg.strip_prefix(tree.home.join("config")).ok()?;
+    let mut parts = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string());
+    let first = parts.next()?;
+    (first != "connections" && parts.next().as_deref() == Some("connections")).then_some(first)
+}
+
+/// THE CONSUMER'S OWN READ of a moved item, run as the consumer runs
+/// (`AO_AOEX_BIN`, else `aoex` on PATH; the tree's AO_HOME and AO_DATA):
+///
+/// | kind | the consumer's command | passes when |
+/// |---|---|---|
+/// | wfen-credential | `aoex wfen test credential <name>` | exit 0 |
+/// | connection-secret | `aoex prvd [--family F] check connection <type>/<name>` | exit 0 |
+/// | idp-client-secret | `aoex user check identity --provider <name>` | exit 0 |
+/// | service-key | `aoex user check service-account --service-account <name>` | exit 0 |
+/// | session-key | `aoex user check keys --output json` | the key's fingerprint is the file's |
+/// | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the fingerprint is the file's |
+fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
+    let name = item.name.as_str();
+    let args: Vec<String> = match item.kind.as_str() {
+        "wfen-credential" => vec!["wfen".into(), "test".into(), "credential".into(), name.into()],
+        "connection-secret" => {
+            let mut a = vec!["prvd".to_string()];
+            if let Some(f) = item.config.as_deref().and_then(|c| family_of(c, tree)) {
+                a.extend(["--family".into(), f]);
+            }
+            a.extend(["check".into(), "connection".into(), name.into()]);
+            a
+        }
+        "idp-client-secret" => vec!["user".into(), "check".into(), "identity".into(), "--provider".into(), name.into()],
+        "service-key" => vec!["user".into(), "check".into(), "service-account".into(), "--service-account".into(), name.into()],
+        "session-key" | "access-key" => vec!["user".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
+        "ctpl-jwt-secret" => vec!["ctpl".into(), "check".into(), "jwt-secret".into(), "--output".into(), "json".into()],
+        k => return Err(format!("no consumer check for {k}")),
+    };
+    let bin = aoex_bin();
+    let shown = format!("aoex {}", args.join(" "));
+    let out = Command::new(&bin)
+        .args(&args)
+        .env("AO_HOME", &tree.home)
+        .env("AO_DATA", &tree.data)
+        .env_remove("AO_OUTPUT")
+        .env_remove("AO_MODE")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("{shown}: {bin}: {e}"))?;
+    let said = || -> String {
+        let s: String = String::from_utf8_lossy(&out.stderr).lines().chain(String::from_utf8_lossy(&out.stdout).lines()).filter(|l| !l.trim().is_empty()).take(2).collect::<Vec<_>>().join(" / ");
+        s.chars().take(300).collect()
+    };
+    if !out.status.success() {
+        return Err(format!("{shown} exit {}: {}", out.status.code().unwrap_or(-1), said()));
+    }
+    if want.is_empty() {
+        return Ok(());
+    }
+    // the consumer's fingerprint of the key it loaded
+    let v: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("{shown}: its answer is no JSON: {e}"))?;
+    let got = if binary(&item.kind) {
+        v["keys"].as_array().and_then(|ks| ks.iter().find(|k| k["key"] == json!(name))).cloned().unwrap_or_default()
+    } else {
+        v
+    };
+    match got["fingerprint"].as_str() {
+        Some(f) if f == want => Ok(()),
+        Some(f) => Err(format!("{shown}: the consumer loaded another key (fingerprint {f}, the file's {want})")),
+        None => Err(format!("{shown}: the consumer has no key: {}", got["refused"].as_str().unwrap_or("no fingerprint in its answer"))),
+    }
+}
+
+/// A secret file's value, as its consumer reads it: prvd's rule (mode 0600
+/// or stricter, one trailing newline dropped); a binary key whole (0600),
+/// base64 — as the store keeps it.
+fn read_source(kind: &str, p: &Path) -> Result<Secret, String> {
+    if binary(kind) {
+        use base64::Engine as _;
+        use std::os::unix::fs::PermissionsExt;
+        let m = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if m.permissions().mode() & 0o077 != 0 {
+            return Err(format!("{}: mode {:04o} — a key is readable by its owner only (chmod 600); refused", p.display(), m.permissions().mode() & 0o7777));
+        }
+        let k = Zeroizing::new(std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?);
+        if k.len() < 32 {
+            return Err(format!("{}: {} bytes — a key has at least 32", p.display(), k.len()));
+        }
+        return Ok(Secret::from_vec(base64::engine::general_purpose::STANDARD.encode(&*k).into_bytes()));
+    }
+    let s = safe_core::legacy::read_secret_file(p).map_err(|e| e.to_string())?;
+    Ok(Secret::from_vec(s.as_bytes().to_vec()))
+}
+
+/// The bytes a removed file is written again with, as its family writes
+/// it: a binary key decoded; a service account's key and ctpl's secret as
+/// they are (op/user and ctpl write no newline); a secret file a person
+/// wrote with its newline.
+fn file_bytes(kind: &str, stored: &Secret) -> Result<Zeroizing<Vec<u8>>, String> {
+    if binary(kind) {
+        let k = consumed(kind, stored);
+        if k.is_empty() {
+            return Err("the store's value is no base64 key".into());
+        }
+        return Ok(Zeroizing::new(k));
+    }
+    let mut b = Zeroizing::new(stored.expose().to_vec());
+    if !matches!(kind, "service-key" | "ctpl-jwt-secret") {
+        b.push(b'\n');
+    }
+    Ok(b)
 }
 
 fn same(a: &Secret, b: &Secret) -> bool {
@@ -600,7 +880,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         };
         let source = item.source.clone().unwrap_or_default();
         // the source is checked as its consumer reads it (mode, readable) — the value dropped at once
-        if let Err(e) = read_source(&source) {
+        if let Err(e) = read_source(&item.kind, &source) {
             tally.failed += 1;
             v["result"] = json!("failed");
             v["detail"] = json!(format!("the source: {e}"));
@@ -615,7 +895,9 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         }
         let (w, rd) = (writer.as_ref().expect("writer"), reader.as_ref().expect("reader"));
         let outcome: Result<String, String> = (|| {
-            let value = read_source(&source)?;
+            let value = read_source(&item.kind, &source)?;
+            // what the consumer must load: the file's key, by its fingerprint
+            let want = if matches!(item.kind.as_str(), "session-key" | "access-key" | "ctpl-jwt-secret") { fingerprint(&consumed(&item.kind, &value)) } else { String::new() };
             // stored unless the store holds it already (a rerun writes no new version)
             let have = pollster::block_on(w.get(&wr, &ctx)).ok();
             if !have.as_ref().is_some_and(|h| same(h, &value)) {
@@ -628,18 +910,19 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
             }
             drop(value);
             drop(back);
-            let (Some(cfg), Some(n), Some(old), Some(new)) = (&item.config, item.line, &item.old, &item.new) else {
+            let (Some(cfg), Some(_)) = (&item.config, &item.new) else {
                 return Ok("stored (no configuration names it)".into());
             };
-            rewrite_line(cfg, n, old, new)?;
+            apply(item)?;
+            let what = if item.old.is_none() { "written" } else { "rewritten" };
             if a.verify == "consumer" {
-                if let Err(e) = consumer_check(item) {
-                    let undo = rewrite_line(cfg, n, new, old).map(|_| "the line is put back".to_string()).unwrap_or_else(|u| format!("PUT THE LINE BACK BY HAND: {u}"));
-                    return Err(format!("the consumer cannot read it: {e} — {undo}"));
+                if let Err(e) = consumer_check(item, &tree, &want) {
+                    let undone = undo(item).map(|_| "the configuration is put back".to_string()).unwrap_or_else(|u| format!("PUT IT BACK BY HAND: {u}"));
+                    return Err(format!("the consumer cannot read it: {e} — {undone}"));
                 }
-                Ok(format!("stored, read back, {} rewritten, the consumer reads it", cfg.display()))
+                Ok(format!("stored, read back, {} {what}, the consumer reads it", cfg.display()))
             } else {
-                Ok(format!("stored, read back, {} rewritten (the consumer not asked: --verify store)", cfg.display()))
+                Ok(format!("stored, read back, {} {what} (the consumer not asked: --verify store)", cfg.display()))
             }
         })();
         match outcome {
@@ -680,6 +963,9 @@ fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, des
     if a.dry {
         eprintln!("aoex safe move secrets: DRY RUN: nothing changed — {} to move, {} held, {} stay outside, {} moved already", count(Verdict::Move), count(Verdict::Held), count(Verdict::Stays), count(Verdict::Moved));
     }
+    if items.iter().any(|i| i.kind == "access-key" && i.verdict == Verdict::Move) {
+        eprintln!("aoex safe move secrets: WARNING: the access key moves — every aoex process that checks a step token (the dispatcher, each family command) will log in to the store and write a line of safe's audit to load it; a store that cannot answer leaves those checks without a key (moves.md §1)");
+    }
     for v in shown {
         let verdict = v["verdict"].as_str().unwrap_or_default();
         let word = v["result"].as_str().unwrap_or(verdict);
@@ -687,10 +973,19 @@ fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, des
         println!("{word:<10} {:<20} {}", v["kind"].as_str().unwrap_or_default(), if src.is_empty() { v["name"].as_str().unwrap_or_default() } else { src });
         if verdict == "move" {
             println!("{:<10} value → {}{}", "", v["reference"].as_str().unwrap_or_default(), if via != dest.backend { format!(" (written through {via})") } else { String::new() });
-            if let (Some(c), Some(n)) = (v["config"].as_str(), v["line"].as_u64()) {
-                println!("{:<10} {c}:{n}", "");
-                println!("{:<10}   - {}", "", v["old"].as_str().unwrap_or_default().trim());
-                println!("{:<10}   + {}", "", v["new"].as_str().unwrap_or_default().trim());
+            match (v["config"].as_str(), v["line"].as_u64(), v["old"].as_str()) {
+                (Some(c), Some(n), Some(old)) => {
+                    println!("{:<10} {c}:{n}", "");
+                    println!("{:<10}   - {}", "", old.trim());
+                    println!("{:<10}   + {}", "", v["new"].as_str().unwrap_or_default().trim());
+                }
+                (Some(c), _, None) => {
+                    println!("{:<10} {c} (new, 0600)", "");
+                    for l in v["new"].as_str().unwrap_or_default().lines() {
+                        println!("{:<10}   + {}", "", l.trim());
+                    }
+                }
+                _ => {}
             }
         } else if verdict == "moved" {
             println!("{:<10} {} names {}", "", v["config"].as_str().unwrap_or_default(), v["reference"].as_str().unwrap_or_default());
@@ -718,14 +1013,10 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
     let mut drivers: BTreeMap<String, Arc<dyn SecretBackend>> = BTreeMap::new();
     for mut j in journals(env) {
         let mut changed = false;
-        for e in j.entries.iter_mut().filter(|e| e.state == "moved") {
+        for e in j.entries.iter_mut().filter(|e| e.state == "moved" && (a.kinds.is_empty() || a.kinds.contains(&e.item.kind))) {
             let Some(src) = e.item.source.clone() else { continue };
             let mut v = json!({ "kind": e.item.kind, "source": src, "reference": e.item.reference, "journal": j.id });
-            let line_ok = match (&e.item.config, e.item.line, &e.item.new) {
-                (Some(c), Some(n), Some(new)) => std::fs::read_to_string(c).ok().and_then(|t| t.split('\n').nth(n - 1).map(|l| l == new)).unwrap_or(false),
-                _ => true,
-            };
-            if !line_ok {
+            if !still_named(&e.item) {
                 failed += 1;
                 v["result"] = json!("kept");
                 v["detail"] = json!("its configuration line does not name the reference any more — the file is kept");
@@ -735,6 +1026,13 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
             if !src.exists() {
                 e.state = "removed".into();
                 changed = true;
+                continue;
+            }
+            // a reference file that names the file as its fallback keeps it
+            if e.item.old.is_none() && e.item.config.as_deref().is_some_and(falls_back_to_file) {
+                v["result"] = json!("kept");
+                v["detail"] = json!("its reference file names the file as its fallback (fallback: file)");
+                out.push(v);
                 continue;
             }
             let r = SecretRef::parse(&e.item.reference)?;
@@ -754,7 +1052,7 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
             };
             let res: Result<(), String> = (|| {
                 env.policy().map_err(|e| e.to_string())?.decide(&r, Operation::Probe, ctx).map_err(|e| e.to_string())?;
-                let file = read_source(&src)?;
+                let file = read_source(&e.item.kind, &src)?;
                 let stored = pollster::block_on(d.get(&r, ctx)).map_err(|e| e.to_string())?;
                 if !same(&file, &stored) {
                     return Err("the file differs from the store's value (changed since the move?) — kept".into());
@@ -799,12 +1097,17 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
     all.reverse(); // the newest run first
     for mut j in all {
         let mut changed = false;
-        for e in j.entries.iter_mut().filter(|e| e.state == "moved" || e.state == "removed") {
+        for e in j.entries.iter_mut().filter(|e| (e.state == "moved" || e.state == "removed") && (a.kinds.is_empty() || a.kinds.contains(&e.item.kind))) {
             let mut v = json!({ "kind": e.item.kind, "source": e.item.source, "reference": e.item.reference, "journal": j.id });
             let src = e.item.source.clone().unwrap_or_default();
             if a.dry {
                 v["result"] = json!("would put back");
-                v["detail"] = json!(format!("{}{}", e.item.config.as_ref().map(|c| format!("{}:{} → {}", c.display(), e.item.line.unwrap_or(0), e.item.old.as_deref().unwrap_or("").trim())).unwrap_or_default(), if src.exists() { String::new() } else { format!("; {} written again from the store", src.display()) }));
+                let config = match (&e.item.config, &e.item.old) {
+                    (Some(c), Some(old)) => format!("{}:{} → {}", c.display(), e.item.line.unwrap_or(0), old.trim()),
+                    (Some(c), None) => format!("{} removed", c.display()),
+                    _ => String::new(),
+                };
+                v["detail"] = json!(format!("{config}{}", if src.exists() { String::new() } else { format!("; {} written again from the store", src.display()) }));
                 out.push(v);
                 continue;
             }
@@ -822,14 +1125,16 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                     };
                     env.policy().map_err(|e| e.to_string())?.decide(&r, Operation::Probe, ctx).map_err(|e| e.to_string())?;
                     let value = pollster::block_on(d.get(&r, ctx)).map_err(|e| format!("the old file is gone and the store cannot give it: {e}"))?;
-                    let mut bytes = Zeroizing::new(value.expose().to_vec());
-                    bytes.push(b'\n');
+                    let bytes = file_bytes(&e.item.kind, &value)?;
                     write_private(&src, &bytes).map_err(|e| format!("{}: {e}", src.display()))?;
                     said.push(format!("{} written again from the store (0600)", src.display()));
                 }
-                if let (Some(c), Some(n), Some(old), Some(new)) = (&e.item.config, e.item.line, &e.item.old, &e.item.new) {
-                    rewrite_line(c, n, new, old)?;
-                    said.push(format!("{c}:{n} names the file again", c = c.display()));
+                if let Some(c) = &e.item.config {
+                    undo(&e.item)?;
+                    said.push(match (e.item.line, &e.item.old) {
+                        (Some(n), Some(_)) => format!("{}:{n} names the file again", c.display()),
+                        _ => format!("{} removed: the file is read again", c.display()),
+                    });
                 }
                 Ok(said.join("; "))
             })();
@@ -906,10 +1211,12 @@ mod tests {
         put(&h.join("config/wfen/credentials/done.yaml"), "name: done\nref: safe://bao/kv/ao/wfen/credentials/done#value\n", 0o640);
         put(&h.join("config/connections/s3/archive.yaml"), "endpoint: https://s3\nsecret_key_file: /etc/s3/secret\nuser: u\n", 0o640);
         put(&h.join("config/prot/connections/ssh/host1.yaml"), "host: h\npassword_file: pw\nknown_hosts_file: /etc/ssh/kh\n", 0o640);
-        put(&t.data.join("ao/identity.yaml"), "providers:\n  kc:\n    client_secret_file: /app/config/secrets/keycloak/ao-fleet\n", 0o640);
+        put(&t.data.join("ao/identity.yaml"), "providers:\n  - name: kc\n    kind: keycloak\n    client_secret_file: /app/config/secrets/keycloak/ao-fleet\n", 0o640);
         put(&t.data.join("ao/service/wfen.key"), "k\n", 0o600);
-        put(&t.data.join("ao/session.key"), "k\n", 0o600);
-        put(&t.data.join("ao/access.key"), "k\n", 0o600);
+        put(&t.data.join("ao/service/prot@runner.key"), "k\n", 0o600);
+        put(&t.data.join("ao/service/gone.key.ref"), "ref: safe://bao/kv/ao/service/gone#key\n", 0o600);
+        put(&t.data.join("ao/session.key"), &"k".repeat(32), 0o600);
+        put(&t.data.join("ao/access.key"), &"k".repeat(32), 0o600);
         put(&t.data.join("ao/tls/client-ca.key"), "k\n", 0o600);
         put(&t.data.join("ao/break-glass.toml"), "k\n", 0o600);
         put(&h.join("config/vvft/credentials/pve1_8006.env"), "USER=x\n", 0o600);
@@ -940,17 +1247,41 @@ mod tests {
         // connections: both roots, only secret-like _file fields; relative to the connection's directory
         let c = by("connection-secret");
         assert_eq!(c.len(), 2, "{c:?}");
-        assert!(c.iter().all(|i| i.verdict == Verdict::Held && i.why.contains("prvd-conn")));
+        assert!(c.iter().all(|i| i.verdict == Verdict::Move), "prvd-conn reads safe:// in a _ref");
         let pw = c.iter().find(|i| i.name == "ssh/host1").unwrap();
         assert!(pw.source.as_ref().unwrap().ends_with("config/prot/connections/ssh/pw"));
         assert_eq!(pw.new.as_deref(), Some("password_ref: safe://bao/kv/ao/connections/ssh/host1#password"));
-        // the rest: held with the family that moves it, or stays
-        assert_eq!(by("idp-client-secret")[0].verdict, Verdict::Held);
-        assert_eq!(by("idp-client-secret")[0].reference, "safe://bao/kv/ao/idp/ao-fleet#client_secret");
-        assert_eq!(by("service-key")[0].reference, "safe://bao/kv/ao/service/wfen#key");
-        assert_eq!(by("session-key").len(), 2);
-        assert_eq!(by("platform-credentials")[0].verdict, Verdict::Held);
-        assert_eq!(by("ctpl-jwt-secret")[0].verdict, Verdict::Held);
+        assert_eq!(family_of(pw.config.as_ref().unwrap(), &t).as_deref(), Some("prot"));
+        assert_eq!(family_of(c.iter().find(|i| i.name == "s3/archive").unwrap().config.as_ref().unwrap(), &t), None);
+        // the identity provider's secret: by the provider's name, its line rewritten
+        let idp = by("idp-client-secret");
+        assert_eq!((idp[0].verdict.clone(), idp[0].name.as_str()), (Verdict::Move, "kc"));
+        assert_eq!(idp[0].reference, "safe://bao/kv/ao/idp/ao-fleet#client_secret");
+        assert_eq!(idp[0].new.as_deref(), Some("    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"));
+        // keys read by their path: a reference file beside each
+        let sk = by("service-key");
+        let w = sk.iter().find(|i| i.name == "wfen").unwrap();
+        assert_eq!((w.verdict.clone(), w.reference.as_str()), (Verdict::Move, "safe://bao/kv/ao/service/wfen#key"));
+        assert!(w.config.as_ref().unwrap().ends_with("ao/service/wfen.key.ref") && w.old.is_none());
+        assert_eq!(w.new.as_deref(), Some("ref: safe://bao/kv/ao/service/wfen#key"));
+        assert_eq!(sk.iter().find(|i| i.name == "prot/runner").unwrap().reference, "safe://bao/kv/ao/service/prot@runner#key", "a family-local account");
+        let gone = sk.iter().find(|i| i.name == "gone").unwrap();
+        assert_eq!((gone.verdict.clone(), gone.source.is_none()), (Verdict::Moved, true), "only its reference file left: moved");
+        let keys = by("session-key");
+        assert_eq!(keys.len(), 1);
+        assert!(keys[0].verdict == Verdict::Move && keys[0].new.as_deref().unwrap().ends_with("\nencoding: base64"));
+        // the access key: held unless named (every token check would log in to the store)
+        let ak = by("access-key");
+        assert_eq!((ak.len(), ak[0].verdict.clone()), (1, Verdict::Held));
+        assert!(ak[0].why.contains("--kind access-key") && ak[0].why.contains("log in to the store"), "{}", ak[0].why);
+        let named = plan(&t, &dest(), "bao", &["access-key".into()]);
+        assert_eq!(named.len(), 1);
+        assert_eq!((named[0].verdict.clone(), named[0].reference.as_str()), (Verdict::Move, "safe://bao/kv/ao/user/access#key"));
+        assert!(named[0].why.contains("named on purpose"), "{}", named[0].why);
+        assert_eq!(by("ctpl-jwt-secret")[0].verdict, Verdict::Move);
+        // vvft's platform credentials: held, with the change that moves them
+        let vv = by("platform-credentials");
+        assert!(vv[0].verdict == Verdict::Held && vv[0].why.contains("op/vvft"), "{:?}", vv[0]);
         for k in ["tls-key", "break-glass"] {
             let s = by(k);
             assert_eq!(s.len(), 1, "{k}");
@@ -969,6 +1300,64 @@ mod tests {
         let i = p.iter().find(|i| i.name == "db-loader").unwrap();
         assert_eq!(i.verdict, Verdict::Held);
         assert!(i.why.contains("no reference of kind conjur"), "{}", i.why);
+    }
+
+    #[test]
+    fn a_reference_file_is_written_once_and_removed_only_as_written() {
+        let d = tempfile::tempdir().unwrap();
+        let key = d.path().join("session.key");
+        let item = Item {
+            kind: "session-key".into(),
+            name: "session".into(),
+            source: Some(key.clone()),
+            config: Some(ref_file(&key)),
+            line: Some(1),
+            old: None,
+            new: Some("ref: safe://bao/kv/ao/user/session#key\nencoding: base64".into()),
+            reference: "safe://bao/kv/ao/user/session#key".into(),
+            verdict: Verdict::Move,
+            why: String::new(),
+        };
+        apply(&item).unwrap();
+        let rf = ref_file(&key);
+        assert_eq!(std::fs::read_to_string(&rf).unwrap(), "ref: safe://bao/kv/ao/user/session#key\nencoding: base64\n");
+        assert_eq!(std::fs::metadata(&rf).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(ref_of(&rf).as_deref(), Some("safe://bao/kv/ao/user/session#key"));
+        assert!(still_named(&item));
+        assert!(apply(&item).unwrap_err().contains("there since the plan"));
+        assert!(!falls_back_to_file(&rf));
+        // changed by hand: not removed
+        put(&rf, "ref: safe://bao/kv/ao/user/session#key\nfallback: file\n", 0o600);
+        assert!(falls_back_to_file(&rf) && !still_named(&item));
+        assert!(undo(&item).unwrap_err().contains("changed since the move"));
+        put(&rf, "ref: safe://bao/kv/ao/user/session#key\nencoding: base64\n", 0o600);
+        undo(&item).unwrap();
+        assert!(!rf.exists());
+    }
+
+    #[test]
+    fn a_binary_key_travels_base64_and_comes_back_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("access.key");
+        let raw: Vec<u8> = (0u8..32).map(|b| b.wrapping_mul(37) ^ 0xa5).collect();
+        std::fs::write(&f, &raw).unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let v = read_source("session-key", &f).unwrap();
+        assert!(std::str::from_utf8(v.expose()).is_ok(), "stored as text");
+        assert_eq!(consumed("session-key", &v), raw);
+        assert_eq!(&*file_bytes("session-key", &v).unwrap(), &raw[..]);
+        assert_eq!(fingerprint(&consumed("session-key", &v)).len(), 16);
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
+        assert!(read_source("session-key", &f).err().unwrap().contains("chmod 600"));
+        // a text secret: one newline dropped, written back with it; ctpl's without blanks
+        let t = d.path().join("jwt.secret");
+        put(&t, &format!("{}\n", "ab".repeat(32)), 0o600);
+        let v = read_source("ctpl-jwt-secret", &t).unwrap();
+        assert_eq!(v.expose(), "ab".repeat(32).as_bytes());
+        assert_eq!(&*file_bytes("ctpl-jwt-secret", &v).unwrap(), "ab".repeat(32).as_bytes(), "as ctpl writes it");
+        assert_eq!(&*file_bytes("wfen-credential", &v).unwrap(), format!("{}\n", "ab".repeat(32)).as_bytes());
+        assert_eq!(fingerprint(b"a"), fingerprint(b"a"));
+        assert_ne!(fingerprint(b"a"), fingerprint(b"b"));
     }
 
     #[test]

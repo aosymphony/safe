@@ -26,6 +26,35 @@ fn put(p: &Path, text: &str, mode: u32) {
 }
 
 const VALUE: &str = "mv-value-loader-7";
+const S3: &str = "mv-value-s3-archive-3";
+const IDP: &str = "mv-value-idp-ao-fleet-5";
+const SVC: &str = "mv-value-svc-key-wfen-9";
+const JWT: &str = "mv-value-jwt-0123456789abcdef0123456789abcdef";
+const SESSION: [u8; 32] = [0xa7; 32];
+const ACCESS: [u8; 32] = [0x3c; 32];
+
+/// THE CONSUMERS, as the families read: each reference through safe's
+/// resolver (this test's aoex-safe, AO_SAFE_BIN), the keys by their
+/// fingerprints (command-spec's safe_ref: sha256 over a label and the key).
+const CONSUMER: &str = r#"#!/bin/sh
+res() { "$AO_SAFE_BIN" resolve ref "$1" --family test; }
+refof() { sed -n 's/^ref: //p' "$1"; }
+fp() { { printf 'ao-key-fingerprint\000'; cat; } | sha256sum | cut -c1-16; }
+case "$1 $2 $3" in
+  "wfen test credential") res "$(sed -n 's/^ref: //p' "$AO_HOME/config/wfen/credentials/$4.yaml")" >/dev/null ;;
+  "prvd check connection") res "$(sed -n 's/^[a-z_]*_ref: //p' "$AO_HOME/config/connections/$4.yaml")" >/dev/null ;;
+  "user check identity") res "$(sed -n 's/^ *client_secret_ref: //p' "$AO_DATA/ao/identity.yaml")" >/dev/null ;;
+  "user check service-account") res "$(refof "$AO_DATA/ao/service/$5.key.ref")" >/dev/null ;;
+  "user check keys")
+    s=$(res "$(refof "$AO_DATA/ao/session.key.ref")" | base64 -d | fp)
+    a=$( [ -f "$AO_DATA/ao/access.key.ref" ] && res "$(refof "$AO_DATA/ao/access.key.ref")" | base64 -d | fp)
+    printf '{"keys":[{"key":"session","fingerprint":"%s"},{"key":"access","fingerprint":"%s"}]}
+' "$s" "$a" ;;
+  "ctpl check jwt-secret") printf '{"fingerprint":"%s"}
+' "$(res "$(refof "$AO_DATA/ctpl/jwt.secret.ref")" | tr -d '[:space:]' | fp)" ;;
+  *) echo "no such consumer: $*" >&2; exit 2 ;;
+esac
+"#;
 
 impl Estate {
     fn start() -> Option<Estate> {
@@ -52,17 +81,22 @@ impl Estate {
         assert!(!url.is_empty(), "the stand-in did not start");
         let home = dir.path().join("home");
         put(&home.join("config/safe/backends.yaml"), &format!("backends:\n  bao:\n    kind: bao\n    address: {url}\n    role_id_file: {d}/role-id\n    secret_id_file: {d}/secret-id\n", d = b.display()), 0o640);
-        put(&home.join("config/safe/policy.yaml"), "policy:\n  - refs: \"safe://bao/kv/ao/*\"\n    operations: [probe, store, list]\n", 0o640);
+        put(&home.join("config/safe/policy.yaml"), "policy:\n  - refs: \"safe://bao/kv/ao/*\"\n    operations: [probe, store, list, get]\n", 0o640);
         put(&home.join("config/secrets/db-loader"), &format!("{VALUE}\n"), 0o600);
         put(&home.join("config/wfen/credentials/db-loader.yaml"), &format!("name: db-loader\ndescription: the loader's password\nref: file:{}\n", home.join("config/secrets/db-loader").display()), 0o640);
-        put(&home.join("config/connections/s3/archive.yaml"), "endpoint: https://s3.example.net\nsecret_key_file: /etc/s3/secret\n", 0o640);
-        put(&dir.path().join("data/ao/service/wfen.key"), "svc-key-not-moved\n", 0o600);
-        // the consumer: a fake `aoex` whose `wfen test credential` reads the credential file as the engine would
-        put(
-            &dir.path().join("bin/aoex-ok"),
-            "#!/bin/sh\n[ \"$1 $2 $3 $4\" = 'wfen test credential db-loader' ] || exit 2\ngrep -q '^ref: safe://bao/kv/ao/wfen/credentials/db-loader#value$' \"$AO_HOME/config/wfen/credentials/db-loader.yaml\"\n",
-            0o755,
-        );
+        put(&home.join("config/secrets/s3-archive"), &format!("{S3}\n"), 0o600);
+        put(&home.join("config/connections/s3/archive.yaml"), &format!("endpoint: https://s3.example.net\nsecret_key_file: {}\n", home.join("config/secrets/s3-archive").display()), 0o640);
+        put(&home.join("config/secrets/keycloak/ao-fleet"), &format!("{IDP}\n"), 0o600);
+        let data = dir.path().join("data");
+        put(&data.join("ao/identity.yaml"), &format!("providers:\n  - name: kc\n    kind: keycloak\n    client_secret_file: {}\n", home.join("config/secrets/keycloak/ao-fleet").display()), 0o640);
+        put(&data.join("ao/service/wfen.key"), SVC, 0o600);
+        for (f, k) in [("session.key", SESSION), ("access.key", ACCESS)] {
+            std::fs::write(data.join("ao").join(f), k).unwrap();
+            std::fs::set_permissions(data.join("ao").join(f), std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        put(&data.join("ctpl/jwt.secret"), JWT, 0o600);
+        put(&home.join("config/vvft/credentials/pve1_8006.env"), "PVE_TOKEN=x\n", 0o600);
+        put(&dir.path().join("bin/aoex-ok"), CONSUMER, 0o755);
         put(&dir.path().join("bin/aoex-old"), "#!/bin/sh\necho 'aoex wfen: the bao driver is not built yet' >&2\nexit 2\n", 0o755);
         Some(Estate { dir, server })
     }
@@ -77,6 +111,7 @@ impl Estate {
             .env("AO_HOME", self.home())
             .env("AO_DATA", self.dir.path().join("data"))
             .env("AO_AOEX_BIN", self.dir.path().join("bin").join(consumer))
+            .env("AO_SAFE_BIN", env!("CARGO_BIN_EXE_aoex-safe"))
             .env_remove("AO_SAFE_CONFIG_DIR")
             .env_remove("AO_RUN_ID")
             .env_remove("AO_DRY_RUN")
@@ -110,64 +145,129 @@ fn text(o: &Output) -> String {
     format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
 }
 
+/// Every file of the estate the move touches, as bytes: (path, contents).
+fn files(e: &Estate) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    fn walk(p: &Path, out: &mut Vec<(PathBuf, Vec<u8>)>) {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        v.sort();
+        for p in v {
+            if p.is_dir() {
+                if !p.ends_with("state") {
+                    walk(&p, out);
+                }
+            } else {
+                out.push((p.clone(), std::fs::read(&p).unwrap_or_default()));
+            }
+        }
+    }
+    walk(&e.home().join("config"), &mut out);
+    walk(&e.dir.path().join("data"), &mut out);
+    out.retain(|(p, _)| !p.starts_with(e.home().join("config/safe")));
+    out
+}
+
 #[test]
 fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_a_value_shown() {
     let Some(e) = Estate::start() else { return };
     let src = e.home().join("config/secrets/db-loader");
+    let data = e.dir.path().join("data");
     let before = e.cred();
+    let all_before = files(&e);
 
     // the dry run: every move and every line, every held one — nothing changes
     let o = e.run(&["move", "secrets", "--dry-run"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("DRY RUN: nothing changed — 1 to move"), "{t}");
+    assert!(t.contains("DRY RUN: nothing changed — 6 to move, 2 held"), "{t}");
+    assert!(t.contains("access-key") && t.contains("moved only with --kind access-key") && !t.contains("WARNING: the access key moves"), "the access key is held by default: {t}");
     assert!(t.contains("would move") && t.contains("- ref: file:") && t.contains("+ ref: safe://bao/kv/ao/wfen/credentials/db-loader#value"), "{t}");
-    assert!(t.contains("held") && t.contains("connection-secret") && t.contains("service-key"), "{t}");
+    assert!(t.contains("+ secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key"), "{t}");
+    assert!(t.contains("+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"), "{t}");
+    assert!(t.contains("service/wfen.key.ref (new, 0600)") && t.contains("+ ref: safe://bao/kv/ao/service/wfen#key"), "{t}");
+    assert!(t.contains("session.key.ref (new, 0600)") && t.contains("+ encoding: base64"), "{t}");
+    assert!(t.contains("+ ref: safe://bao/kv/ao/ctpl#jwt"), "{t}");
+    assert!(t.contains("held") && t.contains("platform-credentials") && t.contains("op/vvft"), "{t}");
     assert!(t.contains("break-glass material stays outside the store"), "{t}");
-    assert_eq!(e.cred(), before);
-    assert!(!e.dir.path().join("data/state/safe/moves").exists(), "a dry run keeps no journal");
+    assert_eq!(files(&e), all_before, "a dry run changes nothing");
+    assert!(!data.join("state/safe/moves").exists(), "a dry run keeps no journal");
 
-    // a consumer that cannot read the reference: the line is put back, the run fails
+    // a consumer that cannot read the reference: every configuration put back, the run fails
     let o = e.run(&["move", "secrets"], "aoex-old");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(1), "{t}");
-    assert!(t.contains("the consumer cannot read it") && t.contains("the line is put back"), "{t}");
-    assert_eq!(e.cred(), before, "the line is the old one again");
+    assert!(t.contains("the consumer cannot read it") && t.contains("the configuration is put back") && t.contains("0 moved, 6 failed"), "{t}");
+    assert_eq!(files(&e), all_before, "every line and reference file as before");
 
-    // the move: stored, read back, the line rewritten, the consumer reads it; the old file stays
+    // one kind first: only it moves
     let o = e.run(&["move", "secrets", "--kind", "wfen-credential"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("1 moved, 0 failed"), "{t}");
     assert!(e.cred().contains("ref: safe://bao/kv/ao/wfen/credentials/db-loader#value\n"), "{}", e.cred());
-    assert!(src.exists(), "the old file stays until --remove-old");
-    // a second run finds it moved
-    let t = text(&e.run(&["move", "secrets", "--kind", "wfen-credential", "--dry-run"], "aoex-ok"));
-    assert!(t.contains("moved already") && t.contains("0 to move, 0 held, 0 stay outside, 1 moved already"), "{t}");
+    // the rest: stored, read back, configured, the consumer loads exactly the file's value
+    let o = e.run(&["move", "secrets"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(t.contains("5 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    assert!(!data.join("ao/access.key.ref").exists(), "the access key does not move unless named");
+    // the access key, named: the plan warns of its cost, then it moves
+    let t = text(&e.run(&["move", "secrets", "--kind", "access-key", "--dry-run"], "aoex-ok"));
+    assert!(t.contains("1 to move") && t.contains("WARNING: the access key moves") && t.contains("named on purpose"), "{t}");
+    let o = e.run(&["move", "secrets", "--kind", "access-key"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(t.contains("1 moved, 0 failed") && t.contains("WARNING: the access key moves"), "{t}");
+    let conn = std::fs::read_to_string(e.home().join("config/connections/s3/archive.yaml")).unwrap();
+    assert!(conn.contains("secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key") && !conn.contains("secret_key_file"), "{conn}");
+    assert!(std::fs::read_to_string(data.join("ao/identity.yaml")).unwrap().contains("    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"));
+    assert_eq!(std::fs::read_to_string(data.join("ao/service/wfen.key.ref")).unwrap(), "ref: safe://bao/kv/ao/service/wfen#key\n");
+    assert_eq!(std::fs::read_to_string(data.join("ao/access.key.ref")).unwrap(), "ref: safe://bao/kv/ao/user/access#key\nencoding: base64\n");
+    assert_eq!(std::fs::metadata(data.join("ao/session.key.ref")).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(std::fs::read_to_string(data.join("ctpl/jwt.secret.ref")).unwrap(), "ref: safe://bao/kv/ao/ctpl#jwt\n");
+    assert!(src.exists() && data.join("ao/session.key").exists(), "the old files stay until --remove-old");
+    // a second run finds them moved
+    let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
+    assert!(t.contains("0 to move, 1 held, 0 stay outside, 7 moved already"), "{t}");
 
-    // the second pass: the store holds exactly the file's value → removed
+    // the second pass, one kind: only its file goes
+    let o = e.run(&["move", "secrets", "--remove-old", "--kind", "service-key"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(!data.join("ao/service/wfen.key").exists() && src.exists(), "{}", text(&o));
+    // … then the rest: the store holds exactly each file's value (a key's bytes too) → removed
     let t = text(&e.run(&["move", "secrets", "--remove-old", "--dry-run"], "aoex-ok"));
     assert!(t.contains("would remove"), "{t}");
     assert!(src.exists());
     let o = e.run(&["move", "secrets", "--remove-old"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    assert!(!src.exists(), "the old file is removed");
+    for f in [src.clone(), e.home().join("config/secrets/s3-archive"), e.home().join("config/secrets/keycloak/ao-fleet"), data.join("ao/session.key"), data.join("ao/access.key"), data.join("ctpl/jwt.secret")] {
+        assert!(!f.exists(), "{} is removed", f.display());
+    }
+    // moved already, by their reference files alone
+    let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
+    assert!(t.contains("7 moved already"), "{t}");
 
-    // back: the line again, the file again (from the store, 0600)
+    // back: every line again, every file again from the store (0600, the same bytes)
     let t = text(&e.run(&["move", "secrets", "--back", "--dry-run"], "aoex-ok"));
-    assert!(t.contains("would put back") && t.contains("written again from the store"), "{t}");
+    assert!(t.contains("would put back") && t.contains("written again from the store") && t.contains("session.key.ref removed"), "{t}");
     let o = e.run(&["move", "secrets", "--back"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert_eq!(e.cred(), before);
-    assert_eq!(std::fs::read_to_string(&src).unwrap(), format!("{VALUE}\n"));
+    assert_eq!(files(&e), all_before, "every file as it was, byte for byte; no reference file left");
     assert_eq!(std::fs::metadata(&src).unwrap().permissions().mode() & 0o777, 0o600);
     let t = text(&e.run(&["move", "secrets", "--back"], "aoex-ok"));
     assert!(t.contains("nothing to do"), "{t}");
 
     // never a value: not in the journals, not in the audit
     let all = e.everything();
-    assert!(all.contains("move secrets"), "the audit records the moves");
-    assert!(!all.contains(VALUE), "a value in the journal or the audit");
+    assert!(all.contains("move secrets") && all.contains("resolved for test"), "the audit records the moves and the consumers' reads");
+    for v in [VALUE, S3, IDP, SVC, JWT] {
+        assert!(!all.contains(v), "a value in the journal or the audit");
+    }
+    use base64::Engine as _;
+    for k in [SESSION, ACCESS] {
+        assert!(!all.contains(&base64::engine::general_purpose::STANDARD.encode(k)), "a key in the journal or the audit");
+    }
 }
 
 #[test]
