@@ -136,6 +136,6 @@ tasks:
     aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/unsealed.txt";
     grep -q '^result  *readable' "${WORK}/unsealed.txt";
     aoex safe list events > "${WORK}/events.txt";
-    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF "$v" "${AO_DATA}" "${WORK}"/*.txt "${WORK}"/*.json; done;
+    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF "$v" "${AO_DATA}" "${WORK}"/*.txt "${WORK}"/*.json || exit 1; done;
     test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tokens"])' "${WORK}/bao/state.json")" = 0;
     kill "$(cat "${WORK}/bao/pid")" 2>/dev/null || true
