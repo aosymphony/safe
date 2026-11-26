@@ -20,6 +20,12 @@ version: 0.2.0
 state: partial
 licence: MPL-2.0
 docs: [docs/md/drivers.md, docs/md/leases.md]
+# how the estate gets it (provider-concept §2.1f): a development server AO
+# runs as a container (specs/provision/openbao.container.yaml), or an
+# external OpenBao
+delivery:
+  container: {recipe: specs/provision/openbao.container.yaml}
+  external: {}
 contributes:
   - point: safe.secret-backend@1
     name: bao
