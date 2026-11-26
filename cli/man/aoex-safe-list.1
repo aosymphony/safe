@@ -2,11 +2,11 @@
 .el .ds Aq '
 .TH aoex-safe-list 1  "aoex-safe-list " 
 .SH NAME
-aoex\-safe\-list \- List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the names below a path (never a value)
+aoex\-safe\-list \- List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the inventory of the secrets AO knows of, or the names below a path (never a value)
 .SH SYNOPSIS
 \fBaoex\-safe\-list\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the names below a path (never a value)
+List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the inventory of the secrets AO knows of, or the names below a path (never a value)
 .SH OPTIONS
 .TP
 \fB\-h\fR, \fB\-\-help\fR
@@ -20,7 +20,7 @@ aoex\-safe\-list\-leases(1)
 List the leases AO holds: dynamic credentials and login tokens, each with its consumer and its time left
 .TP
 aoex\-safe\-list\-secrets(1)
-List the names below a path of a secret store — never a value
+List the secrets AO knows of (the inventory), or the names below a path of a secret store — never a value
 .TP
 aoex\-safe\-list\-help(1)
 Print this message or the help of the given subcommand(s)

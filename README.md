@@ -19,6 +19,7 @@ aoex safe check access <REFERENCE> --operation OP   # would the policy allow it?
 aoex safe show capabilities [BACKEND]               # the backends, their drivers, what each can do
 aoex safe render manifest [--backend B]             # what AO needs inside each backend (OpenBao policies)
 aoex safe set secret <REFERENCE>                    # store from stdin — the development driver, an OpenBao KV v2 field
+aoex safe list secrets [--check too-open]           # the inventory: every secret AO knows of here — metadata only, never opened
 aoex safe list secrets <REFERENCE>                  # the names below a path — never a value
 aoex safe show secret <REFERENCE>                   # the versions of one secret — never a value
 aoex safe list leases [--emit gauges|lines]         # the leases AO holds: status, time left, consumer; the monitoring feed

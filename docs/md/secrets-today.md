@@ -10,10 +10,12 @@ Read from the code and the install scripts, never from a secret file.
 | the access key (step tokens `AO_ACCESS_TOKEN`) | `$AO_DATA/ao/access.key` (32 bytes, 0600) | clap `command_spec::access_token` | every family's step-token check |
 | service account keys (`wfen`, `review`, family-local `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, written beside and renamed) | op/user `write_service_key` (`aoex user create service-account`) | the engine acting as `AO_WFEN_SERVICE_ACCOUNT` |
 | the estate's client CA key | `$AO_DATA/ao/tls/client-ca.key` | the fgui daemon | the fgui daemon (client certificates) |
-| the fgui daemon's TLS key | `$AO_DATA/<fam>/fgui/tls/` | the fgui daemon (`AO_FGUI_TLS=self`) | the fgui daemon |
-| ctpl's JWT secret | `$AO_DATA/ctpl/jwt.secret` (0600) or `CTPL_JWT_SECRET` | ctpl | ctpl |
+| the fgui daemon's TLS key | `$AO_DATA/<fam>/fgui/tls/self.key` (`AO_FGUI_TLS=self`), or the file `AO_FGUI_TLS_KEY` names (`AO_FGUI_TLS=file`) | the fgui daemon | the fgui daemon |
+| the estate's node key | `<estate store>/node.key` (0600; the store is `$AO_DATA/cephfs/estate` or `AO_ESTATE_STORE`) | vvft `add node` | the GUI daemons (a node's signed call to a peer) |
+| ctpl's JWT secret | `$AO_DATA/ctpl/jwt.secret` (0600), `CTPL_JWT_SECRET_FILE`, or `CTPL_JWT_SECRET` | ctpl | ctpl |
 | identity provider client secrets | `$AO_HOME/config/secrets/keycloak/<client>` (0600 in 0700), named in `identity.yaml` as `client_secret_file`, `admin_client_secret_file` | `keycloak-node.sh` | op/user's OIDC and Keycloak providers |
-| environment files | `$AO_HOME/config/ao.env`, `wfen.env` (0600 in 0700) | the installer, cfgs | the `aoex` dispatcher, the services |
+| the families' credential files | `$AO_HOME/config/ao/access.env`, `config/ai/keys.env`, `config/wfen/api-keys.json`, `config/ntfr/smtp.secret`, `config/disc/<name>.pass`, `config/vcft/credentials/`, `config/vvft/credentials/` (the estate store's `vvft/credentials/` with a store) … — the `kind: secret` entries of op/ao `specs/install/node-secrets.yaml` (0600) | the operator, the family | the family |
+| environment files | `$AO_HOME/config/ao.env`, `wfen.env`, `wlen.env`, `fgui.env` — settings, no secret (op/ao `specs/install/node-secrets.yaml`: `kind: config`, 0644) | the installer, cfgs | the `aoex` dispatcher, the services |
 
 ## 2. Secrets of outside systems
 
@@ -31,6 +33,9 @@ Read from the code and the install scripts, never from a secret file.
 | `keycloak-node.sh` | Keycloak admin and database passwords, the client secrets (`ao-fleet`, `ao-sync`, `pomerium`), the AO break-glass password and authenticator, the node CA key | `/root/keycloak/` (`KC_SECRETS`, 0600, root); fed to the containers as podman secrets (`kc-db-password`, `kc-admin-password`, `kc-tls-key`); the two client secrets copied to `$AO_HOME/config/secrets/keycloak/` |
 | `public-access-node.sh` | Pomerium's cookie secret, shared secret, IdP client secret | `/etc/credstore/pomerium/` (root, 0600), handed to the service by systemd `LoadCredential=` (SELinux keeps `LoadCredential` from reading `/root`) |
 | `rustfs-node.sh` | the RustFS cluster's access key and secret key | `/etc/rustfs/access-key`, `/etc/rustfs/secret-key` (0400, user rustfs), `RUSTFS_SECRET_KEY_FILE` |
+| `keycloak-cluster.sh` (kc-cluster) | the Keycloak cluster's passwords and keys; the CA key only on the seed node | `/root/kc-cluster/` (`KCC_SECRETS`, 0600, root) |
+| `apps-db.sh`, `wikijs-cluster.sh` | the apps database's passwords and CA, the Wiki.js admin password and API key | `/root/apps-db/` (`APPS_SECRETS`, 0600, root) |
+| `daos-tls.sh` | the DAOS CA key | `/root/daos-ca/` (`CA_DIR`, root) |
 
 All of these are plaintext files protected by mode and ownership; `/etc/credstore` is used as a plain directory, not with encrypted credentials.
 
@@ -68,3 +73,15 @@ Each line is one step; a step changes the family named in it.
 
 - `pkmg --encryption-key` takes a key reference (`safe://bao/transit/keys/<name>`, `safe://kmip/kek/<tenant>/<retention>`); the wrapped data key stays fndn's `KeyEnvelope` in the package.
 - fndn's `vault-transit:KEY` and `vault-kv:PATH` provider specs stay accepted and map to the same key references.
+
+## 5. The inventory: `aoex safe list secrets`
+
+`aoex safe list secrets` without a reference lists every secret of §1–§3 found on this node and in the estate store, one row each ([commands.md](commands.md)); the GUI's Secrets window shows the same table.
+
+- METADATA ONLY: a secret file is stat-ed (owner, mode, mtime) and a directory listed — never opened; no value, length or hash is read.
+- The configuration files that hold references are read: the connection files (`config/connections/<type>/`, `config/<family>/connections/<type>/`, every `<field>_ref`, and every `<field>_file` and `<field>_env` of a secret field), the wfen credentials (`ref:`), `identity.yaml` (`client_secret_file` …), safe's `backends.yaml` and safe's audit (the last access).
+- A reference to a file the catalogue lists already is one row: the reference stands in its note.
+- Root-held secrets of §3 are listed as declared, check `root-held (not readable by AO)`; only what the account may stat is stat-ed, never by sudo.
+- The checks: `ok` · `too open` (a mode wider than 0600 — the licence 0640 —, a directory wider than 0700, or a private directory — `ao/service/`, `config/secrets/` — wider than 0700) · `missing` (the session or the access key absent while `$AO_DATA` is there) · `dangling reference` (its file is not there, it names no backend, or it is no reference) · `root-held (not readable by AO)` · `not checked` (an environment variable this shell does not hold, a vault or OpenBao reference — no backend is asked).
+- The catalogue is `CATALOGUE` in `cli/src/inventory.rs`; a new secret file a family reads is added there and in op/ao `specs/install/node-secrets.yaml`.
+- Read-only: nothing is written and nothing recorded in safe's audit.

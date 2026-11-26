@@ -20,6 +20,7 @@
 //! left), `revoke lease`.
 
 mod about;
+mod inventory;
 mod leases;
 mod ops;
 
@@ -87,7 +88,8 @@ pub enum Top {
     },
     /// List: events — the audit of every access, hash-chained; leases —
     /// the dynamic credentials and login tokens AO holds, with their time
-    /// left; secrets — the names below a path (never a value).
+    /// left; secrets — the inventory of the secrets AO knows of, or the
+    /// names below a path (never a value).
     List {
         #[command(subcommand)]
         cmd: ListCmd,
@@ -400,19 +402,54 @@ pub enum ListCmd {
         #[arg(long)]
         json: bool,
     },
-    /// List the names below a path of a secret store — never a value.
+    /// List the secrets AO knows of (the inventory), or the names below a
+    /// path of a secret store — never a value.
     ///
-    /// For a backend that can list (OpenBao KV v2): the names directly
-    /// below the reference's path; a name ending in `/` is a folder.
-    /// Metadata only. Needs a policy rule that allows the operation list;
-    /// recorded in the audit. Exit 0, 1 no such path or the backend
-    /// failed, 2 a backend that cannot list, 3 refused by policy.
+    /// WITHOUT A REFERENCE, THE INVENTORY: one row per secret AO knows of
+    /// on this node and in the estate store (`$AO_DATA/cephfs/estate`,
+    /// `AO_ESTATE_STORE`) — AO's own keys, the service account keys, the
+    /// TLS keys, the identity provider's client secrets, the families'
+    /// platform credentials, every secret field of a connection file (its
+    /// `<field>_ref`, `<field>_file`, `<field>_env` target), the wfen
+    /// credentials, safe's development store and the root-held secrets of
+    /// the node services. Columns: name, kind, where (the path, or the
+    /// reference as written), backend (plain · env · vault · bao · file),
+    /// owner:mode, changed, used by, check, last access (safe's audit).
+    /// The check: ok · too open (a mode wider than 0600, a private
+    /// directory wider than 0700) · missing (a required secret absent) ·
+    /// dangling reference (its file is not there, or it names no backend)
+    /// · root-held (not readable by AO) · not checked (an environment
+    /// variable this shell does not hold, a vault — no backend is asked).
+    /// METADATA ONLY: a secret file is stat-ed, never opened; its value,
+    /// its length and its hash are never read. Read-only, nothing recorded.
+    ///
+    /// WITH A REFERENCE (a backend that can list, OpenBao KV v2): the names
+    /// directly below its path; a name ending in `/` is a folder. Needs a
+    /// policy rule that allows the operation list; recorded in the audit.
+    /// Exit 0, 1 no such path or the backend failed, 2 a backend that
+    /// cannot list (or a filter with a reference), 3 refused by policy.
     #[command(name = "secrets")]
     Secrets {
-        /// The path: safe://<backend>/<mount>[/<path>].
+        /// The path: safe://<backend>/<mount>[/<path>] (empty = the
+        /// inventory of this node and the estate store).
         #[arg(value_name = "REFERENCE")]
-        reference: String,
-        /// JSON instead of text.
+        reference: Option<String>,
+        /// The inventory: one kind only — ao-key · service-key · tls-key ·
+        /// idp-client · platform-credential · connection-field ·
+        /// wfen-credential · safe-store · node-service (empty = every kind).
+        #[arg(long, value_name = "KIND")]
+        kind: Option<String>,
+        /// The inventory: one check only — ok · too-open · missing ·
+        /// dangling · root-held · not-checked (empty = every row).
+        #[arg(long, value_name = "CHECK")]
+        check: Option<String>,
+        /// The inventory: the secrets one family uses (empty = every family).
+        #[arg(long, value_name = "FAMILY")]
+        family: Option<String>,
+        /// The form: text or json.
+        #[arg(long, value_name = "OUTPUT", default_value = "text", value_parser = ["text", "json"])]
+        output: String,
+        /// JSON instead of text (as --output json).
         #[arg(long)]
         json: bool,
     },

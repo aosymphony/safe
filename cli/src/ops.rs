@@ -124,7 +124,20 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Show { cmd: ShowCmd::Capabilities { backend, json } } => show_capabilities(&env, backend.as_deref(), json),
         Top::Show { cmd: ShowCmd::Secret { reference, json } } => crate::leases::show_secret(&env, &reference, json),
         Top::List { cmd: ListCmd::Leases { state, near_seconds, emit, json } } => crate::leases::list_leases(&env, &state, near_seconds, &emit, json),
-        Top::List { cmd: ListCmd::Secrets { reference, json } } => crate::leases::list_secrets(&env, &reference, json),
+        Top::List { cmd: ListCmd::Secrets { reference, kind, check, family, output, json } } => {
+            // a card passes every parameter: an empty one is not given
+            let given = |v: Option<String>| v.filter(|x| !x.trim().is_empty());
+            let (reference, kind, check, family) = (given(reference), given(kind), given(check), given(family));
+            let json = json || output == "json";
+            match reference {
+                Some(_) if kind.is_some() || check.is_some() || family.is_some() => {
+                    eprintln!("aoex safe: --kind, --check and --family filter the inventory — list secrets without a reference");
+                    Ok(2)
+                }
+                Some(reference) => crate::leases::list_secrets(&env, &reference, json),
+                None => list_inventory(&env, kind.as_deref(), check.as_deref(), family.as_deref(), json),
+            }
+        }
         Top::Renew { cmd: RenewCmd::Leases { before_seconds, revoke_ended, dry_run, json } } => crate::leases::renew_leases(&env, before_seconds, revoke_ended, dry_run || command_spec::dry_run::latched(), json),
         Top::Revoke { cmd: RevokeCmd::Lease { lease, job_id, ended, reason, dry_run } } => crate::leases::revoke_lease(&env, lease.as_deref(), job_id.as_deref(), ended, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Render { cmd: RenderCmd::Manifest { backend, json } } => render_manifest(&env, backend.as_deref(), json),
@@ -133,6 +146,29 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::List { cmd: ListCmd::Events { pattern, since, json } } => list_events(&env, pattern.as_deref(), since.as_deref(), json),
         Top::GenMan { .. } | Top::GenSpecsCli { .. } | Top::Info { .. } | Top::Docs { .. } => unreachable!(),
     }
+}
+
+// ── list secrets: the inventory ─────────────────────────────────────
+
+/// THE INVENTORY (crate::inventory): metadata of every secret AO knows of
+/// here — read-only, nothing recorded.
+pub(crate) fn list_inventory(env: &Env, kind: Option<&str>, check: Option<&str>, family: Option<&str>, json_out: bool) -> R<u8> {
+    if let Err(m) = crate::inventory::check_filters(kind, check) {
+        eprintln!("aoex safe: {m}");
+        return Ok(2);
+    }
+    let home = env.home.clone().unwrap_or_else(|| PathBuf::from("/appl/ao"));
+    let estate = crate::inventory::estate_store(&env.ao_data, std::env::var("AO_ESTATE_STORE").ok());
+    let places = crate::inventory::Places { home, data: env.ao_data.clone(), estate, config_dir: env.config_dir.clone() };
+    let (rows, notes) = crate::inventory::inventory(&places, &|k| std::env::var(k).ok());
+    let total = rows.len();
+    let rows = crate::inventory::filter(rows, kind, check, family);
+    if json_out {
+        print_json(&crate::inventory::as_json(&places, &rows, &notes, total));
+    } else {
+        crate::inventory::print_table(&rows, &notes, total);
+    }
+    Ok(0)
 }
 
 // ── test ref ────────────────────────────────────────────────────────
