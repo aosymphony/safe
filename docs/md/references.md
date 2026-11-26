@@ -42,6 +42,8 @@ safe takes them as spellings of the same model — one reference model, not a se
 
 - `SecretRef::parse_any` accepts both; `SecretRef::parse` the canonical form only.
 - The legacy forms follow prvd's grammar exactly; a test runs every legacy example through both parsers and requires the same reading.
+- A `vault:` reference and its equivalents read the same bytes: against a real OpenBao, `vault:<conn>/<path>#<field>` through prvd-conn, `safe://<bao backend>/<kv mount>/<path>#<field>` through the bao driver and the legacy spelling through `vault-kv` give what was written — text, a number, a flag, a structure (its JSON text), on the connection's default `kv_mount` (`secret`) and on another; a field or a path that is not there fails in all three (`safe-drv-bao` test `vault_ref_parity_live`, AO_SAFE_LIVE=1).
+- The bao driver's reference names the mount (`safe://bao/secret/ao/sso#f`); the `vault:` reference does not — its connection's `kv_mount` does (`vault:main/ao/sso#f`).
 - The backend ids `env` and `plain` are reserved: an estate cannot configure them, and a vault connection of that name is refused.
 - A legacy file path with a character the canonical model refuses (a space) is refused with the reason.
 - The audit records the canonical form and, for a legacy reference, the form it was written in.
