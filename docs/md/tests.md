@@ -99,6 +99,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `resolve ref` | cli | `resolve-ref` | asserted | resolve ref — the value to its consumer through a pipe, as stored, by AO's policy and safe's audit |
 | `resolve ref` | unit | `aoex-safe` `resolve_ref_gives_by_the_policy_and_audits_every_access` | test | resolve ref gives by the policy and audits every access |
 | `resolve ref` | integration | `aoex-safe` `resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit` | test | resolve ref hands the value to its consumer by policy and audit |
+| `resolve ref` | integration | `cert:acme-cloudns` | live-unverified | the ClouDNS dns-01 driver live against Pebble with its own DNS — secrets by safe:// reference, rate limit waited out, an add without an id, is-updated asked |
 | `revoke lease` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `revoke lease` | unit | `aoex-safe` `revoke_lease_names_its_leases_checks_the_policy_and_dry_runs` | test | revoke lease names its leases checks the policy and dry runs |
 | `revoke lease` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
