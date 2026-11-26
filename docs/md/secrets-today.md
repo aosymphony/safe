@@ -46,6 +46,7 @@ Each line is one step; a step changes the family named in it.
 
 ### 4.2 With OpenBao (Phase 1)
 
+- The driver for it is built (`safe-drv-bao`, [drivers.md](drivers.md) §3); no OpenBao runs on the nodes — whether one does, and who holds its unseal keys, is an open decision.
 - The OpenBao cluster on ao01–ao03 is the backend `bao`; AO's own secrets move under `safe://bao/kv/ao/…`.
 - Service account keys: `$AO_DATA/ao/service/<name>.key` → `safe://bao/kv/ao/service/<name>#key`; op/user writes the key through safe, the engine reads it at start (a worker read, audited).
 - Session and access keys: kept in OpenBao and loaded into memory at service start (a verification never waits on the vault); rotation becomes a rotation in OpenBao with the old key listed until its tokens expire.

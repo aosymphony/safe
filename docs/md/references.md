@@ -49,7 +49,7 @@ safe takes them as spellings of the same model — one reference model, not a se
 
 ## 3. Who resolves references through safe
 
-The workflow engine wfen is the first consumer: it links `safe-core`, `safe-policy`, `safe-audit` and the drivers `safe-drv-file` and `safe-drv-prvd`, and resolves as the worker of a run's step.
+The workflow engine wfen is the first consumer: it links `safe-core`, `safe-policy`, `safe-audit`, `safe-lease` and the drivers `safe-drv-file`, `safe-drv-prvd` and `safe-drv-bao`, and resolves as the worker of a run's step.
 
 | where the reference is written | resolved |
 |---|---|
@@ -57,7 +57,7 @@ The workflow engine wfen is the first consumer: it links `safe-core`, `safe-poli
 | an entry of a step's `env:` whose whole value is a `safe://` reference (written there, or a variable holding it) | at the start of that step |
 | a wfen bus's `hmac-secret` | when the ingress verifies a signature |
 
-- The context of an access: the run's account as wfen's admission knows it (a verified token's account, else the operating-system account), channel `worker`, operation `get`, the job `AO_RUN_ID` with the kind `<family>.<workflow>`, the reason `workflow <name>, step <step>: credential <name>` or `… env <NAME>`.
+- The context of an access: the run's account as wfen's admission knows it (a verified token's account, else the operating-system account), channel `worker`, operation `get` (`lease` for a dynamic credential, [leases.md](leases.md) §10), the job `AO_RUN_ID` with the kind `<family>.<workflow>`, the reason `workflow <name>, step <step>: credential <name>` or `… env <NAME>`.
 - The order is fixed: the store is found, the policy decides, the driver reads, the audit line is written; the value is handed over only after its audit line.
 - A refusal is audited with its outcome (`invalid` for an unknown store, `denied`, `not-found`, `failed`) and fails the step before it starts.
 - `aoex wfen test credential` on a `safe://` reference is a probe (operation `probe`, channel `cli`): read once and dropped.

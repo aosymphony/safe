@@ -14,12 +14,14 @@ The fleet already has `reqwest`, `tokio` and `ureq`; the drivers add as little a
 | `hashicorp_vault` | 2.1.1 (2022-11) | MIT | 187 k | unmaintained since 2022 |
 | prvd-conn `vault.rs` + fndn-crypto `VaultTransitProvider` | in the fleet | — | — | blocking `ureq`: KV v2 read (token, AppRole) and Transit wrap/unwrap; no leases, no database engine, no cert auth |
 
-**Recommendation: `vaultrs`** with `rustls`.
+**Built on: the fleet's own `ureq`, with TLS on `fndn-tls`** — no client crate.
 
-- It covers the Phase 1 engines and auth methods: KV v2, database secrets, Transit, cert and JWT auth.
-- OpenBao keeps the Vault API; compatibility is checked in Phase 1 against an OpenBao container (2.x) in the integration tests.
-- `openbao` is watched as the OpenBao-native alternative once it has more users.
-- The fleet's own `ureq` readers stay for the legacy `vault:` references until those resolve through `safe-drv-bao`.
+- `safe-drv-bao` calls OpenBao's HTTP API directly: KV v2, the database secrets engine, `sys/leases`, AppRole and token logins are about a dozen plain JSON requests.
+- A client crate would bring a second HTTP stack (`reqwest`, an async runtime in a command that has none) and its own TLS configuration; AO's TLS provider (`fndn-tls`: aws-lc-rs, the hybrid post-quantum key exchange first) is set once, on `ureq`, as in op/user's OIDC client.
+- The driver controls what an error may carry (OpenBao's `errors` texts, never an answer's data) and overwrites parsed answers in memory; a client crate's error and response types would decide that instead.
+- OpenBao keeps the Vault API; the driver is proven against an OpenBao 2.7 container ([drivers.md](drivers.md) §3.6).
+- `vaultrs` (the earlier recommendation) and `openbao` stay the candidates if Transit, PKI or the certificate login need more of the API than is worth writing by hand.
+- The fleet's own `ureq` readers of prvd stay for the legacy `vault:` references (`vault-kv`).
 
 ## 2. KMIP key managers (`safe-drv-kmip`)
 

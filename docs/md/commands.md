@@ -5,11 +5,16 @@ The command line never shows a value.
 
 | command | what | exit |
 |---|---|---|
-| `aoex safe test ref <REFERENCE>` | parse the reference, find its backend, ask the policy for `probe`, read the value once and drop it | 0 readable · 1 backend failure or not found · 2 malformed or driver not built · 3 refused |
+| `aoex safe test ref <REFERENCE>` | parse the reference, find its backend, ask the policy for `probe`, read the value once and drop it; a dynamic credential is leased and revoked at once, or left held by `--hold-pid` | 0 readable · 1 backend failure or not found · 2 malformed or driver not built · 3 refused |
 | `aoex safe check access <REFERENCE> --operation OP` | evaluate the policy for one request: allowed by which rule, or refused and why; reads no backend, writes no audit | 0 allowed · 3 refused · 2 malformed |
 | `aoex safe show capabilities [BACKEND]` | every backend (configured, built in, prvd vault connections), its kind, its driver's status in this build, its capabilities | 0 |
 | `aoex safe render manifest [--backend B]` | what AO needs inside each backend, from the policy; OpenBao policies per principal for `bao` and `vault-kv` | 0 |
-| `aoex safe set secret <REFERENCE>` | store a value read from stdin through the development driver; every other kind is written by its owners | 0 stored · 2 not this kind · 3 refused |
+| `aoex safe set secret <REFERENCE>` | store a value read from stdin: the development driver, or one field of an OpenBao KV v2 secret (a new version); every other kind is written by its owners | 0 stored · 1 backend failure · 2 not this kind · 3 refused |
+| `aoex safe list secrets <REFERENCE>` | the names directly below a path of a store that can list (OpenBao KV v2); a name ending in `/` is a folder; no value | 0 · 1 nothing there or backend failure · 2 cannot list · 3 refused |
+| `aoex safe show secret <REFERENCE>` | the versions of one secret: written when, deleted, destroyed, current; no value | 0 · 1 not there or backend failure · 2 no versions · 3 refused |
+| `aoex safe list leases` | the lease ledger: each dynamic credential and login AO holds, its status, time left and consumer; `--emit gauges` and `--emit lines` for monitoring | 0 · 1 a lease is unrevoked or expired (table and JSON) |
+| `aoex safe renew leases` | one pass of the lease tracker: renew what a living consumer holds, raise the alert for and revoke what an ended consumer left, close what expired | 0 · 1 a renewal or revocation failed, or an unrevoked lease was left standing |
+| `aoex safe revoke lease [LEASE_NAME]` | revoke at the backend now: one lease, a job's leases (`--job-id`), or every lease an ended consumer left (`--ended`) | 0 · 1 no such lease or backend failure · 2 nothing named · 3 refused |
 | `aoex safe rotate key <KEY_REFERENCE> --dry-run` | what a rotation would do and whether it would be allowed; the rotation itself comes with Phase 2 | the real run's code (2 not built, 3 refused) |
 | `aoex safe list events [PATTERN]` | the audit, filtered by a reference pattern and `--since`; the hash chain checked | 0 · 1 broken chain |
 | `aoex safe info [--json]` | what safe is, and which of its commands are built | 0 |
@@ -20,24 +25,34 @@ The command line never shows a value.
 
 | parameter | commands | meaning |
 |---|---|---|
-| `REFERENCE` | test ref, check access, set secret | a reference in any form ([references.md](references.md)) |
+| `REFERENCE` | test ref, check access, set secret, list secrets, show secret | a reference in any form ([references.md](references.md)) |
+| `LEASE_NAME` | revoke lease | a lease's short name in the ledger (a prefix that names one lease), or its id |
 | `KEY_REFERENCE` | rotate key | a key reference: `safe://<backend>/<path>`, no field |
 | `--operation` | check access | the operation asked (default `get`) |
 | `--principal` | check access | an account, or `svc:<name>` (default: you) |
 | `--assurance` | check access | `aal1` (default) · `aal2` · `aal3` |
 | `--job-id`, `--job-kind` | test ref, check access | the job (`--job-id` defaults to `AO_RUN_ID`) |
+| `--job-id` | revoke lease | every open lease of this job |
+| `--hold-pid` | test ref | a dynamic credential: the process that holds the lease (0 = lease and revoke at once) |
+| `--state` | list leases | `open` (default) · `all` |
+| `--near-seconds` | list leases | near expiry at this many seconds left (default 300) |
+| `--emit` | list leases | `table` (default) · `gauges` · `lines` |
+| `--before-seconds` | renew leases | renew at this many seconds left (0 = a third of the time to live) |
+| `--revoke-ended` | renew leases | `false` = raise the alert, leave the revocation to an operator |
+| `--ended` | revoke lease | every lease whose consumer ended |
 | `--ticket` | check access, rotate key | a change or incident reference |
 | `--approver` | check access | an approver; repeat for more |
 | `--channel` | check access | `worker` (default) · `cli` · `gui` |
 | `--break-glass` | check access | the break-glass path |
-| `--reason` | test ref, set secret, rotate key | why, recorded in the audit |
-| `--dry-run` | set secret, rotate key | report, change nothing |
+| `--reason` | test ref, set secret, rotate key, revoke lease | why, recorded in the audit |
+| `--dry-run` | set secret, rotate key, renew leases, revoke lease | report, change nothing |
 | `--backend` | render manifest | one backend |
 | `--since` | list events | from this date or time on |
-| `--json` | test ref, check access, show capabilities, render manifest, list events | JSON instead of text |
+| `--json` | test ref, check access, show capabilities, render manifest, list events, list leases, list secrets, show secret, renew leases | JSON instead of text |
 | `--config-dir` | every command | the configuration directory (`AO_SAFE_CONFIG_DIR`) |
 
 ## The caller
 
-The principal of `test ref`, `set secret` and `rotate key` is the operating-system account running the command, a person at assurance `aal1`.
+The principal of `test ref`, `set secret`, `list secrets`, `show secret`, `revoke lease` and `rotate key` is the operating-system account running the command, a person at assurance `aal1`.
+A pass (`renew leases`) decides each renewal for the principal and job recorded with the lease ([leases.md](leases.md) §5).
 The identity layer (idnt) provides the session's principal and assurance; safe takes it from there once idnt's `AoPrincipal` is linked (`safe_core::AoPrincipal` is the interim type).
