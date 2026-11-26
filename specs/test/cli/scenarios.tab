@@ -14,4 +14,5 @@ openbao-cluster    journey       wf/openbao-cluster.yaml
 openbao-leases     journey-fake  wf/openbao-leases.yaml
 openbao-live       journey       wf/openbao-live.yaml
 reference-policy   single        wf/reference-policy.yaml
+resolve-ref        single        wf/resolve-ref.yaml
 secrets-inventory  single        wf/secrets-inventory.yaml
