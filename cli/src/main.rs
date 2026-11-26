@@ -112,6 +112,12 @@ pub enum Top {
         #[command(subcommand)]
         cmd: MoveCmd,
     },
+    /// Resolve: ref — read one reference for a family that consumes it (its
+    /// own key or secret), the value onto a pipe — never a terminal.
+    Resolve {
+        #[command(subcommand)]
+        cmd: ResolveCmd,
+    },
     /// What safe is, and which of its commands are built.
     Info {
         /// As JSON.
@@ -612,10 +618,42 @@ pub enum MoveCmd {
     },
 }
 
+#[derive(Subcommand)]
+pub enum ResolveCmd {
+    /// Read one reference for its consumer: the value onto a pipe, never a
+    /// terminal.
+    ///
+    /// SAFE'S RESOLVER FOR A FAMILY: a family that reads one of its own
+    /// secrets from the estate's store — a connection's `<field>_ref:
+    /// safe://…` (prvd-conn), an identity provider's `client_secret_ref`,
+    /// a key whose reference file stands beside it (`session.key.ref`,
+    /// `access.key.ref`, `service/<name>.key.ref`, `jwt.secret.ref`) —
+    /// starts `aoex-safe resolve ref <reference> --for <family>`: the store
+    /// is found in the estate's backends, AO's policy decides `get` for the
+    /// account this runs as (channel worker), the value is read and the
+    /// access written to safe's audit before the value is written to
+    /// stdout, as stored, no newline added. Refused when stdout is a
+    /// terminal. Exit 0, 1 the store failed or has no such secret, 2 usage,
+    /// 3 refused by policy.
+    #[command(name = "ref")]
+    Ref {
+        /// The reference (safe://<backend>/<path>#<field>, or a legacy form).
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// The family that consumes it (user, prvd-conn, ctpl, clap …) —
+        /// recorded in the audit.
+        #[arg(long = "for", value_name = "CONSUMER", default_value = "a family")]
+        consumer: String,
+        /// What it is for — recorded in the audit.
+        #[arg(long, value_name = "WHAT", default_value = "its own secret")]
+        what: String,
+    },
+}
+
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
-const READS: &[&str] = &["docs"];
+const READS: &[&str] = &["docs", "resolve"];
 
 fn main() -> ExitCode {
     // the release this binary was built from: `--version`, `info`, the GUI

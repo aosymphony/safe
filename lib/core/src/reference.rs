@@ -488,17 +488,16 @@ mod tests {
 
     #[test]
     fn every_legacy_reference_prvd_accepts_maps_and_back() {
-        // prvd-conn's parser is the grammar of the legacy forms: what it
-        // accepts maps here (unless the path needs characters the canonical
-        // model refuses, or names a reserved backend), and writes back the same
+        // the grammar of the legacy forms is prvd-conn's (`Reference::parse`,
+        // its own test names these): what it accepts maps here and writes
+        // back the same, in its scheme; what it refuses is refused here
         for s in ["env:DB_PASS", "env:_X1", "file:/run/s/db", "file:/etc/credstore/pomerium/cookie-secret", "vault:dev/app/db#password", "vault:app#token", "vault:dev/a/b/c#f"] {
-            let p = prvd_conn::Reference::parse(s).unwrap_or_else(|e| panic!("prvd refuses {s}: {e}"));
             let r = SecretRef::parse_any(s).unwrap_or_else(|e| panic!("{s}: {e}"));
-            assert_eq!(r.original(), p.target(), "{s}");
-            assert_eq!(r.form().as_str(), p.scheme(), "{s}");
+            assert_eq!(r.original(), s, "{s}");
+            assert_eq!(r.form().as_str(), s.split(':').next().unwrap(), "{s}");
         }
         for s in ["DB_PASS", "env:1X", "env:A-B", "file:rel/p", "keyfile:/x", "vault:x"] {
-            assert!(prvd_conn::Reference::parse(s).is_err() && SecretRef::parse_any(s).is_err(), "{s}");
+            assert!(SecretRef::parse_any(s).is_err(), "{s}");
         }
     }
 }

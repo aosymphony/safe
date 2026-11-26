@@ -22,7 +22,7 @@
 //! keeps working, in either spelling.
 //!
 //! A backend's settings never hold a secret: a field named like one
-//! (prvd's rule, `prvd_conn::is_secret_like`) is refused unless it is a
+//! (prvd's rule, kept in [`crate::legacy::is_secret_like`]) is refused unless it is a
 //! reference (`<x>_file`, `<x>_env`, `<x>_ref`, or a value that parses as a
 //! reference).
 
@@ -46,8 +46,8 @@ pub enum Status {
 /// THE DRIVER KINDS (design §4) and where each stands.
 pub const KINDS: &[(&str, Status, &str)] = &[
     ("file", Status::DevOnly, "systemd-creds encrypted files (safe-drv-file)"),
-    ("env", Status::Built, "a variable of the process environment — legacy env:NAME (prvd-conn)"),
-    ("plain", Status::Built, "a file of mode 0600 — legacy file:/path (prvd-conn)"),
+    ("env", Status::Built, "a variable of the process environment — legacy env:NAME (prvd's rule)"),
+    ("plain", Status::Built, "a file of mode 0600 — legacy file:/path (prvd's rule)"),
     ("vault-kv", Status::Built, "a prvd vault connection's KV v2 store — legacy vault: (aoex-prvd secret read)"),
     ("bao", Status::Built, "OpenBao (safe-drv-bao): KV v2 and dynamic database credentials over its HTTP API — token or AppRole login, namespaces, TLS against a named CA"),
     ("cyberark-ccp", Status::Planned("Phase 3: bank backends"), "CyberArk Central Credential Provider (safe-drv-cyberark-ccp)"),
@@ -127,7 +127,7 @@ impl Backends {
             }
             for (k, v) in &b.settings {
                 let is_ref = v.as_str().is_some_and(|s| SecretRef::parse_any(s).is_ok());
-                if prvd_conn::is_secret_like(k) && !is_ref {
+                if crate::legacy::is_secret_like(k) && !is_ref {
                     return Err(bad(format!("`{k}` holds a secret inline — reference it ({k}_file, {k}_env, {k}_ref or a safe:// reference)")));
                 }
             }

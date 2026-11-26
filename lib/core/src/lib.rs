@@ -25,6 +25,7 @@ pub mod config;
 pub mod context;
 pub mod error;
 pub mod hardening;
+pub mod legacy;
 pub mod reference;
 pub mod secret;
 

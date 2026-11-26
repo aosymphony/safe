@@ -64,12 +64,12 @@ pub enum Source {
 
 impl Source {
     fn read(&self, id: &str, what: &str) -> Result<Zeroizing<String>> {
-        let bad = |e: prvd_conn::ConnError| SafeError::Backend { backend: id.to_string(), message: format!("{what}: {e}") };
+        let bad = |e: safe_core::legacy::LegacyError| SafeError::Backend { backend: id.to_string(), message: format!("{what}: {e}") };
         let s = match self {
-            Source::File(p) => prvd_conn::read_secret_file(p).map_err(bad)?,
-            Source::Env(n) => prvd_conn::SecretRef::Env(n.clone()).read().map_err(bad)?,
+            Source::File(p) => safe_core::legacy::read_secret_file(p).map_err(bad)?,
+            Source::Env(n) => safe_core::legacy::read_env(n).map_err(bad)?,
         };
-        let v = Zeroizing::new(s.expose().trim().to_string());
+        let v = Zeroizing::new(s.trim().to_string());
         if v.is_empty() {
             return Err(SafeError::Backend { backend: id.to_string(), message: format!("{what}: empty") });
         }

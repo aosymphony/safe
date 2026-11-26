@@ -13,7 +13,7 @@ use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
 use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, KeyRef, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, ListCmd, MoveCmd, RenderCmd, RenewCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
 
 pub(crate) type R<T> = Result<T, SafeError>;
 
@@ -148,6 +148,7 @@ pub fn run(cli: Cli) -> R<u8> {
             &env,
             crate::moves::Args { to, via: via.filter(|v| !v.is_empty()), kinds, home, data, verify, remove_old, back, dry: dry_run || command_spec::dry_run::latched(), json, reason },
         ),
+        Top::Resolve { cmd: ResolveCmd::Ref { reference, consumer, what } } => resolve_ref(&env, &reference, &consumer, &what),
         Top::GenMan { .. } | Top::GenSpecsCli { .. } | Top::Info { .. } | Top::Docs { .. } => unreachable!(),
     }
 }
@@ -250,6 +251,64 @@ pub(crate) fn test_ref(env: &Env, input: &str, reason: &str, job_id: Option<Stri
             finish(&mut out, e.outcome(), e.to_string());
             Ok(e.exit_code())
         }
+    }
+}
+
+// ── resolve ref: safe's resolver for a consuming family ─────────────
+
+/// `aoex safe resolve ref`: the store, the policy (`get`, channel worker,
+/// this account), the driver, the audit line — then the value onto stdout
+/// (a pipe; never a terminal). A dynamic credential is not handed out here
+/// (it is leased for a step by the engine).
+pub(crate) fn resolve_ref(env: &Env, input: &str, consumer: &str, what: &str) -> R<u8> {
+    // SAFETY: isatty only reads the descriptor's state
+    #[allow(unsafe_code)]
+    let tty = unsafe { libc::isatty(1) } == 1;
+    if tty {
+        eprintln!("aoex safe: resolve ref writes a value for a program that reads a pipe — never onto a terminal (`aoex safe test ref` probes a reference without showing it)");
+        return Ok(2);
+    }
+    let r = SecretRef::parse_any(input)?;
+    let ctx = AccessContext::new(caller(), Channel::Worker, &format!("{consumer}: {what}"));
+    let ev = Event::of(&r, Operation::Get, &ctx);
+    let fail = |e: SafeError| -> R<u8> {
+        audit(env, ev.clone().result(e.outcome(), &e.to_string()))?;
+        eprintln!("aoex safe: {}: {e}", r.canonical());
+        Ok(e.exit_code())
+    };
+    let b = match env.backends().and_then(|b| b.resolve(r.backend())) {
+        Ok(b) => b,
+        Err(e) => return fail(e),
+    };
+    let allowed = match env.policy().and_then(|p| p.decide(&r, Operation::Get, &ctx)) {
+        Ok(a) => a,
+        Err(e) => return fail(e),
+    };
+    let d = match driver(env, &b) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    if d.dynamic(&r) {
+        crate::leases::end_session(env, &d, &ctx);
+        return fail(SafeError::NotSupported {
+            backend: b.id.clone(),
+            kind: b.kind.clone(),
+            operation: "get".into(),
+            detail: "a dynamic credential is leased for a step of a run (wfen), not resolved for a family".into(),
+        });
+    }
+    let got = pollster::block_on(d.get(&r, &ctx));
+    crate::leases::end_session(env, &d, &ctx);
+    match got {
+        Ok(v) => {
+            // NO VALUE WITHOUT ITS AUDIT LINE
+            audit(env, ev.result("ok", &format!("rule {} — resolved for {consumer}", allowed.rule)))?;
+            use std::io::Write as _;
+            let mut out = std::io::stdout().lock();
+            out.write_all(v.expose()).and_then(|_| out.flush()).map_err(|e| SafeError::io("stdout", e))?;
+            Ok(0)
+        }
+        Err(e) => fail(e),
     }
 }
 
