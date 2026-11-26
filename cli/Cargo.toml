@@ -20,6 +20,8 @@ safe-drv-file.workspace = true
 safe-drv-prvd.workspace = true
 safe-drv-bao.workspace = true
 safe-lease.workspace = true
+# move secrets: a secret file read as its consumer reads it (mode 0600, one newline dropped)
+prvd-conn.workspace = true
 clap.workspace = true
 clap_mangen.workspace = true
 serde.workspace = true

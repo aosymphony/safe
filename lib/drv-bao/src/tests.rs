@@ -293,3 +293,35 @@ fn a_ca_file_must_hold_a_certificate() {
     let e = BaoBackend::open("bao", &settings(&format!("kind: bao\naddress: https://127.0.0.1:1\nca_file: {}\ntoken_file: {}\n", ca.display(), t.display()))).err().unwrap().to_string();
     assert!(e.contains("no certificate"), "{e}");
 }
+
+#[test]
+fn a_sealed_or_unreachable_member_is_passed_over_for_the_next() {
+    let d = tempfile::tempdir().unwrap();
+    // member 1 sealed (503), member 2 answers; a third address that nobody listens on
+    let (sealed, _) = stand_in(|_, _, _, _| (503, r#"{"errors":["Vault is sealed"]}"#.into()));
+    let (good, seen) = stand_in(|m, p, _, _| match (m, p) {
+        ("GET", "/v1/kv/data/ao/app") => (200, r#"{"data":{"data":{"password":"pw-1"},"metadata":{"version":1}}}"#.into()),
+        _ => (404, "{}".into()),
+    });
+    let dead = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let a = format!("http://{}", l.local_addr().unwrap());
+        drop(l);
+        a
+    };
+    let b = token_backend(&sealed, d.path(), &format!("fallback_addresses: [\"{dead}\", \"{good}\"]\n"));
+    assert_eq!(b.config().fallbacks, vec![dead.clone(), good.clone()]);
+    let v = pollster::block_on(b.get(&r("safe://bao/kv/ao/app#password"), &ctx())).unwrap();
+    assert_eq!(v.expose(), b"pw-1");
+    assert_eq!(b.current_member(), good, "the member that answered is asked first from now on");
+    pollster::block_on(b.get(&r("safe://bao/kv/ao/app#password"), &ctx())).unwrap();
+    assert_eq!(seen.lock().unwrap().len(), 2, "the second request went straight to the answering member");
+    // every member sealed: the error says so and holds no data
+    let (s2, _) = stand_in(|_, _, _, _| (503, r#"{"errors":["Vault is sealed"]}"#.into()));
+    let all_sealed = token_backend(&sealed, d.path(), &format!("fallback_addresses: [{s2}]\n"));
+    let e = pollster::block_on(all_sealed.get(&r("safe://bao/kv/ao/app#password"), &ctx())).err().unwrap().to_string();
+    assert!(e.contains("sealed"), "{e}");
+    // a fallback in clear text off the loopback is refused like the address
+    let bad = BaoConfig::from_settings("bao", &settings("kind: bao\naddress: https://a:8200\nfallback_addresses: [\"http://b.example.net:8200\"]\ntoken_env: T\n")).unwrap_err().to_string();
+    assert!(bad.contains("loopback only"), "{bad}");
+}

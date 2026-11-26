@@ -21,6 +21,7 @@
 
 mod about;
 mod leases;
+mod moves;
 mod ops;
 
 use std::path::PathBuf;
@@ -102,6 +103,12 @@ pub enum Top {
     Revoke {
         #[command(subcommand)]
         cmd: RevokeCmd,
+    },
+    /// Move: secrets — AO's file secrets into the estate's secret store
+    /// (OpenBao), the configuration naming each rewritten to the reference.
+    Move {
+        #[command(subcommand)]
+        cmd: MoveCmd,
     },
     /// What safe is, and which of its commands are built.
     Info {
@@ -486,6 +493,85 @@ pub enum RevokeCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum MoveCmd {
+    /// Move AO's file secrets into the secret store and rewrite the
+    /// configuration that names them — dry run first, the old files kept,
+    /// reversible.
+    ///
+    /// Every kind of file secret AO and its families keep is found below
+    /// $AO_HOME and $AO_DATA (or --home / --data) and planned: MOVE when its
+    /// consumer reads a reference of the store's kind (a wfen credential's
+    /// `ref: file:` becomes `ref: safe://bao/kv/ao/wfen/credentials/<name>#value`),
+    /// HELD when its consumer reads it by path only (the line names the
+    /// family change that moves it), STAYS when it must not move (TLS keys,
+    /// the break-glass material: it must work while the store is down).
+    /// No value is read for the plan and none is ever shown.
+    ///
+    /// A run stores each value through --via (default: the destination's
+    /// backend), reads it back through the destination's own login (as the
+    /// daemons log in) and compares, rewrites the one configuration line,
+    /// and asks the consumer to read it (`aoex wfen test credential`; a
+    /// failure puts the line back). The old file STAYS; the run is a journal
+    /// ($AO_DATA/state/safe/moves/). `--remove-old` is the second pass after
+    /// the verification: an old file is removed when its line still names
+    /// the reference and the store holds exactly its value. `--back` puts
+    /// every line back and writes a removed file again from the store.
+    /// Needs AO's policy to allow store and probe on the references.
+    /// Exit 0, 1 a move failed (the item is left as it was), 2 usage, 3
+    /// refused by policy.
+    #[command(name = "secrets")]
+    Secrets {
+        /// The destination: the store's backend and the KV path below which
+        /// every secret goes (safe://<backend>/<kv mount>/<path>).
+        #[arg(long, value_name = "TO", default_value = "safe://bao/kv/ao")]
+        to: String,
+        /// The backend the values are written through: one of the
+        /// destination's kind with a login that may write (the migration
+        /// login bao-migrate); empty = the destination's own.
+        #[arg(long, value_name = "VIA")]
+        via: Option<String>,
+        /// Only these kinds (repeat; empty = every kind): wfen-credential ·
+        /// connection-secret · idp-client-secret · service-key · session-key ·
+        /// platform-credentials · ctpl-jwt-secret · tls-key · break-glass.
+        #[arg(long = "kind", value_name = "KIND")]
+        kinds: Vec<String>,
+        /// The application home to look in (empty = $AO_HOME).
+        #[arg(long, value_name = "HOME")]
+        home: Option<PathBuf>,
+        /// The application data to look in (empty = $AO_DATA).
+        #[arg(long, value_name = "DATA")]
+        data: Option<PathBuf>,
+        /// Who confirms a move: consumer (the consumer reads the reference;
+        /// on failure the line is put back) · store (the read-back only).
+        #[arg(long, value_name = "VERIFY", default_value = "consumer", value_parser = ["consumer", "store"])]
+        verify: String,
+        /// true = THE SECOND PASS: remove the old file of every moved item
+        /// whose line still names the reference and whose stored value is
+        /// the file's.
+        #[arg(long = "remove-old", value_name = "REMOVE_OLD", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        remove_old: bool,
+        /// true = BACK: every rewritten line of the journals put back, a
+        /// removed file written again from the store (0600).
+        #[arg(long = "back", value_name = "BACK", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        back: bool,
+        /// Why — recorded in the audit.
+        #[arg(long, default_value = "move secrets")]
+        reason: String,
+        /// true = a DRY RUN: every move with its reference and every line
+        /// that would change (old and new), every held and staying secret;
+        /// the policy and each source checked; nothing stored or written.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
     },
 }
 

@@ -13,7 +13,7 @@ use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
 use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, KeyRef, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, ListCmd, RenderCmd, RenewCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, ListCmd, MoveCmd, RenderCmd, RenewCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
 
 pub(crate) type R<T> = Result<T, SafeError>;
 
@@ -131,6 +131,10 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Set { cmd: SetCmd::Secret { reference, reason, dry_run } } => set_secret(&env, &reference, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Rotate { cmd: RotateCmd::Key { key, reason, ticket, dry_run } } => rotate_key(&env, &key, &reason, ticket, dry_run || command_spec::dry_run::latched()),
         Top::List { cmd: ListCmd::Events { pattern, since, json } } => list_events(&env, pattern.as_deref(), since.as_deref(), json),
+        Top::Move { cmd: MoveCmd::Secrets { to, via, kinds, home, data, verify, remove_old, back, reason, dry_run, json } } => crate::moves::move_secrets(
+            &env,
+            crate::moves::Args { to, via: via.filter(|v| !v.is_empty()), kinds, home, data, verify, remove_old, back, dry: dry_run || command_spec::dry_run::latched(), json, reason },
+        ),
         Top::GenMan { .. } | Top::GenSpecsCli { .. } | Top::Info { .. } | Top::Docs { .. } => unreachable!(),
     }
 }
