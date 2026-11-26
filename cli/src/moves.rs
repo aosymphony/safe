@@ -121,6 +121,38 @@ pub(crate) const KINDS: &[Kind] = &[
         opt_in: "",
     },
     Kind {
+        name: "ai-key",
+        consumer: "fgui (the AI providers' keys.env: <VAR>_ref=safe://…, read through safe's resolver at each use, kept five minutes)",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: "",
+    },
+    Kind {
+        name: "docs-secret",
+        consumer: "docs (the wiki sync: confluence.env <KEY>_ref=safe://…, wikijs/api-key.txt.ref) and hlth's token probe, through safe's resolver",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: "",
+    },
+    Kind {
+        name: "openbao-login",
+        consumer: "safe's bao driver (the node's AppRole role and secret ids)",
+        reads: &[],
+        note: "the store's own login: it must stand before anything can be read from the store — rotated by the OpenBao kit (openbao-init.sh approle --destroy-old, openbao-node.sh approle)",
+        stays: true,
+        opt_in: "",
+    },
+    Kind {
+        name: "backup-key",
+        consumer: "openbao-snapshot.sh (the key the store's snapshots are encrypted with)",
+        reads: &[],
+        note: "a restore needs it while the store is gone — kept on the node (0600) and offline with the break-glass material",
+        stays: true,
+        opt_in: "",
+    },
+    Kind {
         name: "tls-key",
         consumer: "the fgui daemon's TLS stack",
         reads: &[],
@@ -146,8 +178,11 @@ const READS_SAFE: &[&str] = &["file", "env", "plain", "vault-kv", "bao"];
 /// it — moved, each one logs in to the store and writes an audit line.
 const ACCESS_KEY_COST: &str = "moved only with --kind access-key: every aoex process that checks a step token (the dispatcher, each family command) would then log in to the store and write a line of safe's audit to load it";
 
+/// WHY THE HOST'S ANTHROPIC KEY STAYS: a second consumer reads it by value.
+const TRANSLATOR_KEY: &str = "the docs translator (aoex docs translate, engine claude) reads it from keys.env by value too (docs.yaml translate.secret) — it stays a file while the translator takes no reference";
+
 /// A binary key: stored base64 (the reference file says `encoding: base64`).
-fn binary(kind: &str) -> bool {
+pub(crate) fn binary(kind: &str) -> bool {
     kind == "session-key" || kind == "access-key"
 }
 
@@ -294,8 +329,17 @@ fn env_line(line: &str) -> Option<(String, String)> {
 /// credentials file): the line is the value's only place — rewriting it
 /// takes the value out of the file, putting it back needs the store's.
 fn in_line(item: &Item) -> bool {
-    item.kind == "platform-credentials" && item.source.is_some() && item.source == item.config
+    IN_LINE_KINDS.contains(&item.kind.as_str()) && item.source.is_some() && item.source == item.config
 }
+
+/// The kinds whose value can stand on a `KEY=value` line of an env file
+/// (the line rewritten to `KEY_ref=safe://…`).
+const IN_LINE_KINDS: &[&str] = &["platform-credentials", "ai-key", "docs-secret"];
+
+/// The kinds whose consumer reads the reference through safe's resolver at
+/// each use, with no command of its own to ask: the move asks the resolver
+/// for that family, as the consumer does, and compares what it hands over.
+const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "fgui"), ("docs-secret", "docs")];
 
 /// The key of an in-line item (`PASSWORD` of `pve1_8006/PASSWORD`).
 fn line_key(item: &Item) -> &str {
@@ -309,7 +353,7 @@ fn line_value(item: &Item) -> Result<Secret, String> {
     let f = item.source.as_deref().ok_or("no file")?;
     let m = std::fs::metadata(f).map_err(|e| format!("{}: {e}", f.display()))?;
     if m.permissions().mode() & 0o077 != 0 {
-        return Err(format!("{}: mode {:04o} — the platform's credentials are their owner's only (chmod 600); refused", f.display(), m.permissions().mode() & 0o7777));
+        return Err(format!("{}: mode {:04o} — a file of secrets is its owner's only (chmod 600); refused", f.display(), m.permissions().mode() & 0o7777));
     }
     let text = Zeroizing::new(std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?);
     let n = item.line.unwrap_or(0);
@@ -376,14 +420,14 @@ fn undo_in_line(item: &Item, value: &Secret) -> Result<(), String> {
 /// consumers read): `<key path>.ref`.
 const REF_SUFFIX: &str = ".ref";
 
-fn ref_file(key: &Path) -> PathBuf {
+pub(crate) fn ref_file(key: &Path) -> PathBuf {
     let mut s = key.as_os_str().to_owned();
     s.push(REF_SUFFIX);
     PathBuf::from(s)
 }
 
 /// The `ref:` a reference file names (none: no such file, or no `ref:`).
-fn ref_of(rf: &Path) -> Option<String> {
+pub(crate) fn ref_of(rf: &Path) -> Option<String> {
     let text = std::fs::read_to_string(rf).ok()?;
     text.lines().filter(|l| !l.starts_with(char::is_whitespace)).filter_map(key_value).find(|(k, _)| k == "ref").map(|(_, v)| v)
 }
@@ -399,6 +443,44 @@ fn name_of(p: &Path) -> String {
 
 fn segment_ok(s: &str) -> bool {
     !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | '+' | '=' | ',' | '~'))
+}
+
+/// Every regular file of a directory, sorted.
+fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file()).collect()).unwrap_or_default();
+    v.sort();
+    v
+}
+
+fn name_of_file(p: &Path) -> String {
+    p.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string()
+}
+
+/// THE SECRET LINES OF AN ENV FILE (`KEY=value`; `secret` says which keys
+/// hold one): each an in-line item `<name>/<KEY>` whose line becomes
+/// `KEY_ref=<prefix>#KEY`; a `KEY_ref=` line naming the destination is
+/// `moved`. The plan names the line by its key only, never its value.
+#[allow(clippy::too_many_arguments)]
+fn env_items(out: &mut Vec<Item>, k: &Kind, f: &Path, rest: &str, name: &str, secret: &dyn Fn(&str) -> bool, dest: &Dest, verdict: &dyn Fn(&Kind, &str) -> (Verdict, String)) {
+    let Ok(text) = std::fs::read_to_string(f) else { return };
+    for (i, line) in text.split('\n').enumerate() {
+        let Some((key, value)) = env_line(line) else { continue };
+        if let Some(field) = key.strip_suffix("_ref") {
+            if dest.is_ours(&value) {
+                out.push(Item { kind: k.name.into(), name: format!("{name}/{field}"), source: None, config: Some(f.to_path_buf()), line: Some(i + 1), old: Some(line.to_string()), new: None, reference: value.clone(), verdict: Verdict::Moved, why: String::new() });
+            }
+            continue;
+        }
+        if !secret(&key) || value.is_empty() {
+            continue;
+        }
+        let reference = dest.reference(rest, &key);
+        let (mut v, mut why) = verdict(k, &key);
+        if !rest.split('/').all(segment_ok) {
+            (v, why) = (Verdict::Held, format!("the name `{rest}` cannot be a path of a reference"));
+        }
+        out.push(Item { kind: k.name.into(), name: format!("{name}/{key}"), source: Some(f.to_path_buf()), config: Some(f.to_path_buf()), line: Some(i + 1), old: Some(format!("{key}=<the value>")), new: Some(format!("{key}_ref={reference}")), reference, verdict: v, why });
+    }
 }
 
 /// THE PLAN: every file secret of the tree and what happens to it. Reads
@@ -618,6 +700,35 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
             }
         }
     }
+    // the AI providers' keys: the host's ($AO_HOME/config/ai/keys.env) and each account's own
+    // ($AO_HOME/config/ai/users/<account>/keys.env) — every key line (… _API_KEY, … _TOKEN)
+    if want("ai-key") {
+        let k = kind("ai-key").expect("kind");
+        let mut files: Vec<(String, PathBuf)> = vec![("host".into(), tree.home.join("config/ai/keys.env"))];
+        if let Ok(rd) = std::fs::read_dir(tree.home.join("config/ai/users")) {
+            let mut acc: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.join("keys.env").is_file()).collect();
+            acc.sort();
+            files.extend(acc.into_iter().map(|d| (format!("users/{}", d.file_name().and_then(|n| n.to_str()).unwrap_or_default()), d.join("keys.env"))));
+        }
+        for (owner, f) in files {
+            // the host's Anthropic key is read by value by the docs translator too (aoex docs translate,
+            // engine claude: translate.secret {file: …/ai/keys.env, key: ANTHROPIC_API_KEY}) — it stays
+            let host = owner == "host";
+            let v = |k: &Kind, key: &str| if host && key == "ANTHROPIC_API_KEY" { (Verdict::Held, TRANSLATOR_KEY.to_string()) } else { verdict(k) };
+            env_items(&mut out, k, &f, &format!("ai/{owner}"), &owner, &|key| safe_core::legacy::is_secret_like(key) || key.ends_with("_KEY"), dest, &v);
+        }
+    }
+    // the docs tooling's wiki targets: confluence.env's secret lines, the Wiki.js API key file;
+    // docs.env is the tooling's shell settings — a secret line in it is held
+    if want("docs-secret") {
+        let k = kind("docs-secret").expect("kind");
+        let docs = tree.home.join("config/docs");
+        env_items(&mut out, k, &docs.join("confluence.env"), "docs/confluence", "confluence", &|key| safe_core::legacy::is_secret_like(key), dest, &|k, _| verdict(k));
+        let held = |_: &Kind, _: &str| (Verdict::Held, "docs.env is the docs tooling's shell settings (aoex.sh reads it as settings): a secret in it has no reader of a reference — a wiki target's secret belongs in confluence.env or wikijs/api-key.txt".to_string());
+        env_items(&mut out, k, &docs.join("docs.env"), "docs/settings", "docs.env", &|key| safe_core::legacy::is_secret_like(key), dest, &held);
+    }
+    let wikijs: Vec<PathBuf> = present(tree.home.join("config/docs/wikijs/api-key.txt")).into_iter().collect();
+    by_path(&mut out, "docs-secret", wikijs, &|_| ("wikijs/api-key".into(), "docs/wikijs".into(), "api-key".into()));
     let jwt: Vec<PathBuf> = present(tree.data.join("ctpl/jwt.secret")).into_iter().collect();
     by_path(&mut out, "ctpl-jwt-secret", jwt, &|_| ("jwt".into(), "ctpl".into(), "jwt".into()));
     let mut tls: Vec<PathBuf> = [tree.data.join("ao/tls/client-ca.key")].into_iter().filter(|p| p.is_file()).collect();
@@ -629,6 +740,11 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         }
     }
     by_path(&mut out, "tls-key", tls, &|f| (f.display().to_string(), String::new(), String::new()));
+    // the store's own logins (openbao-node.sh approle writes them) and the snapshots' key: they stay
+    let logins: Vec<PathBuf> = files_in(&tree.home.join("config/secrets/openbao")).into_iter().filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with("-id"))).collect();
+    by_path(&mut out, "openbao-login", logins, &|f| (name_of_file(f), String::new(), String::new()));
+    let backup: Vec<PathBuf> = [tree.home.join("config/secrets/openbao-backup.key")].into_iter().filter(|p| p.is_file()).collect();
+    by_path(&mut out, "backup-key", backup, &|f| (name_of_file(f), String::new(), String::new()));
     let bg: Vec<PathBuf> = std::fs::read_dir(tree.data.join("ao"))
         .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("break-glass") || n.starts_with("break_glass"))).collect())
         .unwrap_or_default();
@@ -667,7 +783,7 @@ fn journal_dir(env: &Env) -> PathBuf {
     env.ao_data.join("state/safe/moves")
 }
 
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
@@ -781,7 +897,7 @@ pub(crate) fn fingerprint(key: &[u8]) -> String {
 
 /// What the consumer would hold of a value (the fingerprinted bytes): a
 /// binary key decoded, ctpl's secret without its blanks.
-fn consumed(kind: &str, stored: &Secret) -> Vec<u8> {
+pub(crate) fn consumed(kind: &str, stored: &Secret) -> Vec<u8> {
     use base64::Engine as _;
     if binary(kind) {
         return std::str::from_utf8(stored.expose()).ok().and_then(|t| base64::engine::general_purpose::STANDARD.decode(t.trim()).ok()).unwrap_or_default();
@@ -839,7 +955,10 @@ fn vvft_platform_of(item: &Item, tree: &Tree) -> Result<String, String> {
 /// | session-key | `aoex user check keys --output json` | the key's fingerprint is the file's |
 /// | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the fingerprint is the file's |
 /// | platform-credentials | `aoex vvft verify platform --target <the platform list platforms names with the file>` | exit 0 (vvft resolved the reference and reached the platform) |
-fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
+pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
+    if let Some((_, family)) = RESOLVER_READ.iter().find(|(k, _)| *k == item.kind) {
+        return resolver_check(item, tree, family, want);
+    }
     let name = item.name.as_str();
     let args: Vec<String> = match item.kind.as_str() {
         "wfen-credential" => vec!["wfen".into(), "test".into(), "credential".into(), name.into()],
@@ -891,6 +1010,37 @@ fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
         Some(f) => Err(format!("{shown}: the consumer loaded another key (fingerprint {f}, the file's {want})")),
         None => Err(format!("{shown}: the consumer has no key: {}", got["refused"].as_str().unwrap_or("no fingerprint in its answer"))),
     }
+}
+
+/// THE RESOLVER'S READ FOR A FAMILY (a consumer that reads its reference
+/// at each use, through safe's resolver, with no command of its own):
+/// `aoex-safe resolve ref <reference> --family <family>`, this binary, run
+/// as the consumer runs it; passes when what it hands over has the value's
+/// fingerprint.
+fn resolver_check(item: &Item, tree: &Tree, family: &str, want: &str) -> Result<(), String> {
+    let bin = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
+    let shown = format!("aoex safe resolve ref {} --family {family}", item.reference);
+    let out = Command::new(&bin)
+        .args(["resolve", "ref", &item.reference, "--family", family, "--reason", "move secrets: the consumer's read"])
+        .env("AO_HOME", &tree.home)
+        .env("AO_DATA", &tree.data)
+        .env(command_spec::safe_ref::RESOLVING_ENV, "1")
+        .env_remove("AO_OUTPUT")
+        .env_remove("AO_MODE")
+        .env_remove("AO_DRY_RUN")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("{shown}: {e}"))?;
+    let value = Zeroizing::new(out.stdout);
+    if !out.status.success() {
+        let e: String = String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect();
+        return Err(format!("{shown} exit {}: {e}", out.status.code().unwrap_or(-1)));
+    }
+    let got = fingerprint(&value);
+    if got != want {
+        return Err(format!("{shown}: the resolver handed over another value (fingerprint {got}, the file's {want})"));
+    }
+    Ok(())
 }
 
 /// A secret file's value, as its consumer reads it: prvd's rule (mode 0600
@@ -968,6 +1118,8 @@ pub(crate) struct Args {
     pub(crate) verify: String,
     pub(crate) remove_old: bool,
     pub(crate) back: bool,
+    /// a value the store holds already at a reference is replaced (a new version)
+    pub(crate) replace: bool,
     pub(crate) dry: bool,
     pub(crate) json: bool,
     pub(crate) reason: String,
@@ -1065,9 +1217,17 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         let outcome: Result<String, String> = (|| {
             let value = item_value(item)?;
             // what the consumer must load: the file's key, by its fingerprint
-            let want = if matches!(item.kind.as_str(), "session-key" | "access-key" | "ctpl-jwt-secret") { fingerprint(&consumed(&item.kind, &value)) } else { String::new() };
-            // stored unless the store holds it already (a rerun writes no new version)
+            let want = if matches!(item.kind.as_str(), "session-key" | "access-key" | "ctpl-jwt-secret") || RESOLVER_READ.iter().any(|(k, _)| *k == item.kind) { fingerprint(&consumed(&item.kind, &value)) } else { String::new() };
+            // stored unless the store holds it already (a rerun writes no new version); ANOTHER value
+            // there (another node's secret of the same name, an older one) is not overwritten unless
+            // --replace says so
             let have = pollster::block_on(w.get(&wr, &ctx)).ok();
+            if have.as_ref().is_some_and(|h| !same(h, &value)) && !a.replace {
+                return Err(format!(
+                    "the store holds another value at {} — another node's secret of the same name, or an older one: not overwritten (this node's secrets to their own path: --to safe://{}/{}/nodes/<node>; a secret changed in its file on purpose: --replace)",
+                    item.reference, dest.backend, dest.prefix
+                ));
+            }
             if !have.as_ref().is_some_and(|h| same(h, &value)) {
                 pollster::block_on(w.store(&wr, Secret::from_vec(value.expose().to_vec()), &ctx)).map_err(|e| format!("the store: {e}"))?;
             }

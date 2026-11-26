@@ -429,8 +429,9 @@ commands:
               idp-client-secret · service-key · session-key ·
               access-key (moved only when named: every process that
               checks a step token would log in to the store to load
-              it) · platform-credentials · ctpl-jwt-secret ·
-              tls-key · break-glass
+              it) · platform-credentials · ctpl-jwt-secret · ai-key
+              · docs-secret · openbao-login · backup-key · tls-key
+              · break-glass
             type: string
             value: KIND
             repeatable: true
@@ -472,6 +473,20 @@ commands:
               back, a removed file written again from the store (0600)
             type: enum
             value: BACK
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          replace:
+            help: |-
+              true = a value the store already holds at a reference is
+              replaced by the file's (a new version): only for a
+              secret changed in its file on purpose (a service key
+              rotated by op/user). Without it another value there —
+              another node's secret of the same name — is not
+              overwritten and the item fails
+            type: enum
+            value: REPLACE
             default: 'false'
             possible_values:
             - 'true'
@@ -703,8 +718,10 @@ commands:
           type: string
   rotate:
     about: |-
-      Rotate: key — a new version of a key-encryption key (dry run
-      only: rotation runs with the envelope encryption)
+      Rotate: secret — a new key for a secret AO owns in the store
+      (the session key, the access key, ctpl's secret); key — a new
+      version of a key-encryption key (dry run only: rotation runs
+      with the envelope encryption)
     compiled: true
     commands:
       key:
@@ -746,6 +763,106 @@ commands:
             The KEK's reference: safe://<backend>/<path>
           type: string
           required: true
+      secret:
+        about: |-
+          Rotate a secret AO owns that moved into the store: a new key,
+          the old one verifying for a grace time
+        about_long: |-
+          Rotate a secret AO owns that moved into the store: a new key,
+          the old one verifying for a grace time.
+
+          For the session key, the access key and ctpl's secret, read
+          through their reference files (`$AO_DATA/ao/session.key.ref`,
+          `access.key.ref`, `$AO_DATA/ctpl/jwt.secret.ref`): a new key of
+          32 random bytes is stored through --via at a new path (the old
+          one with `-<UTC stamp>`), read back with the daemons' login, the
+          reference file rewritten — the new `ref:`, the old one under
+          `previous:` until now + --grace-seconds — and the consumer
+          asked to load it (a failure puts the reference file back). The
+          old key file must be gone (`move secrets --remove-old`) and the
+          reference file must not name it as its fallback. The services
+          that loaded the old key keep it until restarted (said). Any
+          other kind is refused with the way it is rotated: a service key
+          by `aoex user rotate service-account` and a move again; a
+          credential of another system (identity provider, connection,
+          platform, AI provider, wiki) at that system, then `set secret`;
+          the store's own login by the OpenBao kit. Needs AO's policy to
+          allow store (through --via) and probe on the new reference. Exit
+          0, 1 the rotation failed (the reference file as before) or no
+          configuration names the reference, 2 usage or a kind safe does
+          not rotate, 3 refused by policy.
+        parameters:
+          via:
+            help: |-
+              The backend the new key is written through: one of the
+              destination's kind whose login may write (the migration
+              login bao-migrate); empty = the reference's own
+            type: string
+            value: VIA
+          grace-seconds:
+            help: |-
+              How long the old key still verifies the tokens it
+              signed, in seconds
+            type: uint
+            value: GRACE_SECONDS
+            default: '86400'
+          home:
+            help: |-
+              The application home to look in (empty = $AO_HOME)
+            type: path
+            value: HOME_ARG
+          data:
+            help: |-
+              The application data to look in (empty = $AO_DATA)
+            type: path
+            value: DATA
+          verify:
+            help: |-
+              Who confirms the rotation: consumer (a new process of
+              the consumer loads the new key) · store (the read-back
+              only)
+            type: enum
+            value: VERIFY
+            default: consumer
+            possible_values:
+            - consumer
+            - store
+          reason:
+            help: |-
+              Why — recorded in the audit
+            type: string
+            value: REASON
+            default: rotate secret
+          ticket:
+            help: |-
+              A change reference (empty = none)
+            type: string
+            value: TICKET
+          dry-run:
+            help: |-
+              true = a DRY RUN: the reference file found, the new
+              reference, the file's lines before and after, the policy
+              checked; nothing stored or written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: reference
+          help: |-
+            The reference the key is read by now
+            (safe://<backend>/<path>#<field>)
+          type: string
+          required: true
   set:
     about: |-
       Set: secret — store a value read from stdin (the development
@@ -777,6 +894,7 @@ commands:
             - show secret
             - render manifest
             - set secret
+            - rotate secret
             - rotate key
             - list events
             - list leases
@@ -880,6 +998,7 @@ commands:
             - verify
             - remove-old
             - back
+            - replace
             - reason
             - json
           render manifest:
@@ -908,6 +1027,19 @@ commands:
             parameters:
             - reason
             - ticket
+          rotate secret:
+            about: |-
+              Rotate a secret AO owns that moved into the store: a new key,
+              the old one verifying for a grace time
+            parameters:
+            - via
+            - grace-seconds
+            - home
+            - data
+            - verify
+            - reason
+            - ticket
+            - json
           set policy:
             about: Set a parameter policy as its next version
           set secret:

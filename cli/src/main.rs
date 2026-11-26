@@ -24,6 +24,7 @@ mod inventory;
 mod leases;
 mod moves;
 mod ops;
+mod rotate;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -81,8 +82,10 @@ pub enum Top {
         #[command(subcommand)]
         cmd: SetCmd,
     },
-    /// Rotate: key — a new version of a key-encryption key (dry run only:
-    /// rotation runs with the envelope encryption).
+    /// Rotate: secret — a new key for a secret AO owns in the store (the
+    /// session key, the access key, ctpl's secret); key — a new version of
+    /// a key-encryption key (dry run only: rotation runs with the envelope
+    /// encryption).
     Rotate {
         #[command(subcommand)]
         cmd: RotateCmd,
@@ -337,6 +340,68 @@ pub enum SetCmd {
 
 #[derive(Subcommand)]
 pub enum RotateCmd {
+    /// Rotate a secret AO owns that moved into the store: a new key, the
+    /// old one verifying for a grace time.
+    ///
+    /// For the session key, the access key and ctpl's secret, read through
+    /// their reference files (`$AO_DATA/ao/session.key.ref`,
+    /// `access.key.ref`, `$AO_DATA/ctpl/jwt.secret.ref`): a new key of 32
+    /// random bytes is stored through --via at a new path (the old one with
+    /// `-<UTC stamp>`), read back with the daemons' login, the reference file
+    /// rewritten — the new `ref:`, the old one under `previous:` until now +
+    /// --grace-seconds — and the consumer asked to load it (a failure puts
+    /// the reference file back). The old key file must be gone (`move
+    /// secrets --remove-old`) and the reference file must not name it as its
+    /// fallback. The services that loaded the old key keep it until
+    /// restarted (said). Any other kind is refused with the way it is
+    /// rotated: a service key by `aoex user rotate service-account` and a
+    /// move again; a credential of another system (identity provider,
+    /// connection, platform, AI provider, wiki) at that system, then `set
+    /// secret`; the store's own login by the OpenBao kit. Needs AO's policy
+    /// to allow store (through --via) and probe on the new reference. Exit
+    /// 0, 1 the rotation failed (the reference file as before) or no
+    /// configuration names the reference, 2 usage or a kind safe does not
+    /// rotate, 3 refused by policy.
+    #[command(name = "secret")]
+    Secret {
+        /// The reference the key is read by now (safe://<backend>/<path>#<field>).
+        #[arg(value_name = "REFERENCE")]
+        reference: String,
+        /// The backend the new key is written through: one of the
+        /// destination's kind whose login may write (the migration login
+        /// bao-migrate); empty = the reference's own.
+        #[arg(long, value_name = "VIA")]
+        via: Option<String>,
+        /// How long the old key still verifies the tokens it signed, in
+        /// seconds.
+        #[arg(long = "grace-seconds", value_name = "GRACE_SECONDS", default_value_t = 86400)]
+        grace_seconds: u64,
+        /// The application home to look in (empty = $AO_HOME).
+        #[arg(long, value_name = "HOME_ARG")]
+        home: Option<PathBuf>,
+        /// The application data to look in (empty = $AO_DATA).
+        #[arg(long, value_name = "DATA")]
+        data: Option<PathBuf>,
+        /// Who confirms the rotation: consumer (a new process of the
+        /// consumer loads the new key) · store (the read-back only).
+        #[arg(long, value_name = "VERIFY", default_value = "consumer", value_parser = ["consumer", "store"])]
+        verify: String,
+        /// Why — recorded in the audit.
+        #[arg(long, default_value = "rotate secret")]
+        reason: String,
+        /// A change reference (empty = none).
+        #[arg(long)]
+        ticket: Option<String>,
+        /// true = a DRY RUN: the reference file found, the new reference,
+        /// the file's lines before and after, the policy checked; nothing
+        /// stored or written.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
     /// Rotate a key-encryption key — the dry run.
     ///
     /// A new version of the KEK in its backend; new packages use it, old
@@ -590,7 +655,8 @@ pub enum MoveCmd {
         /// connection-secret · idp-client-secret · service-key · session-key ·
         /// access-key (moved only when named: every process that checks a
         /// step token would log in to the store to load it) ·
-        /// platform-credentials · ctpl-jwt-secret · tls-key · break-glass.
+        /// platform-credentials · ctpl-jwt-secret · ai-key · docs-secret ·
+        /// openbao-login · backup-key · tls-key · break-glass.
         #[arg(long = "kind", value_name = "KIND")]
         kinds: Vec<String>,
         /// The application home to look in (empty = $AO_HOME).
@@ -614,6 +680,14 @@ pub enum MoveCmd {
         #[arg(long = "back", value_name = "BACK", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         back: bool,
+        /// true = a value the store already holds at a reference is
+        /// replaced by the file's (a new version): only for a secret changed
+        /// in its file on purpose (a service key rotated by op/user). Without
+        /// it another value there — another node's secret of the same name —
+        /// is not overwritten and the item fails.
+        #[arg(long = "replace", value_name = "REPLACE", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        replace: bool,
         /// Why — recorded in the audit.
         #[arg(long, default_value = "move secrets")]
         reason: String,

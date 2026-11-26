@@ -33,6 +33,10 @@ const JWT: &str = "mv-value-jwt-0123456789abcdef0123456789abcdef";
 const PVE: &str = "mv-value-pve-token-4";
 const SESSION: [u8; 32] = [0xa7; 32];
 const ACCESS: [u8; 32] = [0x3c; 32];
+const OPENAI: &str = "mv-value-openai-host-6";
+const ANN: &str = "mv-value-anthropic-ann-2";
+const CONFLUENCE: &str = "mv-value-confluence-8";
+const WIKIJS: &str = "mv-value-wikijs-1";
 
 /// THE CONSUMERS, as the families read: each reference through safe's
 /// resolver (this test's aoex-safe, AO_SAFE_BIN), the keys by their
@@ -99,6 +103,13 @@ impl Estate {
         }
         put(&data.join("ctpl/jwt.secret"), JWT, 0o600);
         put(&home.join("config/vvft/credentials/pve1_8006.env"), &format!("TOKEN_ID=ao@pve!vvft\nTOKEN={PVE}\n"), 0o600);
+        put(&home.join("config/ai/keys.env"), &format!("ANTHROPIC_API_KEY=mv-value-anthropic-host\nOPENAI_API_KEY={OPENAI}\n"), 0o600);
+        put(&home.join("config/ai/users/ann/keys.env"), &format!("ANTHROPIC_API_KEY={ANN}\n"), 0o600);
+        put(&home.join("config/docs/confluence.env"), &format!("CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN={CONFLUENCE}\n"), 0o600);
+        put(&home.join("config/docs/wikijs/api-key.txt"), &format!("{WIKIJS}\n"), 0o600);
+        put(&home.join("config/secrets/openbao/role-id"), "role-x\n", 0o600);
+        put(&home.join("config/secrets/openbao/secret-id"), "sid-x\n", 0o600);
+        put(&home.join("config/secrets/openbao-backup.key"), "0123456789abcdef0123456789abcdef", 0o600);
         put(&dir.path().join("bin/aoex-ok"), CONSUMER, 0o755);
         put(&dir.path().join("bin/aoex-old"), "#!/bin/sh\necho 'aoex wfen: the bao driver is not built yet' >&2\nexit 2\n", 0o755);
         Some(Estate { dir, server })
@@ -182,7 +193,12 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets", "--dry-run"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("DRY RUN: nothing changed — 7 to move, 1 held"), "{t}");
+    assert!(t.contains("DRY RUN: nothing changed — 11 to move, 2 held, 3 stay outside"), "{t}");
+    assert!(t.contains("+ OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY") && t.contains("+ ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/users/ann#ANTHROPIC_API_KEY"), "{t}");
+    assert!(t.contains("the docs translator (aoex docs translate, engine claude) reads it"), "the host's Anthropic key is held for the translator: {t}");
+    assert!(t.contains("+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN") && !t.contains("CONFLUENCE_USER_ref"), "{t}");
+    assert!(t.contains("api-key.txt.ref (new, 0600)") && t.contains("+ ref: safe://bao/kv/ao/docs/wikijs#api-key"), "{t}");
+    assert!(t.contains("openbao-login") && t.contains("the store's own login") && t.contains("backup-key") && !t.contains("secret-id.ref"), "{t}");
     assert!(t.contains("access-key") && t.contains("moved only with --kind access-key") && !t.contains("WARNING: the access key moves"), "the access key is held by default: {t}");
     assert!(t.contains("would move") && t.contains("- ref: file:") && t.contains("+ ref: safe://bao/kv/ao/wfen/credentials/db-loader#value"), "{t}");
     assert!(t.contains("+ secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key"), "{t}");
@@ -196,7 +212,8 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert!(!data.join("state/safe/moves").exists(), "a dry run keeps no journal");
 
     // a consumer that cannot read the reference: every configuration put back, the run fails
-    let o = e.run(&["move", "secrets"], "aoex-old");
+    let seven = ["--kind", "wfen-credential", "--kind", "connection-secret", "--kind", "idp-client-secret", "--kind", "service-key", "--kind", "session-key", "--kind", "ctpl-jwt-secret", "--kind", "platform-credentials"];
+    let o = e.run(&[&["move", "secrets"][..], &seven[..]].concat(), "aoex-old");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(1), "{t}");
     assert!(t.contains("the consumer cannot read it") && t.contains("the configuration is put back") && t.contains("0 moved, 7 failed"), "{t}");
@@ -212,7 +229,14 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("6 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    assert!(t.contains("10 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    // the AI keys and the wiki's secrets: their lines name the store, the translator's key stays
+    let keys = std::fs::read_to_string(e.home().join("config/ai/keys.env")).unwrap();
+    assert_eq!(keys, "ANTHROPIC_API_KEY=mv-value-anthropic-host\nOPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY\n");
+    let conf = std::fs::read_to_string(e.home().join("config/docs/confluence.env")).unwrap();
+    assert_eq!(conf, "CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN\n");
+    assert_eq!(std::fs::read_to_string(e.home().join("config/docs/wikijs/api-key.txt.ref")).unwrap(), "ref: safe://bao/kv/ao/docs/wikijs#api-key\n");
+    assert!(!e.home().join("config/secrets/openbao/secret-id.ref").exists(), "the store's own login stays");
     assert!(!data.join("ao/access.key.ref").exists(), "the access key does not move unless named");
     // the access key, named: the plan warns of its cost, then it moves
     let t = text(&e.run(&["move", "secrets", "--kind", "access-key", "--dry-run"], "aoex-ok"));
@@ -235,7 +259,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert!(src.exists() && data.join("ao/session.key").exists(), "the old files stay until --remove-old");
     // a second run finds them moved
     let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
-    assert!(t.contains("0 to move, 0 held, 0 stay outside, 8 moved already"), "{t}");
+    assert!(t.contains("0 to move, 1 held, 3 stay outside, 12 moved already"), "{t}");
 
     // the second pass, one kind: only its file goes
     let o = e.run(&["move", "secrets", "--remove-old", "--kind", "service-key"], "aoex-ok");
@@ -247,12 +271,12 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert!(src.exists());
     let o = e.run(&["move", "secrets", "--remove-old"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    for f in [src.clone(), e.home().join("config/secrets/s3-archive"), e.home().join("config/secrets/keycloak/ao-fleet"), data.join("ao/session.key"), data.join("ao/access.key"), data.join("ctpl/jwt.secret")] {
+    for f in [src.clone(), e.home().join("config/secrets/s3-archive"), e.home().join("config/secrets/keycloak/ao-fleet"), data.join("ao/session.key"), data.join("ao/access.key"), data.join("ctpl/jwt.secret"), e.home().join("config/docs/wikijs/api-key.txt")] {
         assert!(!f.exists(), "{} is removed", f.display());
     }
     // moved already, by their reference files alone
     let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
-    assert!(t.contains("8 moved already"), "{t}");
+    assert!(t.contains("12 moved already"), "{t}");
 
     // back: every line again, every file again from the store (0600, the same bytes)
     let t = text(&e.run(&["move", "secrets", "--back", "--dry-run"], "aoex-ok"));
@@ -268,7 +292,8 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     // never a value: not in the journals, not in the audit
     let all = e.everything();
     assert!(all.contains("move secrets") && all.contains("resolved for test"), "the audit records the moves and the consumers' reads");
-    for v in [VALUE, S3, IDP, SVC, JWT, PVE] {
+    assert!(all.contains("resolved for fgui") && all.contains("resolved for docs"), "the AI keys and the wiki's secrets are read back as their consumers read them");
+    for v in [VALUE, S3, IDP, SVC, JWT, PVE, OPENAI, ANN, CONFLUENCE, WIKIJS] {
         assert!(!all.contains(v), "a value in the journal or the audit");
     }
     use base64::Engine as _;
@@ -290,4 +315,92 @@ fn a_move_the_policy_refuses_changes_nothing() {
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let o = e.run(&["move", "secrets", "--kind", "nope"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+}
+
+// tests: move secrets
+#[test]
+fn another_value_in_the_store_is_not_overwritten_unless_replace_says_so() {
+    let Some(e) = Estate::start() else { return };
+    // another node moved its own credential of the same name first
+    let o = e.run(&["move", "secrets", "--kind", "wfen-credential"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let o = e.run(&["move", "secrets", "--back", "--kind", "wfen-credential"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    put(&e.home().join("config/secrets/db-loader"), "mv-value-loader-of-another-node\n", 0o600);
+    let before = e.cred();
+    let o = e.run(&["move", "secrets", "--kind", "wfen-credential"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(1), "{t}");
+    assert!(t.contains("the store holds another value at safe://bao/kv/ao/wfen/credentials/db-loader#value") && t.contains("--to safe://bao/kv/ao/nodes/<node>"), "{t}");
+    assert_eq!(e.cred(), before, "the line is not rewritten");
+    // this node's secrets to their own path
+    let o = e.run(&["move", "secrets", "--kind", "wfen-credential", "--to", "safe://bao/kv/ao/nodes/ao02"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert!(e.cred().contains("ref: safe://bao/kv/ao/nodes/ao02/wfen/credentials/db-loader#value"), "{}", e.cred());
+    let o = e.run(&["move", "secrets", "--back", "--kind", "wfen-credential"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    // … or the value changed on purpose: --replace
+    let o = e.run(&["move", "secrets", "--kind", "wfen-credential", "--replace"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+}
+
+// tests: rotate secret
+#[test]
+fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
+    let Some(e) = Estate::start() else { return };
+    let data = e.dir.path().join("data");
+    let rf = data.join("ao/session.key.ref");
+    let o = e.run(&["move", "secrets", "--kind", "session-key", "--kind", "service-key"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    // the old key file still there: refused
+    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/user/session#key"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("--remove-old"), "{}", text(&o));
+    let o = e.run(&["move", "secrets", "--remove-old", "--kind", "session-key"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let before = std::fs::read_to_string(&rf).unwrap();
+    // the dry run: the lines before and after, nothing stored or written
+    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/user/session#key", "--dry-run"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(t.contains("would rotate") && t.contains("- ref: safe://bao/kv/ao/user/session#key") && t.contains("+   - ref: safe://bao/kv/ao/user/session#key"), "{t}");
+    assert_eq!(std::fs::read_to_string(&rf).unwrap(), before);
+    // the rotation: a new path, the old one under previous:, the consumer loads the new key
+    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/user/session#key", "--grace-seconds", "600"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(t.contains("rotated") && t.contains("the consumer loads the new key") && t.contains("restart them"), "{t}");
+    let now = std::fs::read_to_string(&rf).unwrap();
+    let kr: Vec<&str> = now.lines().collect();
+    assert!(kr[0].starts_with("ref: safe://bao/kv/ao/user/session-") && kr[0].ends_with("Z#key"), "{now}");
+    assert_eq!((kr[1], kr[2], kr[3]), ("encoding: base64", "previous:", "  - ref: safe://bao/kv/ao/user/session#key"), "{now}");
+    assert_eq!(std::fs::metadata(&rf).unwrap().permissions().mode() & 0o777, 0o600);
+    // a second rotation keeps the first key's time and adds the second
+    let new1 = kr[0].trim_start_matches("ref: ").to_string();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let o = e.run(&["rotate", "secret", &new1, "--grace-seconds", "600"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let now2 = std::fs::read_to_string(&rf).unwrap();
+    assert!(now2.contains(&format!("  - ref: {new1}")) && now2.contains("  - ref: safe://bao/kv/ao/user/session#key"), "{now2}");
+    // the kinds safe does not rotate say how they are
+    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/service/wfen#key"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert!(text(&o).contains("aoex user rotate service-account wfen"), "{}", text(&o));
+    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/nothing#here"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("openbao-init.sh approle"), "{}", text(&o));
+    let o = e.run(&["rotate", "secret", &new1, "--grace-seconds", "0"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    // a consumer that does not load the new key: the reference file put back
+    let before = std::fs::read_to_string(&rf).unwrap();
+    let cur = before.lines().next().unwrap().trim_start_matches("ref: ").to_string();
+    // (a rotation's path has a second's stamp: not two within one second)
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let o = e.run(&["rotate", "secret", &cur], "aoex-old");
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
+    assert!(text(&o).contains("the reference file is put back"), "{}", text(&o));
+    assert_eq!(std::fs::read_to_string(&rf).unwrap(), before);
+    // never a value in the journal or the audit
+    let all = e.everything();
+    assert!(all.contains("rotate secret: session-key"), "the rotation is audited");
 }

@@ -40,7 +40,7 @@ aoex\-safe\-set(1)
 Set: secret — store a value read from stdin (the development driver only; a vault is written by its owners)
 .TP
 aoex\-safe\-rotate(1)
-Rotate: key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
+Rotate: secret — a new key for a secret AO owns in the store (the session key, the access key, ctpl\*(Aqs secret); key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
 .TP
 aoex\-safe\-list(1)
 List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the inventory of the secrets AO knows of, or the names below a path (never a value)

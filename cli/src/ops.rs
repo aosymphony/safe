@@ -142,11 +142,15 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Revoke { cmd: RevokeCmd::Lease { lease, job_id, ended, reason, dry_run } } => crate::leases::revoke_lease(&env, lease.as_deref(), job_id.as_deref(), ended, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Render { cmd: RenderCmd::Manifest { backend, json } } => render_manifest(&env, backend.as_deref(), json),
         Top::Set { cmd: SetCmd::Secret { reference, reason, dry_run } } => set_secret(&env, &reference, &reason, dry_run || command_spec::dry_run::latched()),
+        Top::Rotate { cmd: RotateCmd::Secret { reference, via, grace_seconds, home, data, verify, reason, ticket, dry_run, json } } => crate::rotate::rotate_secret(
+            &env,
+            crate::rotate::Args { reference, via: via.filter(|v| !v.is_empty()), grace: grace_seconds, home, data, verify, reason, ticket: ticket.filter(|t| !t.is_empty()), dry: dry_run || command_spec::dry_run::latched(), json },
+        ),
         Top::Rotate { cmd: RotateCmd::Key { key, reason, ticket, dry_run } } => rotate_key(&env, &key, &reason, ticket, dry_run || command_spec::dry_run::latched()),
         Top::List { cmd: ListCmd::Events { pattern, since, json } } => list_events(&env, pattern.as_deref(), since.as_deref(), json),
-        Top::Move { cmd: MoveCmd::Secrets { to, via, kinds, home, data, verify, remove_old, back, reason, dry_run, json } } => crate::moves::move_secrets(
+        Top::Move { cmd: MoveCmd::Secrets { to, via, kinds, home, data, verify, remove_old, back, replace, reason, dry_run, json } } => crate::moves::move_secrets(
             &env,
-            crate::moves::Args { to, via: via.filter(|v| !v.is_empty()), kinds, home, data, verify, remove_old, back, dry: dry_run || command_spec::dry_run::latched(), json, reason },
+            crate::moves::Args { to, via: via.filter(|v| !v.is_empty()), kinds, home, data, verify, remove_old, back, replace, dry: dry_run || command_spec::dry_run::latched(), json, reason },
         ),
         Top::Resolve { cmd: ResolveCmd::Ref { reference, consumer, what } } => resolve_ref(&env, &reference, &consumer, &what),
         Top::GenMan { .. } | Top::GenSpecsCli { .. } | Top::Info { .. } | Top::Docs { .. } => unreachable!(),

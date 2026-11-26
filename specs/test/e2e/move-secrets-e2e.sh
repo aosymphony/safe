@@ -10,11 +10,19 @@
 #   service-key        service/<name>.key.ref        aoex user check service-account
 #   session-key        session.key.ref, access.key.ref  aoex user check keys (the fingerprints)
 #   ctpl-jwt-secret    ctpl/jwt.secret.ref           aoex ctpl check jwt-secret (where ctpl is installed)
+#   ai-key             keys.env <VAR>_ref=           safe's resolver for fgui (the daemon reads it so, per use)
+#   docs-secret        confluence.env, api-key.txt.ref  safe's resolver for docs (the wiki sync reads it so)
 #
+# and the kinds that stay or are held on purpose: the host's Anthropic key
+# (the docs translator reads it by value), the store's own login files
+# (config/secrets/openbao/*-id), the snapshots' key, a TLS key;
 # then: a store that cannot answer is a refusal at the consumer (no other
 # key, none created; the file only as the named fallback), --remove-old
-# removes the old files, --back puts every file back byte for byte, and no
-# value is in any output, journal or audit line.
+# removes the old files, --back puts every file back byte for byte; the
+# session key moved again is ROTATED (`aoex safe rotate secret`: a new key at
+# a new path, the old one under previous:, the consumer loads the new one) and
+# a service key's rotation is refused with op/user's way; no value is in any
+# output, journal or audit line.
 #
 # The store: `stand-in` — specs/example/fixtures/openbao-stand-in.py on the
 # loopback (python3); `openbao` — a real OpenBao dev server in a rootless
@@ -93,7 +101,8 @@ say "the store: $STORE at $ADDR"
 # ── a scratch estate ────────────────────────────────────────────────────
 mkdir -p "$AO_HOME/config/safe" "$AO_HOME/config/secrets/keycloak" "$AO_HOME/config/wfen/credentials" \
   "$AO_HOME/config/connections/ssh" "$AO_HOME/config/prot/connections/ssh" "$AO_HOME/config/vvft/credentials" \
-  "$AO_DATA/ao/service" "$AO_DATA/ao/tls" "$AO_DATA/ctpl"
+  "$AO_DATA/ao/service" "$AO_DATA/ao/tls" "$AO_DATA/ctpl" "$AO_HOME/config/ai/users/ann" "$AO_HOME/config/docs/wikijs" \
+  "$AO_HOME/config/secrets/openbao"
 chmod 0700 "$AO_DATA/ao/service"
 {
   echo 'backends:'
@@ -116,6 +125,14 @@ SVC_HASH=$(printf '%s' "$SVC_KEY" | sha256sum | cut -c1-64)
   head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$AO_DATA/ctpl/jwt.secret"
   echo k > "$AO_DATA/ao/tls/client-ca.key"
   printf '%s\n' 'TOKEN_ID=ao@pve!vvft' 'TOKEN=mv-e2e-pve-value' > "$AO_HOME/config/vvft/credentials/pve1_8006.env"
+  printf '%s\n' '# the host keys' 'ANTHROPIC_API_KEY=mv-e2e-anthropic-host' 'OPENAI_API_KEY=mv-e2e-openai-host' > "$AO_HOME/config/ai/keys.env"
+  printf '%s\n' 'ANTHROPIC_API_KEY=mv-e2e-anthropic-ann' > "$AO_HOME/config/ai/users/ann/keys.env"
+  printf '%s\n' 'CONFLUENCE_USER=bot@example.net' 'CONFLUENCE_TOKEN=mv-e2e-confluence-token' > "$AO_HOME/config/docs/confluence.env"
+  printf '%s\n' 'AO_DOCS_FLEET=/opt/ao/docs' > "$AO_HOME/config/docs/docs.env"
+  echo mv-e2e-wikijs-key > "$AO_HOME/config/docs/wikijs/api-key.txt"
+  echo role-of-this-node > "$AO_HOME/config/secrets/openbao/role-id"
+  echo mv-e2e-openbao-secret-id > "$AO_HOME/config/secrets/openbao/secret-id"
+  head -c 32 /dev/urandom > "$AO_HOME/config/secrets/openbao-backup.key"
 )
 printf '%s\n' 'name: db-loader' 'description: the loader password' "ref: file:$AO_HOME/config/secrets/db-loader" > "$AO_HOME/config/wfen/credentials/db-loader.yaml"
 printf '%s\n' 'host: h1.example.net' 'user: u' "password_file: $AO_HOME/config/secrets/h1" > "$AO_HOME/config/connections/ssh/h1.yaml"
@@ -125,7 +142,7 @@ printf '%s\n' 'providers:' '  - name: kc' '    kind: keycloak' '    base_url: ht
 printf '%s\n' '[[services]]' 'name = "wfen"' 'roles = ["operator"]' "key = \"$SVC_HASH\"" 'issued = 1' > "$AO_DATA/ao/users.toml"
 chmod 0600 "$AO_DATA/ao/users.toml"
 # the values a check looks for anywhere (never to be found)
-VALUES=(mv-e2e-pve-value mv-e2e-loader-value mv-e2e-h1-value mv-e2e-prot-h2-value mv-e2e-idp-value "$SVC_KEY" "$(cat "$AO_DATA/ctpl/jwt.secret")" "$(base64 -w0 < "$AO_DATA/ao/session.key")" "$(base64 -w0 < "$AO_DATA/ao/access.key")")
+VALUES=(mv-e2e-openai-host mv-e2e-anthropic-ann mv-e2e-confluence-token mv-e2e-wikijs-key mv-e2e-openbao-secret-id mv-e2e-pve-value mv-e2e-loader-value mv-e2e-h1-value mv-e2e-prot-h2-value mv-e2e-idp-value "$SVC_KEY" "$(cat "$AO_DATA/ctpl/jwt.secret")" "$(base64 -w0 < "$AO_DATA/ao/session.key")" "$(base64 -w0 < "$AO_DATA/ao/access.key")")
 # the tree as it was, byte for byte
 snapshot() { ( cd "$WORK" && find appl data -path data/state -prune -o -path appl/config/safe -prune -o -type f -print0 | sort -z | xargs -0 sha256sum ); }
 snapshot > "$WORK/out/before.sum"
@@ -138,9 +155,9 @@ printf '%s\n' '#!/bin/sh' \
   'exec aoex "$@"' > "$WORK/bin/consumers"
 printf '%s\n' '#!/bin/sh' 'echo "aoex: this consumer reads no safe:// reference" >&2' 'exit 2' > "$WORK/bin/old-consumers"
 chmod 0755 "$WORK/bin/consumers" "$WORK/bin/old-consumers"
-KINDS=(--kind wfen-credential --kind connection-secret --kind service-key --kind session-key --kind access-key)
-N=6   # wfen 1, connections 2, service 1, session 1, access 1 (named: it moves only when asked for)
-if [ "$HAVE_CTPL" = 1 ]; then KINDS+=(--kind ctpl-jwt-secret); N=7; else say "ctpl is not installed here: its secret is not moved"; fi
+KINDS=(--kind wfen-credential --kind connection-secret --kind service-key --kind session-key --kind access-key --kind ai-key --kind docs-secret)
+N=10   # wfen 1, connections 2, service 1, session 1, access 1 (named: it moves only when asked for), ai 2, docs 2
+if [ "$HAVE_CTPL" = 1 ]; then KINDS+=(--kind ctpl-jwt-secret); N=11; else say "ctpl is not installed here: its secret is not moved"; fi
 mv_() { AO_AOEX_BIN="$WORK/bin/consumers" aoex safe move secrets --via bao-migrate "$@"; }
 
 # the consumers before: the keys' fingerprints from the files
@@ -150,11 +167,14 @@ printf '%s\n' "$out" > "$WORK/out/keys.before.json"
 # ── 1. the plan ─────────────────────────────────────────────────────────
 mv_ --dry-run > "$WORK/out/plan.txt" 2>&1 || fail "the dry run: $(tail -5 "$WORK/out/plan.txt")"
 plan=$(cat "$WORK/out/plan.txt")
-want_plan="DRY RUN: nothing changed — 8 to move, 1 held, 1 stay outside"
+want_plan="DRY RUN: nothing changed — 12 to move, 2 held, 4 stay outside"
 grep -qF "$want_plan" <<<"$plan" || fail "the plan does not say '$want_plan': $(head -3 <<<"$plan")"
 for l in "+ password_ref: safe://bao/kv/ao/connections/ssh/h1#password" "+ password_ref: safe://bao/kv/ao/connections/ssh/h2#password" \
   "+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret" "service/wfen.key.ref (new, 0600)" "+ ref: safe://bao/kv/ao/user/session#key" \
-  "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "+ TOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN" "- TOKEN=<the value>" "moved only with --kind access-key"; do
+  "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "+ TOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN" "- TOKEN=<the value>" "moved only with --kind access-key" \
+  "+ OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY" "+ ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/users/ann#ANTHROPIC_API_KEY" \
+  "the docs translator (aoex docs translate, engine claude) reads it" "+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN" \
+  "api-key.txt.ref (new, 0600)" "+ ref: safe://bao/kv/ao/docs/wikijs#api-key" "openbao-login" "the store's own login" "backup-key"; do
   grep -qF -- "$l" <<<"$plan" || fail "the plan lacks: $l"
 done
 snapshot | cmp -s - "$WORK/out/before.sum" || fail "the dry run changed a file"
@@ -162,11 +182,13 @@ test ! -e "$AO_DATA/state/safe/moves" || fail "a dry run kept a journal"
 say "the plan: every line that changes (vvft's credentials line by line), nothing written"
 
 # ── 2. a consumer that cannot read the reference: everything put back ────
-rc=0; AO_AOEX_BIN="$WORK/bin/old-consumers" aoex safe move secrets --via bao-migrate "${KINDS[@]}" > "$WORK/out/old.txt" 2>&1 || rc=$?
+# (the AI keys and the wiki's secrets are read back through safe's resolver itself: not these consumers)
+OLDKINDS=(); for k in "${KINDS[@]}"; do case "$k" in ai-key|docs-secret) unset 'OLDKINDS[-1]' ;; *) OLDKINDS+=("$k") ;; esac; done
+rc=0; AO_AOEX_BIN="$WORK/bin/old-consumers" aoex safe move secrets --via bao-migrate "${OLDKINDS[@]}" > "$WORK/out/old.txt" 2>&1 || rc=$?
 test "$rc" = 1 || fail "a consumer that cannot read: exit $rc, not 1"
-grep -q "0 moved, $N failed" "$WORK/out/old.txt" || fail "not every item failed: $(tail -2 "$WORK/out/old.txt")"
+grep -q "0 moved, $((N - 4)) failed" "$WORK/out/old.txt" || fail "not every item failed: $(tail -2 "$WORK/out/old.txt")"
 snapshot | cmp -s - "$WORK/out/before.sum" || fail "a refused move left a change behind"
-say "a consumer that cannot read: $N items, every line and reference file put back"
+say "a consumer that cannot read: $((N - 4)) items, every line and reference file put back"
 
 # ── 3. the move, each item read by its consumer ─────────────────────────
 mv_ "${KINDS[@]}" > "$WORK/out/move.txt" 2>&1 || fail "the move: $(grep -E 'failed|refused' "$WORK/out/move.txt" | head -5)"
@@ -176,11 +198,16 @@ mv_ --kind idp-client-secret --verify store > "$WORK/out/move-idp.txt" 2>&1 || f
 grep -q '1 moved, 0 failed' "$WORK/out/move-idp.txt" || fail "the identity provider's secret did not move"
 grep -q '^password_ref: safe://bao/kv/ao/connections/ssh/h1#password$' "$AO_HOME/config/connections/ssh/h1.yaml" || fail "h1 is not rewritten"
 grep -q '^    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret$' "$AO_DATA/ao/identity.yaml" || fail "identity.yaml is not rewritten"
+grep -qx 'OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY' "$AO_HOME/config/ai/keys.env" && grep -qx 'ANTHROPIC_API_KEY=mv-e2e-anthropic-host' "$AO_HOME/config/ai/keys.env" \
+  || fail "keys.env: the OpenAI line is not rewritten, or the translator's Anthropic key moved"
+grep -qx 'CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN' "$AO_HOME/config/docs/confluence.env" && grep -qx 'CONFLUENCE_USER=bot@example.net' "$AO_HOME/config/docs/confluence.env" \
+  || fail "confluence.env is not rewritten as planned"
+test -e "$AO_HOME/config/secrets/openbao/secret-id" && ! test -e "$AO_HOME/config/secrets/openbao/secret-id.ref" || fail "the store's own login moved"
 for r in ao/service/wfen.key.ref ao/session.key.ref ao/access.key.ref; do
   test "$(stat -c %a "$AO_DATA/$r")" = 600 || fail "$r is not 0600"
 done
 again=$(mv_ --dry-run 2>&1)
-grep -qF "$((2 - HAVE_CTPL)) to move, 0 held, 1 stay outside, $((N + 1)) moved already" <<<"$again" || fail "a second plan: $(head -1 <<<"$again")"
+grep -qF "$((2 - HAVE_CTPL)) to move, 1 held, 4 stay outside, $((N + 1)) moved already" <<<"$again" || fail "a second plan: $(head -1 <<<"$again")"
 say "moved: $((N + 1)) items, each read back by its consumer through safe's resolver"
 
 # ── 4. the consumers on their own, from the store ───────────────────────
@@ -232,7 +259,7 @@ mv_ --remove-old --kind service-key > "$WORK/out/remove1.txt" 2>&1 || fail "remo
 test ! -e "$AO_DATA/ao/service/wfen.key" && test -e "$AO_DATA/ao/session.key" || fail "--remove-old --kind service-key removed another kind"
 out=$(aoex user check service-account --service-account wfen) || fail "the service key from the store alone: $out"
 mv_ --remove-old > "$WORK/out/remove.txt" 2>&1 || fail "remove-old: $(tail -3 "$WORK/out/remove.txt")"
-for f in appl/config/secrets/db-loader appl/config/secrets/h1 appl/config/secrets/h2 appl/config/secrets/keycloak/ao-fleet data/ao/session.key data/ao/access.key; do
+for f in appl/config/secrets/db-loader appl/config/secrets/h1 appl/config/secrets/h2 appl/config/secrets/keycloak/ao-fleet data/ao/session.key data/ao/access.key appl/config/docs/wikijs/api-key.txt; do
   test ! -e "$WORK/$f" || fail "$f is not removed"
 done
 keys=$(aoex user check keys --output json) || fail "check keys from the store alone: $keys"
@@ -244,11 +271,37 @@ out=$(aoex user check keys --output json) || fail "check keys after back: $out"
 grep -qF "\"from\": \"$AO_DATA/ao/session.key\"" <<<"$out" || fail "after back the session key is not the file's: $out"
 say "--back: every line and file as it was, byte for byte; the consumers read the files again"
 
-# ── 7. no value anywhere ────────────────────────────────────────────────
+# ── 7. a rotation: the session key moved again, its old file removed, rotated ──
+mv_ --kind session-key > "$WORK/out/move-session.txt" 2>&1 || fail "the session key again: $(tail -3 "$WORK/out/move-session.txt")"
+rc=0; AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate > "$WORK/out/rotate-early.txt" 2>&1 || rc=$?
+test "$rc" = 2 && grep -q 'remove-old' "$WORK/out/rotate-early.txt" || fail "a rotation beside the old key file: exit $rc: $(cat "$WORK/out/rotate-early.txt")"
+mv_ --remove-old --kind session-key > "$WORK/out/remove-session.txt" 2>&1 || fail "remove-old session-key: $(tail -3 "$WORK/out/remove-session.txt")"
+fp_before=$(aoex user check keys --output json | python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(sys.stdin)["keys"] if k["key"]=="session"][0])')
+cp "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before"
+AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"
+grep -q 'would rotate' "$WORK/out/rotate-dry.txt" && cmp -s "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before" || fail "the rotation's dry run: $(cat "$WORK/out/rotate-dry.txt")"
+AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --grace-seconds 3600 > "$WORK/out/rotate.txt" 2>&1 || fail "rotate: $(cat "$WORK/out/rotate.txt")"
+grep -q 'the consumer loads the new key' "$WORK/out/rotate.txt" || fail "rotate: $(cat "$WORK/out/rotate.txt")"
+grep -qE '^ref: safe://bao/kv/ao/user/session-[0-9]{8}T[0-9]{6}Z#key$' "$AO_DATA/ao/session.key.ref" && grep -qx '  - ref: safe://bao/kv/ao/user/session#key' "$AO_DATA/ao/session.key.ref" \
+  && grep -qx 'encoding: base64' "$AO_DATA/ao/session.key.ref" || fail "the rotated reference file: $(cat "$AO_DATA/ao/session.key.ref")"
+test "$(stat -c %a "$AO_DATA/ao/session.key.ref")" = 600 || fail "the rotated reference file is not 0600"
+keys=$(aoex user check keys --output json) || fail "check keys after the rotation: $keys"
+fp_after=$(python3 -c 'import json,sys; print([k["fingerprint"] for k in json.loads(sys.argv[1])["keys"] if k["key"]=="session"][0])' "$keys")
+test -n "$fp_after" && test "$fp_after" != "$fp_before" || fail "the consumer loads the old key after the rotation"
+rc=0; aoex safe rotate secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
+test "$rc" = 1 || fail "a reference nothing names (the service key moved back): exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
+mv_ --kind service-key > "$WORK/out/move-svc2.txt" 2>&1 || fail "the service key again: $(tail -3 "$WORK/out/move-svc2.txt")"
+rc=0; aoex safe rotate secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
+test "$rc" = 2 && grep -q 'aoex user rotate service-account wfen' "$WORK/out/rotate-svc.txt" || fail "a service key's rotation: exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
+say "rotate: the session key at a new path, the old one under previous:, the consumer loads the new one; a service key is op/user's"
+
+# ── 8. no value anywhere ────────────────────────────────────────────────
 for v in "${VALUES[@]}"; do
   if grep -rqF -- "$v" "$AO_DATA/state" "$WORK/out"; then fail "a value is in an output, the journal or the audit"; fi
 done
 audit=$(cat "$AO_DATA/state/safe/audit.jsonl")
-grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" || fail "the consumers' reads are not in safe's audit"
+grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" && grep -q 'resolved for fgui' <<<"$audit" && grep -q 'resolved for docs' <<<"$audit" \
+  || fail "the consumers' reads are not in safe's audit"
+grep -q 'rotate secret: session-key' <<<"$audit" || fail "the rotation is not in safe's audit"
 say "no value in any output, journal or audit line; every consumer read is audited"
 echo "move secrets e2e: ok ($STORE)"

@@ -17,14 +17,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 105 |
-| integration tests | `#[test]` in the crates' `tests/` | 17 |
+| unit tests | `#[test]` in the crates' `src/` | 107 |
+| integration tests | `#[test]` in the crates' `tests/` | 19 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 31 | 16 | 0 |
+| `aoex-safe` | 33 | 18 | 0 |
 | `safe-audit` | 5 | 0 | 0 |
 | `safe-core` | 29 | 0 | 0 |
 | `safe-drv-bao` | 9 | 1 | 0 |
@@ -35,7 +35,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-18 commands; 16 have every test kind their class requires.
+19 commands; 17 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -82,6 +82,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `move secrets` | unit | `aoex-safe` `move_secrets_rewrites_a_line_only_as_planned_and_keeps_the_mode` | test | move secrets rewrites a line only as planned and keeps the mode |
 | `move secrets` | integration | `aoex-safe` `file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_a_value_shown` | test | file secrets move into the store are verified removed and moved back without a value shown |
 | `move secrets` | integration | `aoex-safe` `a_move_the_policy_refuses_changes_nothing` | test | a move the policy refuses changes nothing |
+| `move secrets` | integration | `aoex-safe` `another_value_in_the_store_is_not_overwritten_unless_replace_says_so` | test | another value in the store is not overwritten unless replace says so |
 | `move secrets` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
 | `move secrets` | cli, integration | `move-secrets-live` | live-unverified | move secrets against a real OpenBao (rootless podman) — every kind moved and read back by its own consumer through safe's resolver, the store paused is a refusal, remove-old, back byte for byte, no value anywhere. |
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
@@ -109,6 +110,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `rotate key` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `rotate key` | unit | `safe-core` `the_keys_plane_rotates_rewraps_and_shreds_through_dyn` | test | the keys plane rotates rewraps and shreds through dyn |
 | `rotate key` | integration | `aoex-safe` `rotate_key_is_a_dry_run_only` | test | rotate key is a dry run only |
+| `rotate secret` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
+| `rotate secret` | unit | `aoex-safe` `a_rotation_names_a_new_path_and_keeps_the_old_one_as_previous` | test | a rotation names a new path and keeps the old one as previous |
+| `rotate secret` | unit | `aoex-safe` `a_new_key_is_32_random_bytes_in_the_form_its_consumer_reads` | test | a new key is 32 random bytes in the form its consumer reads |
+| `rotate secret` | integration | `aoex-safe` `a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one` | test | a moved session key is rotated and its consumer loads the new one |
+| `rotate secret` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
 | `set policy` | — | — | — | excluded by the test plan |
 | `set secret` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
 | `set secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |

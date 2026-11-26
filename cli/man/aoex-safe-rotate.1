@@ -2,16 +2,19 @@
 .el .ds Aq '
 .TH aoex-safe-rotate 1  "aoex-safe-rotate " 
 .SH NAME
-aoex\-safe\-rotate \- Rotate: key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
+aoex\-safe\-rotate \- Rotate: secret — a new key for a secret AO owns in the store (the session key, the access key, ctpl\*(Aqs secret); key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
 .SH SYNOPSIS
 \fBaoex\-safe\-rotate\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-Rotate: key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
+Rotate: secret — a new key for a secret AO owns in the store (the session key, the access key, ctpl\*(Aqs secret); key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
 .SH OPTIONS
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
 .SH SUBCOMMANDS
+.TP
+aoex\-safe\-rotate\-secret(1)
+Rotate a secret AO owns that moved into the store: a new key, the old one verifying for a grace time
 .TP
 aoex\-safe\-rotate\-key(1)
 Rotate a key\-encryption key — the dry run

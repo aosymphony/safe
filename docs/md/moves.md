@@ -25,6 +25,10 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data`) gets 
 | `access-key` | `$AO_DATA/ao/access.key` | every family's step-token check | `…/user/access#key` (base64) | `access.key.ref` — loaded at each process's start | held unless named: `--kind access-key` (the cost below) |
 | `ctpl-jwt-secret` | `$AO_DATA/ctpl/jwt.secret` | ctpl | `…/ctpl#jwt` | `jwt.secret.ref` — loaded at start | move |
 | `platform-credentials` | `$AO_HOME/config/vvft/credentials/<host>_<port>.env`, the estate store's `$AO_DATA/cephfs/estate/vvft/credentials/<host>_<port>.env` — each `PASSWORD=` and `TOKEN=` line | vvft | `…/vvft/credentials/<host>_<port>#<KEY>` | `<KEY>_ref=safe://…` on the line itself (§6) | move |
+| `ai-key` | `$AO_HOME/config/ai/keys.env` (the host's), `$AO_HOME/config/ai/users/<account>/keys.env` — each key line (`…_API_KEY`, `…_TOKEN`) | fgui (the AI providers) | `…/ai/host#<VAR>`, `…/ai/users/<account>#<VAR>` | `<VAR>_ref=safe://…` on the line itself, read at each use (kept five minutes) | move; the host's `ANTHROPIC_API_KEY` held: the docs translator reads it by value too |
+| `docs-secret` | `$AO_HOME/config/docs/confluence.env` (its secret lines: `CONFLUENCE_TOKEN`), `$AO_HOME/config/docs/wikijs/api-key.txt` | the docs tooling's wiki sync; hlth's token probe | `…/docs/confluence#<KEY>`, `…/docs/wikijs#api-key` | `<KEY>_ref=safe://…` on the line; `api-key.txt.ref` | move; a secret line of `docs.env` (shell settings) held |
+| `openbao-login` | `$AO_HOME/config/secrets/openbao/*-id` | safe's bao driver | — | — | stays: the store's own login must stand before the store can be read; rotated by the OpenBao kit |
+| `backup-key` | `$AO_HOME/config/secrets/openbao-backup.key` | openbao-snapshot.sh | — | — | stays: a restore needs it while the store is gone (kept offline too) |
 | `tls-key` | `$AO_DATA/ao/tls/client-ca.key`, `$AO_DATA/<family>/fgui/tls/*.key` | the TLS stack | — | — | stays: moves to FreeIPA/certmonger, not into a KV store |
 | `break-glass` | `$AO_DATA/ao/break-glass*` | op/user's break-glass login | — | — | stays: it must work while the store is down |
 
@@ -40,7 +44,7 @@ For each `move`, in this order:
 
 1. AO's policy: `store` on the reference as `--via` spells it (`safe://bao-migrate/kv/ao/…`), `probe` on the destination's (`safe://bao/kv/ao/…`); a refusal leaves the item as it was (exit 3).
 2. The source file read as its consumer reads it (mode 0600 or stricter, one trailing newline dropped).
-3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version).
+3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version); ANOTHER value at the reference — another node's secret of the same name, an older one — is not overwritten and the item fails, unless `--replace` (a secret changed in its file on purpose, as `aoex user rotate service-account` does). A node with secrets of its own moves them to its own path: `--to safe://bao/kv/ao/nodes/<node>`.
 4. Read back through the destination's own login — the daemons' login — and compared in memory.
 5. The one configuration line rewritten (the file written beside and renamed, its mode kept), or the key's reference file written (0600, never over one that is there); a line that changed since the plan is not touched.
 6. The consumer asked (`--verify consumer`, the default) — it reads the reference as it does in service, through safe's resolver; a failure puts the line back (removes the reference file):
@@ -54,6 +58,7 @@ For each `move`, in this order:
    | session-key, access-key | `aoex user check keys --output json` | the key it loaded has the file's fingerprint |
    | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
    | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
+   | ai-key, docs-secret | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref <reference> --family fgui` · `--family docs`; neither has a command of its own) | what it hands over has the value's fingerprint |
 
    `--verify store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
@@ -102,3 +107,24 @@ For each `move`, in this order:
 - `move secrets` moves the secret lines, `PASSWORD` and `TOKEN`, one item each; `USER` and `TOKEN_ID` name the login and stay values (a reference written by hand is read).
 - The value is on the line itself: the plan and the journal name the line as `KEY=<the value>`, never the value; the line is rewritten only while it still holds the value that was stored.
 - `import platforms` copies a `.env` line by line: a reference line stays a reference, nothing is resolved.
+
+## 7. Rotation
+
+`aoex safe rotate secret <reference>` gives a key AO made itself, read through its reference file, a new value:
+
+| kind | rotated by | after it |
+|---|---|---|
+| `session-key` | `aoex safe rotate secret safe://…/user/session#key --via bao-migrate` | the services of the node restarted (they loaded the old key at start); sessions of the old key verify for `--grace-seconds` |
+| `access-key` | `aoex safe rotate secret safe://…/user/access#key --via bao-migrate` | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
+| `ctpl-jwt-secret` | `aoex safe rotate secret safe://…/ctpl#jwt --via bao-migrate` | ao-ctpl restarted; ctpl checks with the current secret only — its sessions end |
+| `service-key` | `aoex user rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
+| `openbao-login` | the OpenBao kit: `openbao-init.sh approle --node <member> [--role …] --destroy-old --apply` on ao01, the wrap taken to the member by `openbao-node.sh approle --apply` | a node cannot mint its own secret id: a stolen one could otherwise renew itself past its revocation |
+| `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend bao-migrate` (stdin), then `aoex user check identity` | — |
+| `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret` | the other system first, then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
+
+- The new key: 32 random bytes — base64 for the session and access keys, hex for ctpl's secret — stored through `--via` at a NEW path, the old path with `-<UTC stamp>` (`…/user/session-20261127T101500Z#key`), and read back with the daemons' login.
+- The reference file is rewritten (0600, beside and renamed): `ref:` the new reference, the old one first under `previous:` with `until:` now + `--grace-seconds` (default 86400), the previous keys still in their time after it; expired ones are dropped. The old value stays in the store under its path.
+- The consumer is asked (`aoex user check keys`, `aoex ctpl check jwt-secret`): a new process loads the new key by its fingerprint; a failure puts the reference file back (the new value stays unused at its path).
+- Refused while the old key file is still there (`move secrets --remove-old` first) or the reference file names it as its fallback: the file would hold the old key beside the new one, and `--back` would put the old one back.
+- Each node has its own `$AO_DATA` and its own reference files: a rotation is per node; a node whose secrets moved to `--to …/nodes/<node>` rotates its own path.
+- Any other kind is refused (exit 2) with its way from the table; a reference nothing names is exit 1.
