@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# rotate secret.sh — standalone shell form of ../../../specs/run/wf/atomic/rotate.secret.yaml.
+# Rotate a secret AO owns that moved into the store: a new key, the
+# old one verifying for a grace time
+# 1 step(s).
+# Required (export as environment variables): REFERENCE
+# Optional (--flag, or environment variable): --workflow, --workload,
+# --via, --grace-seconds, --home-arg, --data, --verify, --reason,
+# --ticket, --dry-run, --json, --time-limit, --memory-limit
+# Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
+
+set -euo pipefail
+
+: "${REFERENCE:?required — set the REFERENCE environment variable}"
+
+WORKFLOW="${WORKFLOW:-wfen}"
+WORKLOAD="${WORKLOAD:-wlen}"
+VIA="${VIA:-}"
+GRACE_SECONDS="${GRACE_SECONDS:-86400}"
+HOME_ARG="${HOME_ARG:-}"
+DATA="${DATA:-}"
+VERIFY="${VERIFY:-consumer}"
+REASON="${REASON:-rotate secret}"
+TICKET="${TICKET:-}"
+DRY_RUN="${DRY_RUN:-false}"
+JSON="${JSON:-false}"
+TIME_LIMIT="${TIME_LIMIT:-}"
+MEMORY_LIMIT="${MEMORY_LIMIT:-}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --workflow) WORKFLOW="$2"; shift 2 ;;
+    --workload) WORKLOAD="$2"; shift 2 ;;
+    --via) VIA="$2"; shift 2 ;;
+    --grace-seconds) GRACE_SECONDS="$2"; shift 2 ;;
+    --home-arg) HOME_ARG="$2"; shift 2 ;;
+    --data) DATA="$2"; shift 2 ;;
+    --verify) VERIFY="$2"; shift 2 ;;
+    --reason) REASON="$2"; shift 2 ;;
+    --ticket) TICKET="$2"; shift 2 ;;
+    --dry-run) DRY_RUN="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
+    --time-limit) TIME_LIMIT="$2"; shift 2 ;;
+    --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
+    -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
+    *) echo "unknown flag: $1" >&2; exit 2 ;;
+  esac
+done
+
+log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
+
+log "Step 1/1: secret"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate secret "${REFERENCE}" --via "${VIA}" --grace-seconds "${GRACE_SECONDS}" --home "${HOME_ARG}" --data "${DATA}" --verify "${VERIFY}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}" --json "${JSON}"
+
+log "rotate secret complete."

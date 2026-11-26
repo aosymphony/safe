@@ -6,7 +6,8 @@
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --to, --via, --kind, --home-arg, --data, --verify, --remove-old,
-# --back, --reason, --dry-run, --json, --time-limit, --memory-limit
+# --back, --replace, --reason, --dry-run, --json, --time-limit,
+# --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -21,6 +22,7 @@ DATA="${DATA:-}"
 VERIFY="${VERIFY:-consumer}"
 REMOVE_OLD="${REMOVE_OLD:-false}"
 BACK="${BACK:-false}"
+REPLACE="${REPLACE:-false}"
 REASON="${REASON:-move secrets}"
 DRY_RUN="${DRY_RUN:-false}"
 JSON="${JSON:-false}"
@@ -39,6 +41,7 @@ while [ $# -gt 0 ]; do
     --verify) VERIFY="$2"; shift 2 ;;
     --remove-old) REMOVE_OLD="$2"; shift 2 ;;
     --back) BACK="$2"; shift 2 ;;
+    --replace) REPLACE="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
@@ -52,6 +55,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: secrets"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe move secrets --to "${TO}" --via "${VIA}" --kind "${KIND}" --home "${HOME_ARG}" --data "${DATA}" --verify "${VERIFY}" --remove-old "${REMOVE_OLD}" --back "${BACK}" --reason "${REASON}" --dry-run "${DRY_RUN}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe move secrets --to "${TO}" --via "${VIA}" --kind "${KIND}" --home "${HOME_ARG}" --data "${DATA}" --verify "${VERIFY}" --remove-old "${REMOVE_OLD}" --back "${BACK}" --replace "${REPLACE}" --reason "${REASON}" --dry-run "${DRY_RUN}" --json "${JSON}"
 
 log "move secrets complete."
