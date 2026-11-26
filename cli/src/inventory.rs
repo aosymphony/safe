@@ -138,7 +138,6 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     root_held(e("pomerium-credstore", "node-service", "fgui", Root::Abs, "/etc/credstore/pomerium")),
     root_held(e("rustfs-access-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/access-key")),
     root_held(e("rustfs-secret-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/secret-key")),
-    root_held(e("daos-ca", "node-service", "pkmg", Root::Abs, "/root/daos-ca")),
     root_held(e("openbao-shares", "node-service", "safe", Root::Abs, "/root/openbao-init")),
     root_held(e("openbao-operator", "node-service", "safe", Root::Abs, "/root/openbao")),
     root_held(e("openbao-tls", "node-service", "safe", Root::Abs, "/etc/openbao.d/tls")),

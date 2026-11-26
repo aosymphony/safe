@@ -35,7 +35,6 @@ Read from the code and the install scripts, never from a secret file.
 | `rustfs-node.sh` | the RustFS cluster's access key and secret key | `/etc/rustfs/access-key`, `/etc/rustfs/secret-key` (0400, user rustfs), `RUSTFS_SECRET_KEY_FILE` |
 | `keycloak-cluster.sh` (kc-cluster) | the Keycloak cluster's passwords and keys; the CA key only on the seed node | `/root/kc-cluster/` (`KCC_SECRETS`, 0600, root) |
 | `apps-db.sh`, `wikijs-cluster.sh` | the apps database's passwords and CA, the Wiki.js admin password and API key | `/root/apps-db/` (`APPS_SECRETS`, 0600, root) |
-| `daos-tls.sh` | the DAOS CA key | `/root/daos-ca/` (`CA_DIR`, root) |
 | `openbao-init.sh`, `openbao-node.sh` | the unseal key shares until their holders take them, the operator login, a root token while one is out; each member's TLS key; AO's AppRole logins on the node | `/root/openbao-init/` (the shares, 0600, the directory 0700), `/root/openbao/` (0600, root), `/etc/openbao.d/tls/` (root:openbao 0640); `$AO_HOME/config/secrets/openbao/<name>-id` (0600, the application owner) and the snapshot key `$AO_HOME/config/secrets/openbao-backup.key` (op/ao `docs/md/openbao.md`) |
 
 All of these are plaintext files protected by mode and ownership; `/etc/credstore` is used as a plain directory, not with encrypted credentials.
