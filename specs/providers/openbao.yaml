@@ -18,7 +18,7 @@ what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 sec
 class: secrets
 version: 0.2.0
 state: partial
-licence: Proprietary
+licence: MPL-2.0
 docs: [docs/md/drivers.md, docs/md/leases.md]
 contributes:
   - point: safe.secret-backend@1
