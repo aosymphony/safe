@@ -1,0 +1,51 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example resolve-ref
+#
+# `aoex safe resolve ref`: what a family's process starts to read one of its
+# own secrets from the estate's store (a key's reference file, a connection's
+# `<field>_ref: safe://…`). The value goes onto a pipe — here a file of the
+# run's scratch — as stored, after AO's policy said `get` and safe's audit
+# recorded the access (the audit names the family and the reason, never the
+# value). A reference no rule allows is refused (exit 3), nothing on stdout.
+
+name: resolve-ref
+kind: atomic
+group: execute
+card: resolve ref
+description: |-
+  A family's secret resolved through safe: the value onto a pipe as stored, audited for the family; a reference no rule allows refused (exit 3) with nothing on stdout.
+runner: shell
+variables:
+  REFERENCE: 'safe://plain${WORK}/store/session-key'  # the reference (positional). A must
+  FAMILY: 'example'                                    # --family: the family that consumes it — recorded in the audit
+  REASON: 'the example'                                # --reason: what it is for — recorded in the audit
+  WORK: ''                                             # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+tier: single
+tasks:
+- name: a-scratch-estate
+  # a secret in the built-in plain store and a rule that allows `get` on it
+  command: >-
+    set -e; unset AO_SAFE_RESOLVING; mkdir -p "${WORK}/store" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; chmod 700 "${WORK}/store";
+    ( umask 077; openssl rand -hex 16 | tr -d "\n" > "${WORK}/store/session-key" );
+    printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/store/*\"" '    operations: [get]' > "${AO_HOME}/config/safe/policy.yaml"
+- name: resolve-ref
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e; unset AO_SAFE_RESOLVING;
+    aoex safe resolve ref "${REFERENCE}" --family "${FAMILY}" --reason "${REASON}" > "${WORK}/value";
+    cmp -s "${WORK}/value" "${WORK}/store/session-key";
+    grep -q "resolved for ${FAMILY}" "${AO_DATA}/state/safe/audit.jsonl";
+    if grep -qF "$(cat "${WORK}/value")" "${AO_DATA}/state/safe/audit.jsonl"; then echo "the value is in the audit" >&2; exit 1; fi
+- name: no-rule-no-value
+  depends_on: [resolve-ref]
+  command: >-
+    set -e; unset AO_SAFE_RESOLVING;
+    rc=0; aoex safe resolve ref "safe://plain${WORK}/elsewhere" --family "${FAMILY}" > "${WORK}/refused.out" 2> "${WORK}/refused.err" || rc=$?; cat "${WORK}/refused.err";
+    test "$rc" -eq 3; test ! -s "${WORK}/refused.out"

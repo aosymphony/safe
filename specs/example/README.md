@@ -48,6 +48,7 @@ scripts/aoex.sh safe example check-access-fail-closed
 | `rotate-key-dry-run` | `rotate key` | a key rotation as a dry run: described, or refused by the policy; the real run not built yet (exit 2) |
 | `list-leases` | `list leases` | the lease ledger: a held dynamic credential and its login as table, JSON, gauges and line protocol; the consumer ends — unrevoked, exit 1; revoked, closed |
 | `renew-leases` | `renew leases` | the tracker's pass: nothing due, a dry run, a renewal; the consumer ends — the alert once per lease, then the pass revokes |
+| `resolve-ref` | `resolve ref` | a family's secret through safe's resolver: the value onto a pipe as stored, audited for the family (never the value); a reference no rule allows refused (exit 3), nothing on stdout |
 | `revoke-lease` | `revoke lease` | an operator's revocation: a dry run, by short name, by job, by ended consumers; no such lease, nothing named, refused by the policy |
 | `list-events` | `list events` | the hash-chained audit: all, by pattern, by date, JSON; a removed line found (exit 1) |
 | `info` | `info` | what safe is and which commands are built, text and JSON |
