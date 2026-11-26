@@ -106,9 +106,9 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "platform-credentials",
-        consumer: "vvft (a platform's <host>_<port>.env)",
-        reads: &[],
-        note: "vvft reads the KEY=value file by its path — follow-up (op/vvft): a platform's credentials as safe references (`<KEY>_ref: safe://bao/kv/ao/vvft/credentials/<host>_<port>#<KEY>` in its .env, or one reference per platform in vvft's registry) resolved through command_spec::safe_ref::resolve; then KINDS reads it",
+        consumer: "vvft (a platform's <host>_<port>.env: <KEY>_ref=safe://…, read through safe's resolver)",
+        reads: READS_SAFE,
+        note: "",
         stays: false,
         opt_in: "",
     },
@@ -264,6 +264,112 @@ fn with_value(line: &str, key_from: &str, key_to: &str, value: &str) -> String {
     let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
     let _ = key_from;
     format!("{indent}{key_to}: {value}")
+}
+
+/// The keys of a vvft credentials file whose value is a secret (the others —
+/// TOKEN_ID, USER, URL, CA_FILE … — name, they do not authenticate).
+const ENV_SECRET_KEYS: &[&str] = &["PASSWORD", "TOKEN"];
+
+/// `KEY=value` of an env line (`export ` and quotes allowed), or `KEY_ref: value`.
+fn env_line(line: &str) -> Option<(String, String)> {
+    let t = line.trim();
+    if t.is_empty() || t.starts_with('#') {
+        return None;
+    }
+    let t = t.strip_prefix("export ").unwrap_or(t);
+    let (k, v) = match t.split_once(':') {
+        Some((k, v)) if k.trim().ends_with("_ref") && !k.contains('=') => (k, v),
+        _ => t.split_once('=')?,
+    };
+    let k = k.trim();
+    if k.is_empty() || !k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return None;
+    }
+    let v = v.trim();
+    let v = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')).or_else(|| v.strip_prefix('\'').and_then(|x| x.strip_suffix('\''))).unwrap_or(v);
+    Some((k.to_string(), v.to_string()))
+}
+
+/// An item whose value is on its configuration line itself (a vvft
+/// credentials file): the line is the value's only place — rewriting it
+/// takes the value out of the file, putting it back needs the store's.
+fn in_line(item: &Item) -> bool {
+    item.kind == "platform-credentials" && item.source.is_some() && item.source == item.config
+}
+
+/// The key of an in-line item (`PASSWORD` of `pve1_8006/PASSWORD`).
+fn line_key(item: &Item) -> &str {
+    item.name.rsplit('/').next().unwrap_or_default()
+}
+
+/// The value on an in-line item's line, as vvft reads it: the file the
+/// account's alone (0600), the line still its key's.
+fn line_value(item: &Item) -> Result<Secret, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let f = item.source.as_deref().ok_or("no file")?;
+    let m = std::fs::metadata(f).map_err(|e| format!("{}: {e}", f.display()))?;
+    if m.permissions().mode() & 0o077 != 0 {
+        return Err(format!("{}: mode {:04o} — the platform's credentials are their owner's only (chmod 600); refused", f.display(), m.permissions().mode() & 0o7777));
+    }
+    let text = Zeroizing::new(std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?);
+    let n = item.line.unwrap_or(0);
+    let line = text.split('\n').nth(n.saturating_sub(1)).unwrap_or("");
+    match env_line(line) {
+        Some((k, v)) if k == line_key(item) && !v.is_empty() => Ok(Secret::from_vec(v.into_bytes())),
+        _ => Err(format!("{}:{n} is no longer the line of {} — changed since the plan", f.display(), line_key(item))),
+    }
+}
+
+/// The value of an item as its consumer reads it.
+fn item_value(item: &Item) -> Result<Secret, String> {
+    if in_line(item) {
+        return line_value(item);
+    }
+    read_source(&item.kind, item.source.as_deref().unwrap_or(Path::new("")))
+}
+
+/// An in-line item's line rewritten: `with` in place of the line `n`, when
+/// that line is still `KEY=…` (`want`: of this value).
+fn rewrite_in_line(item: &Item, with: &str, want: Option<&Secret>) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let file = item.config.as_deref().ok_or("no file")?;
+    let n = item.line.unwrap_or(0);
+    let text = Zeroizing::new(std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?);
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    let at = n.checked_sub(1).filter(|i| *i < lines.len()).ok_or_else(|| format!("{}: no line {n}", file.display()))?;
+    match (env_line(lines[at]), want) {
+        (Some((k, v)), Some(w)) if k == line_key(item) && v.as_bytes() == w.expose() => {}
+        (Some((k, _)), None) if k == line_key(item) => {}
+        _ => return Err(format!("{}:{n} changed since the plan — not rewritten", file.display())),
+    }
+    lines[at] = with;
+    let mode = std::fs::metadata(file).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o600);
+    let tmp = file.with_extension(format!("move.{}", std::process::id()));
+    write_private(&tmp, lines.join("\n").as_bytes()).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// An in-line item put back: its reference line becomes `KEY=<the value>` again.
+fn undo_in_line(item: &Item, value: &Secret) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let file = item.config.as_deref().ok_or("no file")?;
+    let n = item.line.unwrap_or(0);
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    let at = n.checked_sub(1).filter(|i| *i < lines.len()).ok_or_else(|| format!("{}: no line {n}", file.display()))?;
+    if Some(lines[at].as_str()) != item.new.as_deref() {
+        return Err(format!("{}:{n} does not name the reference any more — not put back", file.display()));
+    }
+    let v = std::str::from_utf8(value.expose()).map_err(|_| "the store's value is no text".to_string())?;
+    lines[at] = format!("{}={v}", line_key(item));
+    let joined = Zeroizing::new(lines.join("\n"));
+    drop(lines);
+    let mode = std::fs::metadata(file).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o600);
+    let tmp = file.with_extension(format!("move.{}", std::process::id()));
+    write_private(&tmp, joined.as_bytes()).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// What names a key's reference file (command-spec's safe_ref, which the
@@ -482,7 +588,36 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     by_path(&mut out, "session-key", session, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
     let access: Vec<PathBuf> = present(tree.data.join("ao/access.key")).into_iter().collect();
     by_path(&mut out, "access-key", access, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
-    by_path(&mut out, "platform-credentials", files_with(&tree.home.join("config/vvft/credentials"), "env"), &|f| (name_of(f), format!("vvft/credentials/{}", name_of(f)), "env".into()));
+    // vvft's platform credentials: each secret line of a <host>_<port>.env (PASSWORD, TOKEN) — the
+    // single node's ($AO_HOME/config/vvft/credentials) and the estate store's ($AO_DATA/cephfs/estate/vvft/credentials)
+    if want("platform-credentials") {
+        let k = kind("platform-credentials").expect("kind");
+        for dir in [tree.home.join("config/vvft/credentials"), tree.data.join("cephfs/estate/vvft/credentials")] {
+            for f in files_with(&dir, "env") {
+                let name = name_of(&f);
+                let Ok(text) = std::fs::read_to_string(&f) else { continue };
+                for (i, line) in text.split('\n').enumerate() {
+                    let Some((key, value)) = env_line(line) else { continue };
+                    if let Some(field) = key.strip_suffix("_ref") {
+                        if dest.is_ours(&value) {
+                            out.push(Item { kind: k.name.into(), name: format!("{name}/{field}"), source: None, config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: None, reference: value.clone(), verdict: Verdict::Moved, why: String::new() });
+                        }
+                        continue;
+                    }
+                    if !ENV_SECRET_KEYS.contains(&key.as_str()) || value.is_empty() {
+                        continue;
+                    }
+                    let reference = dest.reference(&format!("vvft/credentials/{name}"), &key);
+                    let (mut v, mut why) = verdict(k);
+                    if !segment_ok(&name) {
+                        (v, why) = (Verdict::Held, format!("the name `{name}` cannot be a path segment of a reference"));
+                    }
+                    // the line as planned names its key only: a value is never in a plan or a journal
+                    out.push(Item { kind: k.name.into(), name: format!("{name}/{key}"), source: Some(f.clone()), config: Some(f.clone()), line: Some(i + 1), old: Some(format!("{key}=<the value>")), new: Some(format!("{key}_ref={reference}")), reference, verdict: v, why });
+                }
+            }
+        }
+    }
     let jwt: Vec<PathBuf> = present(tree.data.join("ctpl/jwt.secret")).into_iter().collect();
     by_path(&mut out, "ctpl-jwt-secret", jwt, &|_| ("jwt".into(), "ctpl".into(), "jwt".into()));
     let mut tls: Vec<PathBuf> = [tree.data.join("ao/tls/client-ca.key")].into_iter().filter(|p| p.is_file()).collect();
@@ -599,6 +734,9 @@ fn remove_ref_file(rf: &Path, text: &str) -> Result<(), String> {
 /// THE ITEM'S CONFIGURATION CHANGED: its one line rewritten, or (a key
 /// read by its path) its reference file written.
 fn apply(item: &Item) -> Result<(), String> {
+    if in_line(item) {
+        return rewrite_in_line(item, item.new.as_deref().unwrap_or_default(), None);
+    }
     match (&item.config, item.line, &item.old, &item.new) {
         (Some(c), Some(n), Some(old), Some(new)) => rewrite_line(c, n, old, new),
         (Some(rf), _, None, Some(new)) => write_ref_file(rf, new),
@@ -606,8 +744,14 @@ fn apply(item: &Item) -> Result<(), String> {
     }
 }
 
-/// … and put back.
-fn undo(item: &Item) -> Result<(), String> {
+/// … and put back (an in-line item with its value: `value`).
+fn undo(item: &Item, value: Option<&Secret>) -> Result<(), String> {
+    if in_line(item) {
+        return match value {
+            Some(v) => undo_in_line(item, v),
+            None => Err("its value is needed to put its line back".into()),
+        };
+    }
     match (&item.config, item.line, &item.old, &item.new) {
         (Some(c), Some(n), Some(old), Some(new)) => rewrite_line(c, n, new, old),
         (Some(rf), _, None, Some(new)) => remove_ref_file(rf, new),
@@ -661,6 +805,28 @@ fn family_of(cfg: &Path, tree: &Tree) -> Option<String> {
     (first != "connections" && parts.next().as_deref() == Some("connections")).then_some(first)
 }
 
+/// The vvft platform whose credentials a file is: the platform `aoex vvft
+/// list platforms` names with that file.
+fn vvft_platform_of(item: &Item, tree: &Tree) -> Result<String, String> {
+    let file = item.source.as_deref().or(item.config.as_deref()).ok_or("no file")?;
+    let out = Command::new(aoex_bin())
+        .args(["vvft", "list", "platforms", "--output", "json"])
+        .env("AO_HOME", &tree.home)
+        .env("AO_DATA", &tree.data)
+        .env_remove("AO_OUTPUT")
+        .env_remove("AO_MODE")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("aoex vvft list platforms: {e}"))?;
+    let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| format!("aoex vvft list platforms exit {}: its answer is no JSON", out.status.code().unwrap_or(-1)))?;
+    v["platforms"]
+        .as_array()
+        .and_then(|ps| ps.iter().find(|p| p["credentials"].as_str().is_some_and(|c| Path::new(c) == file)))
+        .and_then(|p| p["uri"].as_str())
+        .map(str::to_string)
+        .ok_or_else(|| format!("no platform of vvft's registry names {} as its credentials", file.display()))
+}
+
 /// THE CONSUMER'S OWN READ of a moved item, run as the consumer runs
 /// (`AO_AOEX_BIN`, else `aoex` on PATH; the tree's AO_HOME and AO_DATA):
 ///
@@ -672,6 +838,7 @@ fn family_of(cfg: &Path, tree: &Tree) -> Option<String> {
 /// | service-key | `aoex user check service-account --service-account <name>` | exit 0 |
 /// | session-key | `aoex user check keys --output json` | the key's fingerprint is the file's |
 /// | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the fingerprint is the file's |
+/// | platform-credentials | `aoex vvft verify platform --target <the platform list platforms names with the file>` | exit 0 (vvft resolved the reference and reached the platform) |
 fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
     let name = item.name.as_str();
     let args: Vec<String> = match item.kind.as_str() {
@@ -688,6 +855,7 @@ fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
         "service-key" => vec!["user".into(), "check".into(), "service-account".into(), "--service-account".into(), name.into()],
         "session-key" | "access-key" => vec!["user".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
         "ctpl-jwt-secret" => vec!["ctpl".into(), "check".into(), "jwt-secret".into(), "--output".into(), "json".into()],
+        "platform-credentials" => vec!["vvft".into(), "verify".into(), "platform".into(), "--target".into(), vvft_platform_of(item, tree)?],
         k => return Err(format!("no consumer check for {k}")),
     };
     let bin = aoex_bin();
@@ -880,7 +1048,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         };
         let source = item.source.clone().unwrap_or_default();
         // the source is checked as its consumer reads it (mode, readable) — the value dropped at once
-        if let Err(e) = read_source(&item.kind, &source) {
+        if let Err(e) = item_value(item) {
             tally.failed += 1;
             v["result"] = json!("failed");
             v["detail"] = json!(format!("the source: {e}"));
@@ -895,7 +1063,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         }
         let (w, rd) = (writer.as_ref().expect("writer"), reader.as_ref().expect("reader"));
         let outcome: Result<String, String> = (|| {
-            let value = read_source(&item.kind, &source)?;
+            let value = item_value(item)?;
             // what the consumer must load: the file's key, by its fingerprint
             let want = if matches!(item.kind.as_str(), "session-key" | "access-key" | "ctpl-jwt-secret") { fingerprint(&consumed(&item.kind, &value)) } else { String::new() };
             // stored unless the store holds it already (a rerun writes no new version)
@@ -908,16 +1076,21 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
             if !same(&back, &value) {
                 return Err("stored, but the read-back differs".into());
             }
-            drop(value);
             drop(back);
+            // a value on its line itself stays at hand: a failed check puts the line back with it
+            let kept = if in_line(item) { Some(value) } else { drop(value); None };
             let (Some(cfg), Some(_)) = (&item.config, &item.new) else {
                 return Ok("stored (no configuration names it)".into());
             };
-            apply(item)?;
+            if in_line(item) {
+                rewrite_in_line(item, item.new.as_deref().unwrap_or_default(), kept.as_ref())?;
+            } else {
+                apply(item)?;
+            }
             let what = if item.old.is_none() { "written" } else { "rewritten" };
             if a.verify == "consumer" {
                 if let Err(e) = consumer_check(item, &tree, &want) {
-                    let undone = undo(item).map(|_| "the configuration is put back".to_string()).unwrap_or_else(|u| format!("PUT IT BACK BY HAND: {u}"));
+                    let undone = undo(item, kept.as_ref()).map(|_| "the configuration is put back".to_string()).unwrap_or_else(|u| format!("PUT IT BACK BY HAND: {u}"));
                     return Err(format!("the consumer cannot read it: {e} — {undone}"));
                 }
                 Ok(format!("stored, read back, {} {what}, the consumer reads it", cfg.display()))
@@ -1023,6 +1196,18 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                 out.push(v);
                 continue;
             }
+            // a value on its line left its file with the line: the file keeps its other lines
+            if in_line(&e.item) {
+                if !a.dry {
+                    e.state = "removed".into();
+                    changed = true;
+                }
+                done += usize::from(!a.dry);
+                v["result"] = json!(if a.dry { "would remove" } else { "removed" });
+                v["detail"] = json!(format!("the value left {} when its line was rewritten — the file stays with its other lines", src.display()));
+                out.push(v);
+                continue;
+            }
             if !src.exists() {
                 e.state = "removed".into();
                 changed = true;
@@ -1107,13 +1292,28 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                     (Some(c), None) => format!("{} removed", c.display()),
                     _ => String::new(),
                 };
-                v["detail"] = json!(format!("{config}{}", if src.exists() { String::new() } else { format!("; {} written again from the store", src.display()) }));
+                v["detail"] = json!(if in_line(&e.item) { format!("{}:{} names its value again (from the store)", src.display(), e.item.line.unwrap_or(0)) } else { format!("{config}{}", if src.exists() { String::new() } else { format!("; {} written again from the store", src.display()) }) });
                 out.push(v);
                 continue;
             }
             let r = SecretRef::parse(&e.item.reference)?;
             let res: Result<String, String> = (|| {
                 let mut said = Vec::new();
+                if in_line(&e.item) {
+                    // the line again with its value — from the store
+                    let d = match drivers.get(r.backend()) {
+                        Some(d) => d.clone(),
+                        None => {
+                            let d = driver(env, &backends.resolve(r.backend()).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                            drivers.insert(r.backend().to_string(), d.clone());
+                            d
+                        }
+                    };
+                    env.policy().map_err(|e| e.to_string())?.decide(&r, Operation::Probe, ctx).map_err(|e| e.to_string())?;
+                    let value = pollster::block_on(d.get(&r, ctx)).map_err(|e| format!("its line needs the store's value: {e}"))?;
+                    undo(&e.item, Some(&value))?;
+                    return Ok(format!("{}:{} names its value again (from the store)", src.display(), e.item.line.unwrap_or(0)));
+                }
                 if !src.exists() {
                     let d = match drivers.get(r.backend()) {
                         Some(d) => d.clone(),
@@ -1130,7 +1330,7 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                     said.push(format!("{} written again from the store (0600)", src.display()));
                 }
                 if let Some(c) = &e.item.config {
-                    undo(&e.item)?;
+                    undo(&e.item, None)?;
                     said.push(match (e.item.line, &e.item.old) {
                         (Some(n), Some(_)) => format!("{}:{n} names the file again", c.display()),
                         _ => format!("{} removed: the file is read again", c.display()),
@@ -1219,7 +1419,8 @@ mod tests {
         put(&t.data.join("ao/access.key"), &"k".repeat(32), 0o600);
         put(&t.data.join("ao/tls/client-ca.key"), "k\n", 0o600);
         put(&t.data.join("ao/break-glass.toml"), "k\n", 0o600);
-        put(&h.join("config/vvft/credentials/pve1_8006.env"), "USER=x\n", 0o600);
+        put(&h.join("config/vvft/credentials/pve1_8006.env"), "USER=x\nexport PASSWORD=\"pw-1\"\nTOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN\n", 0o600);
+        put(&t.data.join("cephfs/estate/vvft/credentials/vc1_443.env"), "USER=administrator@vsphere.local\nPASSWORD=pw-2\n", 0o600);
         put(&t.data.join("ctpl/jwt.secret"), "k\n", 0o600);
         (d, t)
     }
@@ -1279,9 +1480,17 @@ mod tests {
         assert_eq!((named[0].verdict.clone(), named[0].reference.as_str()), (Verdict::Move, "safe://bao/kv/ao/user/access#key"));
         assert!(named[0].why.contains("named on purpose"), "{}", named[0].why);
         assert_eq!(by("ctpl-jwt-secret")[0].verdict, Verdict::Move);
-        // vvft's platform credentials: held, with the change that moves them
+        // vvft's platform credentials: each secret line moves (the line names its key, never its value),
+        // a reference line is moved already; the single node's and the estate store's files
         let vv = by("platform-credentials");
-        assert!(vv[0].verdict == Verdict::Held && vv[0].why.contains("op/vvft"), "{:?}", vv[0]);
+        assert_eq!(vv.len(), 3, "{vv:?}");
+        let pw = vv.iter().find(|i| i.name == "pve1_8006/PASSWORD").unwrap();
+        assert_eq!((pw.verdict.clone(), pw.line, pw.old.as_deref(), pw.new.as_deref()), (Verdict::Move, Some(2), Some("PASSWORD=<the value>"), Some("PASSWORD_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#PASSWORD")));
+        assert!(in_line(pw) && line_value(pw).unwrap().expose() == b"pw-1");
+        assert_eq!(vv.iter().find(|i| i.name == "pve1_8006/TOKEN").unwrap().verdict, Verdict::Moved);
+        let est = vv.iter().find(|i| i.name == "vc1_443/PASSWORD").unwrap();
+        assert!(est.source.as_ref().unwrap().ends_with("cephfs/estate/vvft/credentials/vc1_443.env") && est.verdict == Verdict::Move);
+        assert!(vv.iter().all(|i| !i.name.ends_with("/USER")), "a user names, it does not authenticate");
         for k in ["tls-key", "break-glass"] {
             let s = by(k);
             assert_eq!(s.len(), 1, "{k}");
@@ -1329,9 +1538,9 @@ mod tests {
         // changed by hand: not removed
         put(&rf, "ref: safe://bao/kv/ao/user/session#key\nfallback: file\n", 0o600);
         assert!(falls_back_to_file(&rf) && !still_named(&item));
-        assert!(undo(&item).unwrap_err().contains("changed since the move"));
+        assert!(undo(&item, None).unwrap_err().contains("changed since the move"));
         put(&rf, "ref: safe://bao/kv/ao/user/session#key\nencoding: base64\n", 0o600);
-        undo(&item).unwrap();
+        undo(&item, None).unwrap();
         assert!(!rf.exists());
     }
 
@@ -1381,6 +1590,27 @@ mod tests {
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o640);
         rewrite_line(&f, 2, "ref: safe://bao/kv/ao/a#value", "ref: file:/x").unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "name: a\nref: file:/x\n");
+    }
+
+    #[test]
+    fn a_value_on_its_line_is_rewritten_and_put_back_only_as_planned() {
+        let (_d, t) = tree();
+        let p = plan(&t, &dest(), "bao", &["platform-credentials".into()]);
+        let pw = p.iter().find(|i| i.name == "pve1_8006/PASSWORD").unwrap().clone();
+        let f = pw.config.clone().unwrap();
+        let value = line_value(&pw).unwrap();
+        // rewritten only while the line holds the value that was stored
+        assert!(rewrite_in_line(&pw, pw.new.as_deref().unwrap(), Some(&Secret::from_vec(b"other".to_vec()))).unwrap_err().contains("changed since the plan"));
+        rewrite_in_line(&pw, pw.new.as_deref().unwrap(), Some(&value)).unwrap();
+        let text = std::fs::read_to_string(&f).unwrap();
+        assert!(text.contains("PASSWORD_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#PASSWORD") && !text.contains("pw-1"), "{text}");
+        assert!(still_named(&pw));
+        assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+        // back: the line again with the store's value; without one it is not put back
+        assert!(undo(&pw, None).is_err());
+        undo(&pw, Some(&value)).unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "USER=x\nPASSWORD=pw-1\nTOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN\n");
+        assert!(undo(&pw, Some(&value)).unwrap_err().contains("does not name the reference"));
     }
 
     #[test]
