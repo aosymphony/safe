@@ -11,7 +11,7 @@
 name: resolve-ref
 kind: atomic
 group: execute
-card: resolve ref
+card: test ref
 description: |-
   A family's secret resolved through safe: the value onto a pipe as stored, audited for the family; a reference no rule allows refused (exit 3) with nothing on stdout.
 runner: shell
