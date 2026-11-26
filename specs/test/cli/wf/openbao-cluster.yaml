@@ -10,9 +10,10 @@
 # migration login, the consumer `aoex wfen test credential`, read from the other
 # nodes, --remove-old, --back); the active member stopped (the daemons fall back
 # to the other members), restarted, unsealed; a Raft snapshot saved and restored
-# with a root token from three shares. A LIVE scenario: it runs where podman can
-# build the image (UBI 10 and EPEL reachable) and op/ao lies beside this
-# checkout, and SKIPs (77) elsewhere. The shares and tokens exist only inside
+# with a root token from three shares. A LIVE scenario (about 10 minutes): it
+# runs only with AO_SAFE_LIVE=1, where podman can build the image (UBI 10 and
+# EPEL reachable) and op/ao lies beside this checkout, and SKIPs (77) elsewhere
+# (the release gate leaves it off, like every live scenario). The shares and tokens exist only inside
 # the containers, which are removed at its end.
 name: openbao-cluster
 description: |-
@@ -24,6 +25,7 @@ needs:
   - "podman (rootless, systemd in containers)"
   - "registry.access.redhat.com/ubi10/ubi and EPEL reachable (the image is built once)"
   - "op/ao beside this checkout (fleet/nodes/install)"
+  - "AO_SAFE_LIVE=1"
 variables:
   SCRATCH: ''     # the rehearsal's run directory and its captured output. Required.
   REPO: ''        # this checkout. The case runner exports it.
@@ -32,6 +34,7 @@ tasks:
 - name: the-store-on-three-nodes-and-the-move
   # the rehearsal says `skip: <why>` and exits 0 where it cannot run
   command: >-
+    test "${AO_SAFE_LIVE:-}" = 1 || { echo "openbao-cluster: a live scenario — AO_SAFE_LIVE=1 runs it — SKIP"; exit 77; };
     kit="${REPO}/../ao/fleet/nodes/install/openbao/openbao-rehearsal.sh";
     test -f "$kit" || { echo "openbao-cluster: no op/ao beside this checkout — SKIP"; exit 77; };
     OB_REHEARSAL_DIR="${SCRATCH}/obr" AO_SAFE_BIN="$(command -v aoex-safe)" AO_WFEN_BIN="$(command -v aoex-wfen || true)"
