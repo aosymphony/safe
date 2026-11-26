@@ -609,7 +609,7 @@ commands:
           `client_secret_ref`, a key whose reference file stands beside it
           (`session.key.ref`, `access.key.ref`, `service/<name>.key.ref`,
           `jwt.secret.ref`) — starts `aoex-safe resolve ref <reference>
-          --for <family>`: the store is found in the estate's backends,
+          --family <family>`: the store is found in the estate's backends,
           AO's policy decides `get` for the account this runs as (channel
           worker), the value is read and the access written to safe's
           audit before the value is written to stdout, as stored, no
@@ -617,18 +617,18 @@ commands:
           store failed or has no such secret, 2 usage, 3 refused by
           policy.
         parameters:
-          for:
+          family:
             help: |-
-              The family that consumes it (user, prvd-conn, ctpl, clap
-              …) — recorded in the audit
+              The family that consumes it (user, prvd, ctpl, aoex …)
+              — recorded in the audit
             type: string
-            value: CONSUMER
+            value: FAMILY
             default: a family
-          what:
+          reason:
             help: |-
               What it is for — recorded in the audit
             type: string
-            value: WHAT
+            value: REASON
             default: its own secret
         positionals:
         - name: reference
@@ -895,8 +895,8 @@ commands:
               Read one reference for its consumer: the value onto a pipe,
               never a terminal
             parameters:
-            - for
-            - what
+            - family
+            - reason
           revoke lease:
             about: |-
               Revoke a lease at its backend now: one lease, a job's leases, or

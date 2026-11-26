@@ -4,17 +4,17 @@
 .SH NAME
 aoex\-safe\-resolve\-ref \- Read one reference for its consumer: the value onto a pipe, never a terminal
 .SH SYNOPSIS
-\fBaoex\-safe\-resolve\-ref\fR [\fB\-\-for\fR] [\fB\-\-what\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
+\fBaoex\-safe\-resolve\-ref\fR [\fB\-\-family\fR] [\fB\-\-reason\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
 .SH DESCRIPTION
 Read one reference for its consumer: the value onto a pipe, never a terminal.
 .PP
-SAFE\*(AqS RESOLVER FOR A FAMILY: a family that reads one of its own secrets from the estate\*(Aqs store — a connection\*(Aqs `<field>_ref: safe://…` (prvd\-conn), an identity provider\*(Aqs `client_secret_ref`, a key whose reference file stands beside it (`session.key.ref`, `access.key.ref`, `service/<name>.key.ref`, `jwt.secret.ref`) — starts `aoex\-safe resolve ref <reference> \-\-for <family>`: the store is found in the estate\*(Aqs backends, AO\*(Aqs policy decides `get` for the account this runs as (channel worker), the value is read and the access written to safe\*(Aqs audit before the value is written to stdout, as stored, no newline added. Refused when stdout is a terminal. Exit 0, 1 the store failed or has no such secret, 2 usage, 3 refused by policy.
+SAFE\*(AqS RESOLVER FOR A FAMILY: a family that reads one of its own secrets from the estate\*(Aqs store — a connection\*(Aqs `<field>_ref: safe://…` (prvd\-conn), an identity provider\*(Aqs `client_secret_ref`, a key whose reference file stands beside it (`session.key.ref`, `access.key.ref`, `service/<name>.key.ref`, `jwt.secret.ref`) — starts `aoex\-safe resolve ref <reference> \-\-family <family>`: the store is found in the estate\*(Aqs backends, AO\*(Aqs policy decides `get` for the account this runs as (channel worker), the value is read and the access written to safe\*(Aqs audit before the value is written to stdout, as stored, no newline added. Refused when stdout is a terminal. Exit 0, 1 the store failed or has no such secret, 2 usage, 3 refused by policy.
 .SH OPTIONS
 .TP
-\fB\-\-for\fR \fI<CONSUMER>\fR [default: a family]
-The family that consumes it (user, prvd\-conn, ctpl, clap …) — recorded in the audit
+\fB\-\-family\fR \fI<FAMILY>\fR [default: a family]
+The family that consumes it (user, prvd, ctpl, aoex …) — recorded in the audit
 .TP
-\fB\-\-what\fR \fI<WHAT>\fR [default: its own secret]
+\fB\-\-reason\fR \fI<REASON>\fR [default: its own secret]
 What it is for — recorded in the audit
 .TP
 \fB\-h\fR, \fB\-\-help\fR

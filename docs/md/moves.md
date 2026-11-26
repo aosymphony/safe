@@ -82,7 +82,7 @@ For each `move`, in this order:
 
 ## 5. How a family reads the store: safe's resolver
 
-- A consumer links no store driver and no policy code: it starts `aoex-safe resolve ref <reference> --for <family>` (command-spec `safe_ref`; prvd-conn's own copy of it) — `AO_SAFE_BIN`, else `aoex-safe` in `AO_PLUGIN_DIR`, beside the program, on PATH.
+- A consumer links no store driver and no policy code: it starts `aoex-safe resolve ref <reference> --family <family>` (command-spec `safe_ref`; prvd-conn's own copy of it) — `AO_SAFE_BIN`, else `aoex-safe` in `AO_PLUGIN_DIR`, beside the program, on PATH.
 - The resolver finds the store in `backends.yaml`, asks AO's policy for `get` on channel worker for the account the consumer runs as, writes safe's audit line (`resolved for <family>`) and hands the value over the pipe; never onto a terminal.
 - The step token is not handed on (the account's own check); inside the resolver (`AO_SAFE_RESOLVING`) no `safe://` reference is followed again.
 - A KEY is LOADED ONCE PER PROCESS (a service at its start, a command at its first check): a verification never waits on the store; each process that loads one is a line of safe's audit.

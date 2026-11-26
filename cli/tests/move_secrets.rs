@@ -37,7 +37,7 @@ const ACCESS: [u8; 32] = [0x3c; 32];
 /// resolver (this test's aoex-safe, AO_SAFE_BIN), the keys by their
 /// fingerprints (command-spec's safe_ref: sha256 over a label and the key).
 const CONSUMER: &str = r#"#!/bin/sh
-res() { "$AO_SAFE_BIN" resolve ref "$1" --for test; }
+res() { "$AO_SAFE_BIN" resolve ref "$1" --family test; }
 refof() { sed -n 's/^ref: //p' "$1"; }
 fp() { { printf 'ao-key-fingerprint\000'; cat; } | sha256sum | cut -c1-16; }
 case "$1 $2 $3" in

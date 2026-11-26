@@ -5,7 +5,7 @@
 # 1 step(s).
 # Required (export as environment variables): REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --for, --what, --time-limit, --memory-limit
+# --family, --reason, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -14,8 +14,8 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-FOR="${FOR:-a family}"
-WHAT="${WHAT:-its own secret}"
+FAMILY="${FAMILY:-a family}"
+REASON="${REASON:-its own secret}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -23,8 +23,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --for) FOR="$2"; shift 2 ;;
-    --what) WHAT="$2"; shift 2 ;;
+    --family) FAMILY="$2"; shift 2 ;;
+    --reason) REASON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -35,6 +35,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: ref"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe resolve ref "${REFERENCE}" --for "${FOR}" --what "${WHAT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe resolve ref "${REFERENCE}" --family "${FAMILY}" --reason "${REASON}"
 
 log "resolve ref complete."

@@ -14,12 +14,12 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   REFERENCE: ''  # The reference (safe://<backend>/<path>#<field>, or a legacy form)
-  FOR: 'a family'  # The family that consumes it (user, prvd-conn, ctpl, clap …) — recorded in the audit
-  WHAT: 'its own secret'  # What it is for — recorded in the audit
+  FAMILY: 'a family'  # The family that consumes it (user, prvd, ctpl, aoex …) — recorded in the audit
+  REASON: 'its own secret'  # What it is for — recorded in the audit
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: ref
   command: >-
-    aoex safe resolve ref "${REFERENCE}" --for "${FOR}" --what "${WHAT}"
+    aoex safe resolve ref "${REFERENCE}" --family "${FAMILY}" --reason "${REASON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

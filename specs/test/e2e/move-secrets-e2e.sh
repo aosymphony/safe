@@ -248,6 +248,6 @@ for v in "${VALUES[@]}"; do
   if grep -rqF -- "$v" "$AO_DATA/state" "$WORK/out"; then fail "a value is in an output, the journal or the audit"; fi
 done
 audit=$(cat "$AO_DATA/state/safe/audit.jsonl")
-grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd-conn' <<<"$audit" || fail "the consumers' reads are not in safe's audit"
+grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" || fail "the consumers' reads are not in safe's audit"
 say "no value in any output, journal or audit line; every consumer read is audited"
 echo "move secrets e2e: ok ($STORE)"

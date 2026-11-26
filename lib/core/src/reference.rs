@@ -491,9 +491,18 @@ mod tests {
         // the grammar of the legacy forms is prvd-conn's (`Reference::parse`,
         // its own test names these): what it accepts maps here and writes
         // back the same, in its scheme; what it refuses is refused here
-        for s in ["env:DB_PASS", "env:_X1", "file:/run/s/db", "file:/etc/credstore/pomerium/cookie-secret", "vault:dev/app/db#password", "vault:app#token", "vault:dev/a/b/c#f"] {
+        // (written, prvd's own spelling of it: a vault: reference without a connection names `default`)
+        for (s, target) in [
+            ("env:DB_PASS", "env:DB_PASS"),
+            ("env:_X1", "env:_X1"),
+            ("file:/run/s/db", "file:/run/s/db"),
+            ("file:/etc/credstore/pomerium/cookie-secret", "file:/etc/credstore/pomerium/cookie-secret"),
+            ("vault:dev/app/db#password", "vault:dev/app/db#password"),
+            ("vault:app#token", "vault:default/app#token"),
+            ("vault:dev/a/b/c#f", "vault:dev/a/b/c#f"),
+        ] {
             let r = SecretRef::parse_any(s).unwrap_or_else(|e| panic!("{s}: {e}"));
-            assert_eq!(r.original(), s, "{s}");
+            assert_eq!(r.original(), target, "{s}");
             assert_eq!(r.form().as_str(), s.split(':').next().unwrap(), "{s}");
         }
         for s in ["DB_PASS", "env:1X", "env:A-B", "file:rel/p", "keyfile:/x", "vault:x"] {

@@ -634,7 +634,7 @@ pub enum ResolveCmd {
     /// safe://…` (prvd-conn), an identity provider's `client_secret_ref`,
     /// a key whose reference file stands beside it (`session.key.ref`,
     /// `access.key.ref`, `service/<name>.key.ref`, `jwt.secret.ref`) —
-    /// starts `aoex-safe resolve ref <reference> --for <family>`: the store
+    /// starts `aoex-safe resolve ref <reference> --family <family>`: the store
     /// is found in the estate's backends, AO's policy decides `get` for the
     /// account this runs as (channel worker), the value is read and the
     /// access written to safe's audit before the value is written to
@@ -646,12 +646,12 @@ pub enum ResolveCmd {
         /// The reference (safe://<backend>/<path>#<field>, or a legacy form).
         #[arg(value_name = "REFERENCE")]
         reference: String,
-        /// The family that consumes it (user, prvd-conn, ctpl, clap …) —
-        /// recorded in the audit.
-        #[arg(long = "for", value_name = "CONSUMER", default_value = "a family")]
+        /// The family that consumes it (user, prvd, ctpl, aoex …) — recorded
+        /// in the audit.
+        #[arg(long = "family", value_name = "FAMILY", default_value = "a family")]
         consumer: String,
         /// What it is for — recorded in the audit.
-        #[arg(long, value_name = "WHAT", default_value = "its own secret")]
+        #[arg(long = "reason", value_name = "REASON", default_value = "its own secret")]
         what: String,
     },
 }
@@ -659,7 +659,7 @@ pub enum ResolveCmd {
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
-const READS: &[&str] = &["docs", "resolve"];
+const READS: &[&str] = &["docs", "resolve ref"];
 
 fn main() -> ExitCode {
     // the release this binary was built from: `--version`, `info`, the GUI

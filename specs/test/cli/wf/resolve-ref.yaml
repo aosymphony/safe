@@ -28,13 +28,13 @@ tasks:
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
     printf '%s\n' 'policy:' '  - refs: "safe://env/SAFE_RR_GIVE*"' '    operations: [get]' '  - refs: "safe://plain/*"' '    operations: [get]' > "${AO_HOME}/config/safe/policy.yaml";
     ( umask 077; printf 'rr-file-value-2' > "${WORK}/secret" );
-    SAFE_RR_GIVE=rr-env-value-1 aoex safe resolve ref safe://env/SAFE_RR_GIVE --for scenario --what "the scenario" > "${WORK}/env.out";
+    SAFE_RR_GIVE=rr-env-value-1 aoex safe resolve ref safe://env/SAFE_RR_GIVE --family scenario --reason "the scenario" > "${WORK}/env.out";
     test "$(cat "${WORK}/env.out")" = rr-env-value-1;
-    aoex safe resolve ref "file:${WORK}/secret" --for scenario > "${WORK}/file.out";
+    aoex safe resolve ref "file:${WORK}/secret" --family scenario > "${WORK}/file.out";
     test "$(cat "${WORK}/file.out")" = rr-file-value-2;
-    rc=0; SAFE_RR_OTHER=rr-other-3 aoex safe resolve ref safe://env/SAFE_RR_OTHER --for scenario > "${WORK}/other.out" 2> "${WORK}/other.err" || rc=$?;
+    rc=0; SAFE_RR_OTHER=rr-other-3 aoex safe resolve ref safe://env/SAFE_RR_OTHER --family scenario > "${WORK}/other.out" 2> "${WORK}/other.err" || rc=$?;
     test "$rc" -eq 3; test ! -s "${WORK}/other.out"; grep -q 'no rule allows' "${WORK}/other.err";
-    rc=0; aoex safe resolve ref safe://env/SAFE_RR_GIVE_NONE --for scenario > "${WORK}/none.out" 2> "${WORK}/none.err" || rc=$?;
+    rc=0; aoex safe resolve ref safe://env/SAFE_RR_GIVE_NONE --family scenario > "${WORK}/none.out" 2> "${WORK}/none.err" || rc=$?;
     test "$rc" -eq 1; test ! -s "${WORK}/none.out";
     grep -q 'resolved for scenario' "${AO_DATA}/state/safe/audit.jsonl";
     test "$(grep -c . "${AO_DATA}/state/safe/audit.jsonl")" -eq 4;
