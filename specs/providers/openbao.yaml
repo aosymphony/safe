@@ -16,7 +16,7 @@ version: 0.1.0
 state: partial
 licence: Proprietary
 docs: [docs/md/drivers.md]
-# how the estate gets it (provider-concept §2.1d): a development server AO
+# how the estate gets it (provider-concept §2.1f): a development server AO
 # runs as a container (specs/provision/openbao.container.yaml), or an
 # external OpenBao
 delivery:

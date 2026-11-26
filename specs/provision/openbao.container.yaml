@@ -1,4 +1,4 @@
-# DELIVERY RECIPE (ao/docs/md/provider-concept.md §2.1d): OpenBao as a
+# DELIVERY RECIPE (ao/docs/md/provider-concept.md §2.1f): OpenBao as a
 # container AO runs through vcft. Named by specs/providers/openbao.yaml
 # `delivery:`, executed by sdlc: `aoex prvd provision openbao --family safe
 # --form container --platform podman:///user`.
