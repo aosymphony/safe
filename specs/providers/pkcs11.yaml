@@ -13,7 +13,7 @@ what: "a hardware security module or token reached through its PKCS#11 module â€
 class: secrets
 version: 0.1.0
 state: planned
-licence: MPL-2.0
+licence: Proprietary
 docs: [docs/md/drivers.md]
 contributes:
   - point: safe.key-backend@1

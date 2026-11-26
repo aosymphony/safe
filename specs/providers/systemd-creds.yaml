@@ -14,7 +14,7 @@ what: "systemd's credential encryption (a key derived from the host key) — the
 class: secrets
 version: 0.1.0
 state: partial
-licence: MPL-2.0
+licence: Proprietary
 requires:
   tools: [systemd-creds]
 docs: [docs/md/drivers.md]

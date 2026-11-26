@@ -15,7 +15,7 @@ what: "the secrets manager — a static secret of its KV v2 store read through a
 class: secrets
 version: 0.1.0
 state: partial
-licence: MPL-2.0
+licence: Proprietary
 connections: [vault]
 docs: [docs/md/drivers.md, docs/md/references.md]
 contributes:
