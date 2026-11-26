@@ -59,12 +59,15 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - the OpenBao driver's secrets plane: KV v2 and dynamic database credentials, token and AppRole login, namespaces, TLS against a named CA — proven against OpenBao 2.7 in a container ([docs/md/drivers.md](docs/md/drivers.md) §3);
 - the lease tracker: every lease recorded with its consumer, renewed while the consumer lives, revoked when it ended, the alert and the gauges ([docs/md/leases.md](docs/md/leases.md));
 - wfen resolves its `safe://` references through safe (the first consumer, [docs/md/references.md](docs/md/references.md) §3) and takes a step's dynamic credential through the lease tracker: revoked when the step ends ([docs/md/leases.md](docs/md/leases.md) §10);
-- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · rotate key (dry run) · list events;
+- the OpenBao driver names its node's member first and passes a sealed or unreachable one over for the next (`fallback_addresses`);
+- `move secrets`: AO's file secrets into the store with the configuration rewritten, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
+- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · rotate key (dry run) · move secrets · list events;
 - the fleet gate `check-secret-values` (op/ao): no secret-looking value in a config file.
 
 **Not yet:**
 
-- an OpenBao on the nodes: nothing is installed there — whether it runs on ao01–ao03 and who holds its unseal keys is an open decision;
+- an OpenBao on the nodes: op/ao's node kit installs, initialises and backs it up (`fleet/nodes/install/openbao-*.sh`, rehearsed in podman) — it goes onto ao01–ao03 with its five key holders present;
+- the consumers that read their secret by path (op/user, prvd-conn, vvft, ctpl, the session keys): their secrets stay files until each reads a reference ([docs/md/moves.md](docs/md/moves.md) §1);
 - the OpenBao driver's keys plane (Transit) and its certificate and JWT logins;
 - a schedule that runs the pass on an estate, and a monitoring check over the gauges;
 - the other vault drivers (CyberArk, Conjur, KMIP, PKCS#11: Phase 3) — `show capabilities` says so per backend;
@@ -81,6 +84,7 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - [docs/md/configs.md](docs/md/configs.md) — the files, the policy, the audit
 - [docs/md/drivers.md](docs/md/drivers.md) — the drivers (development, legacy, OpenBao)
 - [docs/md/leases.md](docs/md/leases.md) — the lease tracker: ledger, consumers, the pass, the alert, the gauges
+- [docs/md/moves.md](docs/md/moves.md) — `move secrets`: AO's file secrets into the store, the plan, the run, the second pass, the way back
 - [docs/md/secrets-today.md](docs/md/secrets-today.md) — how AO keeps secrets today and how safe takes them over
 - [docs/md/crate-evaluation.md](docs/md/crate-evaluation.md) — OpenBao/Vault, KMIP and PKCS#11 crates
 - [docs/md/plans.md](docs/md/plans.md) — the work after this (OpenBao's keys plane and cluster, cert's signer, envelope encryption, bank backends)

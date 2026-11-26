@@ -1,0 +1,20 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-move 1  "aoex-safe-move " 
+.SH NAME
+aoex\-safe\-move \- Move: secrets — AO\*(Aqs file secrets into the estate\*(Aqs secret store (OpenBao), the configuration naming each rewritten to the reference
+.SH SYNOPSIS
+\fBaoex\-safe\-move\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Move: secrets — AO\*(Aqs file secrets into the estate\*(Aqs secret store (OpenBao), the configuration naming each rewritten to the reference
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-safe\-move\-secrets(1)
+Move AO\*(Aqs file secrets into the secret store and rewrite the configuration that names them — dry run first, the old files kept, reversible
+.TP
+aoex\-safe\-move\-help(1)
+Print this message or the help of the given subcommand(s)

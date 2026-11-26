@@ -13,21 +13,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 5 cases in 5 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 6 cases in 6 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 1 |
-| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 1 |
+| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
-| unit tests | `#[test]` in the crates' `src/` | 84 |
-| integration tests | `#[test]` in the crates' `tests/` | 13 |
+| unit tests | `#[test]` in the crates' `src/` | 90 |
+| integration tests | `#[test]` in the crates' `tests/` | 15 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 14 | 13 | 0 |
+| `aoex-safe` | 19 | 15 | 0 |
 | `safe-audit` | 5 | 0 | 0 |
 | `safe-core` | 26 | 0 | 0 |
-| `safe-drv-bao` | 8 | 0 | 0 |
+| `safe-drv-bao` | 9 | 0 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-prvd` | 3 | 0 | 0 |
 | `safe-lease` | 13 | 0 | 0 |
@@ -35,7 +35,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-16 commands; 14 have every test kind their class requires.
+17 commands; 15 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -69,6 +69,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list secrets` | unit | `aoex-safe` `list_secrets_needs_a_rule_and_a_backend_that_lists` | test | list secrets needs a rule and a backend that lists |
 | `list secrets` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `list secrets` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `move secrets` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — the plan with every line that changes, the held and staying secrets |
+| `move secrets` | unit | `aoex-safe` `move_secrets_plans_what_a_consumer_reads_and_holds_the_rest_with_its_follow_up` | test | move secrets plans what a consumer reads and holds the rest with its follow up |
+| `move secrets` | unit | `aoex-safe` `move_secrets_holds_even_a_movable_kind_its_consumer_cannot_read_from_the_store` | test | move secrets holds even a movable kind its consumer cannot read from the store |
+| `move secrets` | unit | `aoex-safe` `move_secrets_rewrites_a_line_only_as_planned_and_keeps_the_mode` | test | move secrets rewrites a line only as planned and keeps the mode |
+| `move secrets` | integration | `aoex-safe` `file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_a_value_shown` | test | file secrets move into the store are verified removed and moved back without a value shown |
+| `move secrets` | integration | `aoex-safe` `a_move_the_policy_refuses_changes_nothing` | test | a move the policy refuses changes nothing |
+| `move secrets` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — the plan with every line that changes, the held and staying secrets |
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `render manifest` | unit | `aoex-safe` `render_manifest_writes_the_vault_policies_from_the_rules` | test | render manifest writes the vault policies from the rules |
 | `render manifest` | integration | `aoex-safe` `capabilities_and_manifest` | test | capabilities and manifest |
@@ -112,6 +119,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `show secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `show secret` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
+| `test ref` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — the plan with every line that changes, the held and staying secrets |
 | `test ref` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `test ref` | unit | `aoex-safe` `test_ref_holds_only_the_lease_of_a_dynamic_credential` | test | test ref holds only the lease of a dynamic credential |
@@ -123,6 +131,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `test ref` | integration | `aoex-safe` `a_legacy_reference_is_shown_with_its_canonical_form` | test | a legacy reference is shown with its canonical form |
 | `test ref` | integration | `aoex-safe` `refusals_carry_the_fleet_exit_codes` | test | refusals carry the fleet exit codes |
 | `test ref` | integration | 1 more in `aoex-safe` | test | |
+| `test ref` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — the plan with every line that changes, the held and staying secrets |
 | `test ref` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 

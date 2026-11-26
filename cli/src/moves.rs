@@ -500,6 +500,9 @@ fn remove_file(p: &Path) -> std::io::Result<()> {
     std::fs::remove_file(p)
 }
 
+/// A backend's driver, built for this process.
+type Driver = Arc<dyn SecretBackend>;
+
 /// How a run went.
 #[derive(Default)]
 struct Tally {
@@ -562,7 +565,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
     let mut tally = Tally::default();
     let mut shown: Vec<Value> = Vec::new();
     let to_move = items.iter().filter(|i| i.verdict == Verdict::Move).count();
-    let (writer, reader): (Option<Arc<dyn SecretBackend>>, Option<Arc<dyn SecretBackend>>) = if a.dry || to_move == 0 {
+    let (writer, reader): (Option<Driver>, Option<Driver>) = if a.dry || to_move == 0 {
         (None, None)
     } else {
         let w = driver(env, &via)?;
@@ -576,9 +579,12 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
             continue;
         }
         let r = SecretRef::parse(&item.reference)?;
-        let ev = Event::of(&r, Operation::Store, &ctx);
-        // AO's policy: the writer may store, the reader probe
-        let allowed = policy.decide(&r, Operation::Store, &ctx).and_then(|s| policy.decide(&r, Operation::Probe, &ctx).map(|_| s));
+        // the write goes through --via: the same path, spelled with the writer's backend, so AO's
+        // policy (and the manifest rendered from it) gives the store to the migration login only
+        let wr = if via_id == dest.backend { r.clone() } else { SecretRef::parse(&item.reference.replacen(&format!("safe://{}/", dest.backend), &format!("safe://{via_id}/"), 1))? };
+        let ev = Event::of(&wr, Operation::Store, &ctx);
+        // AO's policy: the writer may store, the destination's reader probe
+        let allowed = policy.decide(&wr, Operation::Store, &ctx).and_then(|s| policy.decide(&r, Operation::Probe, &ctx).map(|_| s));
         let allowed = match allowed {
             Ok(al) => al,
             Err(e) => {
@@ -587,7 +593,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
                     audit(env, ev.clone().result(e.outcome(), &e.to_string()))?;
                 }
                 v["result"] = json!("refused");
-                v["detail"] = json!(format!("{e} — AO's policy needs store and probe on {} for {}", item.reference, ctx.principal.id()));
+                v["detail"] = json!(format!("{e} — AO's policy needs store on {} and probe on {} for {}", wr.canonical(), item.reference, ctx.principal.id()));
                 shown.push(v);
                 continue;
             }
@@ -611,9 +617,9 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         let outcome: Result<String, String> = (|| {
             let value = read_source(&source)?;
             // stored unless the store holds it already (a rerun writes no new version)
-            let have = pollster::block_on(w.get(&r, &ctx)).ok();
+            let have = pollster::block_on(w.get(&wr, &ctx)).ok();
             if !have.as_ref().is_some_and(|h| same(h, &value)) {
-                pollster::block_on(w.store(&r, Secret::from_vec(value.expose().to_vec()), &ctx)).map_err(|e| format!("the store: {e}"))?;
+                pollster::block_on(w.store(&wr, Secret::from_vec(value.expose().to_vec()), &ctx)).map_err(|e| format!("the store: {e}"))?;
             }
             // read back as the daemons log in (the destination's login), compared in memory
             let back = pollster::block_on(rd.get(&r, &ctx)).map_err(|e| format!("stored, but the destination's login cannot read it: {e} — its OpenBao policy (openbao-init.sh policies)"))?;
@@ -916,7 +922,7 @@ mod tests {
     }
 
     #[test]
-    fn the_plan_moves_what_a_consumer_reads_and_holds_the_rest_with_its_follow_up() {
+    fn move_secrets_plans_what_a_consumer_reads_and_holds_the_rest_with_its_follow_up() {
         let (_d, t) = tree();
         let p = plan(&t, &dest(), "bao", &[]);
         let by = |k: &str| p.iter().filter(|i| i.kind == k).collect::<Vec<_>>();
@@ -957,7 +963,7 @@ mod tests {
     }
 
     #[test]
-    fn a_store_its_consumer_cannot_read_holds_even_a_movable_kind() {
+    fn move_secrets_holds_even_a_movable_kind_its_consumer_cannot_read_from_the_store() {
         let (_d, t) = tree();
         let p = plan(&t, &dest(), "conjur", &["wfen-credential".into()]);
         let i = p.iter().find(|i| i.name == "db-loader").unwrap();
@@ -976,7 +982,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_is_rewritten_only_as_planned_and_keeps_the_mode() {
+    fn move_secrets_rewrites_a_line_only_as_planned_and_keeps_the_mode() {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("c.yaml");
         put(&f, "name: a\nref: file:/x\n", 0o640);

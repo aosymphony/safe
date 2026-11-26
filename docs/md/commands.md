@@ -16,6 +16,7 @@ The command line never shows a value.
 | `aoex safe renew leases` | one pass of the lease tracker: renew what a living consumer holds, raise the alert for and revoke what an ended consumer left, close what expired | 0 · 1 a renewal or revocation failed, or an unrevoked lease was left standing |
 | `aoex safe revoke lease [LEASE_NAME]` | revoke at the backend now: one lease, a job's leases (`--job-id`), or every lease an ended consumer left (`--ended`) | 0 · 1 no such lease or backend failure · 2 nothing named · 3 refused |
 | `aoex safe rotate key <KEY_REFERENCE> --dry-run` | what a rotation would do and whether it would be allowed; the rotation itself comes with Phase 2 | the real run's code (2 not built, 3 refused) |
+| `aoex safe move secrets [--to T] [--via B]` | AO's file secrets into the store: the plan (move · held · stays · moved) with every line that changes; each move stored through `--via`, read back through the destination's own login, its one configuration line rewritten and its consumer asked (a failure puts the line back); the old file kept; `--remove-old` the second pass, `--back` the reverse ([`moves.md`](moves.md)) | 0 · 1 a move failed (left as it was) · 2 usage · 3 refused |
 | `aoex safe list events [PATTERN]` | the audit, filtered by a reference pattern and `--since`; the hash chain checked | 0 · 1 broken chain |
 | `aoex safe info [--json]` | what safe is, and which of its commands are built | 0 |
 | `aoex safe docs [--name N] [--json]` | safe's documents (installed, else the checkout's), or one of them | 0 · 1 no such document |
@@ -44,15 +45,22 @@ The command line never shows a value.
 | `--approver` | check access | an approver; repeat for more |
 | `--channel` | check access | `worker` (default) · `cli` · `gui` |
 | `--break-glass` | check access | the break-glass path |
-| `--reason` | test ref, set secret, rotate key, revoke lease | why, recorded in the audit |
-| `--dry-run` | set secret, rotate key, renew leases, revoke lease | report, change nothing |
+| `--reason` | test ref, set secret, rotate key, revoke lease, move secrets | why, recorded in the audit |
+| `--dry-run` | set secret, rotate key, renew leases, revoke lease, move secrets | report, change nothing |
 | `--backend` | render manifest | one backend |
+| `--to` | move secrets | the store and the KV path below which every secret goes (default `safe://bao/kv/ao`) |
+| `--via` | move secrets | the backend the values are written through, of the destination's kind (the migration login `bao-migrate`; default: the destination's own) |
+| `--kind` | move secrets | only these kinds (repeat; default every kind) |
+| `--home`, `--data` | move secrets | the tree looked at (default `$AO_HOME`, `$AO_DATA`) |
+| `--verify` | move secrets | `consumer` (default: the consumer reads the reference) · `store` (the read-back only) |
+| `--remove-old` | move secrets | the second pass: remove the old files of moved items |
+| `--back` | move secrets | put every rewritten line back, write a removed file again from the store |
 | `--since` | list events | from this date or time on |
-| `--json` | test ref, check access, show capabilities, render manifest, list events, list leases, list secrets, show secret, renew leases | JSON instead of text |
+| `--json` | test ref, check access, show capabilities, render manifest, list events, list leases, list secrets, show secret, renew leases, move secrets | JSON instead of text |
 | `--config-dir` | every command | the configuration directory (`AO_SAFE_CONFIG_DIR`) |
 
 ## The caller
 
-The principal of `test ref`, `set secret`, `list secrets`, `show secret`, `revoke lease` and `rotate key` is the operating-system account running the command, a person at assurance `aal1`.
+The principal of `test ref`, `set secret`, `list secrets`, `show secret`, `revoke lease`, `rotate key` and `move secrets` is the operating-system account running the command, a person at assurance `aal1`.
 A pass (`renew leases`) decides each renewal for the principal and job recorded with the lease ([leases.md](leases.md) §5).
 The identity layer (idnt) provides the session's principal and assurance; safe takes it from there once idnt's `AoPrincipal` is linked (`safe_core::AoPrincipal` is the interim type).

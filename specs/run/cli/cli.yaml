@@ -306,6 +306,139 @@ commands:
             The path: safe://<backend>/<mount>[/<path>]
           type: string
           required: true
+  move:
+    about: |-
+      Move: secrets — AO's file secrets into the estate's secret
+      store (OpenBao), the configuration naming each rewritten to the
+      reference
+    compiled: true
+    commands:
+      secrets:
+        about: |-
+          Move AO's file secrets into the secret store and rewrite the
+          configuration that names them — dry run first, the old files
+          kept, reversible
+        about_long: |-
+          Move AO's file secrets into the secret store and rewrite the
+          configuration that names them — dry run first, the old files
+          kept, reversible.
+
+          Every kind of file secret AO and its families keep is found
+          below $AO_HOME and $AO_DATA (or --home / --data) and planned:
+          MOVE when its consumer reads a reference of the store's kind (a
+          wfen credential's `ref: file:` becomes `ref:
+          safe://bao/kv/ao/wfen/credentials/<name>#value`), HELD when its
+          consumer reads it by path only (the line names the family change
+          that moves it), STAYS when it must not move (TLS keys, the
+          break-glass material: it must work while the store is down). No
+          value is read for the plan and none is ever shown.
+
+          A run stores each value through --via (default: the
+          destination's backend), reads it back through the destination's
+          own login (as the daemons log in) and compares, rewrites the one
+          configuration line, and asks the consumer to read it (`aoex wfen
+          test credential`; a failure puts the line back). The old file
+          STAYS; the run is a journal ($AO_DATA/state/safe/moves/).
+          `--remove-old` is the second pass after the verification: an old
+          file is removed when its line still names the reference and the
+          store holds exactly its value. `--back` puts every line back and
+          writes a removed file again from the store. Needs AO's policy to
+          allow store and probe on the references. Exit 0, 1 a move failed
+          (the item is left as it was), 2 usage, 3 refused by policy.
+        parameters:
+          to:
+            help: |-
+              The destination: the store's backend and the KV path
+              below which every secret goes (safe://<backend>/<kv
+              mount>/<path>)
+            type: string
+            value: TO
+            default: safe://bao/kv/ao
+          via:
+            help: |-
+              The backend the values are written through: one of the
+              destination's kind with a login that may write (the
+              migration login bao-migrate); empty = the destination's
+              own
+            type: string
+            value: VIA
+          kind:
+            help: |-
+              Only these kinds (repeat; empty = every kind):
+              wfen-credential · connection-secret ·
+              idp-client-secret · service-key · session-key ·
+              platform-credentials · ctpl-jwt-secret · tls-key ·
+              break-glass
+            type: string
+            value: KIND
+            repeatable: true
+          home:
+            help: |-
+              The application home to look in (empty = $AO_HOME)
+            type: path
+            value: HOME
+          data:
+            help: |-
+              The application data to look in (empty = $AO_DATA)
+            type: path
+            value: DATA
+          verify:
+            help: |-
+              Who confirms a move: consumer (the consumer reads the
+              reference; on failure the line is put back) · store
+              (the read-back only)
+            type: enum
+            value: VERIFY
+            default: consumer
+            possible_values:
+            - consumer
+            - store
+          remove-old:
+            help: |-
+              true = THE SECOND PASS: remove the old file of every
+              moved item whose line still names the reference and
+              whose stored value is the file's
+            type: enum
+            value: REMOVE_OLD
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          back:
+            help: |-
+              true = BACK: every rewritten line of the journals put
+              back, a removed file written again from the store (0600)
+            type: enum
+            value: BACK
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          reason:
+            help: |-
+              Why — recorded in the audit
+            type: string
+            value: REASON
+            default: move secrets
+          dry-run:
+            help: |-
+              true = a DRY RUN: every move with its reference and
+              every line that would change (old and new), every held
+              and staying secret; the policy and each source checked;
+              nothing stored or written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   render:
     about: |-
       Render: manifest — what AO needs inside each backend (paths,
@@ -535,6 +668,7 @@ commands:
             - list secrets
             - renew leases
             - revoke lease
+            - move secrets
             - info
             - docs
           name:
@@ -611,6 +745,22 @@ commands:
             about: |-
               List the names below a path of a secret store — never a value
             parameters:
+            - json
+          move secrets:
+            about: |-
+              Move AO's file secrets into the secret store and rewrite the
+              configuration that names them — dry run first, the old files
+              kept, reversible
+            parameters:
+            - to
+            - via
+            - kind
+            - home
+            - data
+            - verify
+            - remove-old
+            - back
+            - reason
             - json
           render manifest:
             about: 'Render the manifest: what AO needs inside each backend'

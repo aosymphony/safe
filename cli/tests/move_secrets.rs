@@ -177,7 +177,7 @@ fn a_move_the_policy_refuses_changes_nothing() {
     let o = e.run(&["move", "secrets", "--to", "safe://bao/kv/closed"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(3), "{t}");
-    assert!(t.contains("refused") && t.contains("needs store and probe"), "{t}");
+    assert!(t.contains("refused") && t.contains("needs store on safe://bao/kv/closed/"), "{t}");
     assert_eq!(e.cred(), before);
     let o = e.run(&["move", "secrets", "--back", "--remove-old"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));

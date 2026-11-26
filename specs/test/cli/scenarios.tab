@@ -8,6 +8,7 @@
 # against a stand-in rather than the real component.
 dev-secret        single        wf/dev-secret.yaml
 info-docs         single        wf/info-docs.yaml
+move-secrets      journey-fake  wf/move-secrets.yaml
 openbao-leases    journey-fake  wf/openbao-leases.yaml
 openbao-live      journey       wf/openbao-live.yaml
 reference-policy  single        wf/reference-policy.yaml
