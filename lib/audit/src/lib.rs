@@ -56,7 +56,9 @@ pub struct Event {
     pub written: String,
     pub backend: String,
     pub operation: String,
-    /// ok · denied · refused · unsupported · not-found · invalid · failed · dry-run
+    /// ok · denied · refused · unsupported · not-found · invalid · failed · dry-run;
+    /// of the lease tracker also unrevoked (THE ALERT: a consumer ended and
+    /// left its lease) · expired (the backend ended it at its time to live)
     pub result: String,
     /// the policy rule that allowed it, or why it ended as it did — never a value
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -123,7 +125,8 @@ pub fn now_rfc3339() -> String {
     rfc3339(secs)
 }
 
-fn rfc3339(secs: i64) -> String {
+/// RFC 3339 (UTC, seconds) of seconds since the epoch.
+pub fn rfc3339(secs: i64) -> String {
     let days = secs.div_euclid(86_400);
     let t = secs.rem_euclid(86_400);
     let z = days + 719_468;

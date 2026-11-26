@@ -70,4 +70,4 @@ tasks:
   command: >-
     set -e; refused() { rc=0; aoex safe check access "$4" --operation "$5" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
     refused bad-reference 2 "the character ' ' in the path" 'safe://bao/kv/ao/my secret' probe;
-    refused bad-operation 2 'one of get · probe · store'    "${REFERENCE}" teleport
+    refused bad-operation 2 'one of get · probe · list · store'    "${REFERENCE}" teleport

@@ -3,10 +3,11 @@
 #
 # THE CANONICAL FORM `safe://<backend>/<path>#<field>`. Three backends of a
 # scratch estate: `dev`, the development driver (systemd-creds encrypted
-# files under AO_DATA) — a secret is stored from stdin and tested; `bao`, an
-# OpenBao the estate configured, whose driver is not built yet — the policy
-# allows the probe and the answer is "unsupported" with exit 2, never a faked
-# success; and a backend nobody configured (exit 1). The development driver is
+# files under AO_DATA) — a secret is stored from stdin and tested; `conjur`, a
+# CyberArk Conjur the estate configured, whose driver is not built yet — the
+# policy allows the probe and the answer is "unsupported" with exit 2, never a
+# faked success; and a backend nobody configured (exit 1). (An OpenBao, whose
+# driver is built: the example test-ref-openbao.) The development driver is
 # closed in a production build (and needs `systemd-creds --user`): there the
 # example shows that refusal and stops.
 
@@ -15,7 +16,7 @@ kind: atomic
 group: execute
 card: test ref
 description: |-
-  safe:// references per backend: the development driver (store, then readable), a configured OpenBao whose driver is not built yet (unsupported, exit 2), an unknown backend (exit 1).
+  safe:// references per backend: the development driver (store, then readable), a configured Conjur whose driver is not built yet (unsupported, exit 2), an unknown backend (exit 1).
 runner: shell
 variables:
   REFERENCE: 'safe://dev/app/db#password'  # the reference (positional): backend dev, path app/db, field password. A must
@@ -36,13 +37,13 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://bao/kv/lab/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://conjur/lab/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
 - name: a-driver-not-built-yet
   depends_on: [a-scratch-estate]
-  # allowed by its rule, but the bao driver is Phase 1: unsupported, exit 2
+  # allowed by its rule, but the conjur driver is Phase 3: unsupported, exit 2
   command: >-
-    rc=0; aoex safe test ref "safe://bao/kv/lab/ontap-lab01#password" > "${WORK}/bao.txt" || rc=$?; cat "${WORK}/bao.txt";
-    test "$rc" -eq 2 && grep -q '^result  *unsupported' "${WORK}/bao.txt"
+    rc=0; aoex safe test ref "safe://conjur/lab/ontap-lab01#password" > "${WORK}/conjur.txt" || rc=$?; cat "${WORK}/conjur.txt";
+    test "$rc" -eq 2 && grep -q '^result  *unsupported' "${WORK}/conjur.txt"
 - name: an-unknown-backend
   depends_on: [a-driver-not-built-yet]
   command: >-

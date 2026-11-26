@@ -17,7 +17,7 @@
 //!
 //! THE DECISION (fail closed):
 //!
-//! 1. A value is RELEASED only to a worker: `get`, `lease`, `renew`,
+//! 1. A value is RELEASED only to a worker: `get`, `lease`,
 //!    `checkout`, `generate-dek` and `unwrap` on the command line or in the
 //!    GUI are refused whatever the rules say — a user who starts a restore
 //!    never sees the database password.

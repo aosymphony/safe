@@ -1,0 +1,23 @@
+[package]
+name = "safe-drv-bao"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the OpenBao driver: KV v2 (read, write, list, versions) and dynamic database credentials (lease, renew, revoke) over OpenBao's HTTP API; token or AppRole login, namespaces, TLS against a named CA"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+async-trait.workspace = true
+prvd-conn.workspace = true
+zeroize.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+ureq.workspace = true
+fndn-tls.workspace = true
+rustls-pki-types.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+tempfile.workspace = true

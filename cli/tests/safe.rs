@@ -17,7 +17,7 @@ impl Estate {
     fn new() -> Estate {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("cfg")).unwrap();
-        std::fs::write(dir.path().join("cfg/backends.yaml"), "backends:\n  dev:\n    kind: file\n  bao:\n    kind: bao\n").unwrap();
+        std::fs::write(dir.path().join("cfg/backends.yaml"), "backends:\n  dev:\n    kind: file\n  bao:\n    kind: bao\n    address: http://127.0.0.1:1\n    token_env: SAFE_T_NO_TOKEN\n    timeout: 2\n  conjur:\n    kind: conjur\n").unwrap();
         std::fs::write(
             dir.path().join("cfg/policy.yaml"),
             format!(
@@ -125,16 +125,16 @@ fn refusals_carry_the_fleet_exit_codes() {
     let o = e.run(&["test", "ref", "safe://bao/kv/x#p"]);
     assert_eq!(o.status.code(), Some(3), "{}", text(&o));
     // a driver of a later phase (allowed by policy first)
-    std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://bao/*\"\n").unwrap();
-    let o = e.run(&["test", "ref", "safe://bao/kv/x#p"]);
+    std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://conjur/*\"\n").unwrap();
+    let o = e.run(&["test", "ref", "safe://conjur/kv/x#p"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("not built yet — Phase 1"), "{}", text(&o));
+    assert!(text(&o).contains("not built yet — Phase 3"), "{}", text(&o));
     // unknown backend
     let o = e.run(&["test", "ref", "safe://nope/x"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
-    // a vault does not take values from AO
+    // a driver that is not built stores nothing
     std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://*/*\"\n    operations: [store]\n").unwrap();
-    let o = e.run_in(&["set", "secret", "safe://bao/kv/x#p"], b"v\n");
+    let o = e.run_in(&["set", "secret", "safe://conjur/kv/x#p"], b"v\n");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     // every attempt is in the audit
     assert_eq!(e.audit().lines().count(), 3, "{}", e.audit());
@@ -179,12 +179,18 @@ fn capabilities_and_manifest() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     let ids: Vec<&str> = v["backends"].as_array().unwrap().iter().map(|b| b["backend"].as_str().unwrap()).collect();
-    assert_eq!(ids, vec!["bao", "dev", "env", "plain"]);
-    assert!(v["backends"][0]["driver"].as_str().unwrap().starts_with("not built yet"));
+    assert_eq!(ids, vec!["bao", "conjur", "dev", "env", "plain"]);
+    assert!(v["backends"][0]["driver"].as_str().unwrap().starts_with("built"));
+    assert_eq!(v["backends"][0]["secrets"], serde_json::json!(["get", "lease", "store", "list", "versions"]));
+    assert!(v["backends"][1]["driver"].as_str().unwrap().starts_with("not built yet"));
     let o = e.run(&["render", "manifest", "--backend", "bao"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let t = text(&o);
     assert!(t.contains("openbao_policies") && t.contains("ao-prot-worker") && t.contains("database/creds/oracle-*"), "{t}");
+    // who takes dynamic credentials keeps their leases: renew and revoke by id, the login by its accessor
+    for path in ["sys/leases/renew", "sys/leases/revoke", "auth/token/renew-accessor", "auth/token/revoke-accessor"] {
+        assert_eq!(t.matches(path).count(), 1, "{path} once, for the worker only: {t}");
+    }
     assert!(!t.contains("dev:"), "{t}");
 }
 

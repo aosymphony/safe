@@ -32,7 +32,7 @@ pub use backend::{KeyBackend, KeyCaps, Operation, Registry, SecretBackend, Secre
 pub use context::{AccessContext, AoPrincipal, Assurance, Channel, Job, PrincipalKind};
 pub use error::{Result, SafeError};
 pub use reference::{KeyRef, RefForm, SecretRef};
-pub use secret::{Checkout, Dek, KeyVersion, Lease, LeaseId, Secret, WrappedDek};
+pub use secret::{Checkout, Dek, KeyVersion, Lease, LeaseId, LeaseKind, LeaseTerm, Secret, SecretVersion, SessionLease, WrappedDek};
 
 #[cfg(test)]
 mod tests;

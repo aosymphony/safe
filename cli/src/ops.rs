@@ -13,15 +13,15 @@ use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
 use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, KeyRef, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, ListCmd, RenderCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, ListCmd, RenderCmd, RenewCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
 
-type R<T> = Result<T, SafeError>;
+pub(crate) type R<T> = Result<T, SafeError>;
 
 /// Where things are.
-struct Env {
-    config_dir: PathBuf,
-    home: Option<PathBuf>,
-    ao_data: PathBuf,
+pub(crate) struct Env {
+    pub(crate) config_dir: PathBuf,
+    pub(crate) home: Option<PathBuf>,
+    pub(crate) ao_data: PathBuf,
 }
 
 fn nonempty(var: &str) -> Option<PathBuf> {
@@ -35,11 +35,11 @@ impl Env {
         Env { config_dir, home, ao_data: nonempty("AO_DATA").unwrap_or_else(|| PathBuf::from("/dat/ao")) }
     }
 
-    fn backends(&self) -> R<Backends> {
+    pub(crate) fn backends(&self) -> R<Backends> {
         Backends::load(&self.config_dir, self.home.as_deref())
     }
 
-    fn policy(&self) -> R<Policy> {
+    pub(crate) fn policy(&self) -> R<Policy> {
         Policy::load(&self.config_dir)
     }
 }
@@ -47,7 +47,7 @@ impl Env {
 /// THE CALLER — INTERIM: the operating-system account running the command
 /// (a person, aal1). With the identity layer (idnt) the session's principal
 /// and its assurance take its place.
-fn caller() -> AoPrincipal {
+pub(crate) fn caller() -> AoPrincipal {
     // SAFETY: getpwuid returns a pointer into static storage or null; the
     // name is copied out at once.
     #[allow(unsafe_code)]
@@ -63,8 +63,12 @@ fn caller() -> AoPrincipal {
 }
 
 /// The driver of a backend, built for this process.
-fn driver(env: &Env, b: &Resolved) -> R<Arc<dyn SecretBackend>> {
+pub(crate) fn driver(env: &Env, b: &Resolved) -> R<Arc<dyn SecretBackend>> {
     match b.kind.as_str() {
+        "bao" => {
+            let cfg = b.config.as_ref().ok_or_else(|| SafeError::Config { at: format!("backends.{}", b.id), why: "a bao backend is configured (address, login)".into() })?;
+            Ok(Arc::new(safe_drv_bao::BaoBackend::open(&b.id, cfg)?))
+        }
         "file" => {
             let dir = b.config.as_ref().and_then(|c| c.setting("dir")).map(PathBuf::from).unwrap_or_else(|| safe_drv_file::default_dir(&env.ao_data, &b.id));
             Ok(Arc::new(safe_drv_file::FileBackend::open(&b.id, &dir)?))
@@ -83,11 +87,11 @@ fn driver(env: &Env, b: &Resolved) -> R<Arc<dyn SecretBackend>> {
     }
 }
 
-fn audit(env: &Env, ev: Event) -> R<()> {
+pub(crate) fn audit(env: &Env, ev: Event) -> R<()> {
     safe_audit::emit(&env.ao_data, ev).map(drop).map_err(|e| SafeError::Io { at: "the audit".into(), message: e })
 }
 
-fn print_json(v: &Value) {
+pub(crate) fn print_json(v: &Value) {
     println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
 }
 
@@ -113,11 +117,16 @@ pub fn run(cli: Cli) -> R<u8> {
     }
     let env = Env::new(cli.config_dir);
     match cli.command {
-        Top::Test { cmd: TestCmd::Ref { reference, reason, job_id, job_kind, json } } => test_ref(&env, &reference, &reason, job_id, job_kind, json),
+        Top::Test { cmd: TestCmd::Ref { reference, reason, job_id, job_kind, hold_pid, json } } => test_ref(&env, &reference, &reason, job_id, job_kind, hold_pid, json),
         Top::Check { cmd: CheckCmd::Access { reference, operation, principal, assurance, job_id, job_kind, ticket, approvers, channel, break_glass, json } } => {
             check_access(&env, &reference, &operation, principal, &assurance, job_id, job_kind, ticket, approvers, &channel, break_glass, json)
         }
         Top::Show { cmd: ShowCmd::Capabilities { backend, json } } => show_capabilities(&env, backend.as_deref(), json),
+        Top::Show { cmd: ShowCmd::Secret { reference, json } } => crate::leases::show_secret(&env, &reference, json),
+        Top::List { cmd: ListCmd::Leases { state, near_seconds, emit, json } } => crate::leases::list_leases(&env, &state, near_seconds, &emit, json),
+        Top::List { cmd: ListCmd::Secrets { reference, json } } => crate::leases::list_secrets(&env, &reference, json),
+        Top::Renew { cmd: RenewCmd::Leases { before_seconds, revoke_ended, dry_run, json } } => crate::leases::renew_leases(&env, before_seconds, revoke_ended, dry_run || command_spec::dry_run::latched(), json),
+        Top::Revoke { cmd: RevokeCmd::Lease { lease, job_id, ended, reason, dry_run } } => crate::leases::revoke_lease(&env, lease.as_deref(), job_id.as_deref(), ended, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Render { cmd: RenderCmd::Manifest { backend, json } } => render_manifest(&env, backend.as_deref(), json),
         Top::Set { cmd: SetCmd::Secret { reference, reason, dry_run } } => set_secret(&env, &reference, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Rotate { cmd: RotateCmd::Key { key, reason, ticket, dry_run } } => rotate_key(&env, &key, &reason, ticket, dry_run || command_spec::dry_run::latched()),
@@ -128,7 +137,7 @@ pub fn run(cli: Cli) -> R<u8> {
 
 // ── test ref ────────────────────────────────────────────────────────
 
-fn test_ref(env: &Env, input: &str, reason: &str, job_id: Option<String>, job_kind: Option<String>, json: bool) -> R<u8> {
+pub(crate) fn test_ref(env: &Env, input: &str, reason: &str, job_id: Option<String>, job_kind: Option<String>, hold_pid: u32, json: bool) -> R<u8> {
     let r = SecretRef::parse_any(input)?;
     let backends = env.backends()?;
     let b = backends.resolve(r.backend())?;
@@ -170,14 +179,30 @@ fn test_ref(env: &Env, input: &str, reason: &str, job_id: Option<String>, job_ki
     };
     let rule = format!("rule {}", allowed.rule);
     out.push(("policy", format!("allowed by {rule}")));
+    // a dynamic credential is tested by its lease: made, recorded, the value
+    // dropped, revoked at once — or held by the process --hold-pid names
+    let mut said = "the value was read and dropped — never shown".to_string();
     let res = match driver(env, &b) {
-        Ok(d) => pollster::block_on(d.probe(&r, &ctx)),
+        Ok(d) => {
+            let res = if d.dynamic(&r) {
+                crate::leases::probe_dynamic(env, &d, &r, &ctx, hold_pid, &rule).map(|(line, detail)| {
+                    out.push(("lease", line));
+                    said = detail;
+                })
+            } else if hold_pid != 0 {
+                Err(SafeError::InvalidRef { reference: r.canonical(), why: "--hold-pid holds the lease of a dynamic credential — this reference is a static secret".into() })
+            } else {
+                pollster::block_on(d.probe(&r, &ctx))
+            };
+            crate::leases::end_session(env, &d, &ctx);
+            res
+        }
         Err(e) => Err(e),
     };
     match res {
         Ok(()) => {
             audit(env, ev.result("ok", &rule))?;
-            finish(&mut out, "readable", "the value was read and dropped — never shown".into());
+            finish(&mut out, "readable", said);
             Ok(0)
         }
         Err(e) => {
@@ -243,7 +268,7 @@ fn check_access(
 
 /// What a planned driver will do (design §4), shown until it is built.
 fn planned_caps(kind: &str) -> (SecretCaps, KeyCaps) {
-    let s = |dynamic, pam| SecretCaps { get: true, dynamic, pam_checkout: pam, store: false };
+    let s = |dynamic, pam| SecretCaps { get: true, dynamic, pam_checkout: pam, store: false, list: false, versions: false };
     let none = SecretCaps::default();
     let k = |wrap, generate, rotate, destroy, versions| KeyCaps { wrap, generate, rotate, destroy, versions };
     match kind {
@@ -266,6 +291,8 @@ fn show_capabilities(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
     let mut rows = Vec::new();
     for b in &list {
         let (status, secrets, keys) = match driver(env, b) {
+            // the bao driver's secrets plane is built; its keys plane (Transit) is not
+            Ok(d) if b.kind == "bao" => ("built — the secrets plane; the keys plane (Transit) is not built yet".to_string(), d.capabilities(), KeyCaps::default()),
             Ok(d) => ("built".to_string(), d.capabilities(), KeyCaps::default()),
             Err(SafeError::Refused(_)) => ("refused in this production build".to_string(), SecretCaps { get: true, store: true, ..Default::default() }, KeyCaps::default()),
             Err(SafeError::NotBuilt { phase, .. }) => {
@@ -299,10 +326,15 @@ fn show_capabilities(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
 
 // ── render manifest ─────────────────────────────────────────────────
 
+/// What a login needs in OpenBao beside its paths to keep leases: renew and
+/// revoke by lease id, and a held login by its accessor.
+const LEASE_PATHS: &[&str] = &["sys/leases/renew", "sys/leases/revoke", "auth/token/renew-accessor", "auth/token/revoke-accessor"];
+
 /// OpenBao / Vault capabilities an operation needs on its path.
 fn bao_capabilities(op: Operation) -> &'static [&'static str] {
     match op {
         Operation::Get | Operation::Probe | Operation::Lease | Operation::Checkout => &["read"],
+        Operation::List => &["list", "read"],
         Operation::Store => &["create", "update"],
         Operation::Renew | Operation::Revoke | Operation::Checkin => &["update"],
         Operation::GenerateDek | Operation::Unwrap | Operation::Rewrap | Operation::Rotate => &["update"],
@@ -368,6 +400,18 @@ fn render_manifest(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
                     for c in bao_capabilities(*o) {
                         if !caps.contains(c) {
                             caps.push(c);
+                        }
+                    }
+                }
+                // a principal that takes or keeps leases renews and revokes them by id — and the
+                // login that took them by its accessor (docs/md/leases.md: what the owners grant)
+                // (a rule without `operations` implies them only where its path can name a dynamic credential)
+                let names_leases = if rule.operations.is_empty() { path.contains("/creds/") } else { ops.iter().any(|o| matches!(o, Operation::Lease | Operation::Renew | Operation::Revoke)) };
+                if kind == "bao" && names_leases {
+                    for path in LEASE_PATHS {
+                        let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default().entry(path.to_string()).or_default();
+                        if !caps.contains(&"update") {
+                            caps.push("update");
                         }
                     }
                 }
@@ -444,7 +488,9 @@ fn set_secret(env: &Env, input: &str, reason: &str, dry: bool) -> R<u8> {
             buf.pop();
         }
     }
-    match pollster::block_on(d.store(&r, Secret::from_zeroizing(buf), &ctx)) {
+    let stored = pollster::block_on(d.store(&r, Secret::from_zeroizing(buf), &ctx));
+    crate::leases::end_session(env, &d, &ctx);
+    match stored {
         Ok(()) => {
             audit(env, ev.result("ok", &format!("rule {}", allowed.rule)))?;
             println!("stored {} in {} ({})", r.canonical(), b.id, b.kind);
@@ -479,7 +525,8 @@ fn rotate_key(env: &Env, input: &str, reason: &str, ticket: Option<String>, dry:
     // no keys-plane driver is built in Phase 0: the backend's kind says when
     let phase = match kind_status(&b.kind) {
         Some(Status::Planned(p)) => p.to_string(),
-        _ => "the keys plane of this kind is not built — key drivers come with Phase 1 (bao Transit) and Phase 3 (kmip, pkcs11)".into(),
+        _ if b.kind == "bao" => "the bao driver's keys plane (Transit: wrap, generate, rotate) is not built yet — its secrets plane is".into(),
+        _ => "the keys plane of this kind is not built — key drivers come with bao Transit and Phase 3 (kmip, pkcs11)".into(),
     };
     let (_, caps) = planned_caps(&b.kind);
     println!("rotate key {}", k.canonical());
@@ -567,7 +614,7 @@ mod command_tests {
         let d = tempfile::tempdir().unwrap();
         let cfg = d.path().join("cfg");
         std::fs::create_dir_all(&cfg).unwrap();
-        std::fs::write(cfg.join("backends.yaml"), "backends:\n  dev:\n    kind: file\n  bao:\n    kind: bao\n").unwrap();
+        std::fs::write(cfg.join("backends.yaml"), "backends:\n  dev:\n    kind: file\n  bao:\n    kind: bao\n    address: http://127.0.0.1:1\n    token_env: SAFE_U_NO_TOKEN\n    timeout: 2\n  conjur:\n    kind: conjur\n").unwrap();
         std::fs::write(
             cfg.join("policy.yaml"),
             format!(
@@ -605,9 +652,9 @@ mod command_tests {
     fn test_ref_reads_a_reference_unseen_and_audits_the_attempt() {
         let (_d, env) = estate();
         std::env::set_var("SAFE_U_PASS", "hunter2");
-        assert_eq!(code(test_ref(&env, "env:SAFE_U_PASS", "unit", None, None, true)), 0, "a legacy env reference, allowed by rule 2");
-        assert_eq!(code(test_ref(&env, "safe://bao/kv/x#p", "unit", None, None, false)), 3, "no rule: refused");
-        assert_eq!(code(test_ref(&env, "hunter2", "unit", None, None, false)), 2, "a value is no reference");
+        assert_eq!(code(test_ref(&env, "env:SAFE_U_PASS", "unit", None, None, 0, true)), 0, "a legacy env reference, allowed by rule 2");
+        assert_eq!(code(test_ref(&env, "safe://bao/kv/x#p", "unit", None, None, 0, false)), 3, "no rule: refused");
+        assert_eq!(code(test_ref(&env, "hunter2", "unit", None, None, 0, false)), 2, "a value is no reference");
         assert!(audit_lines(&env) >= 2, "every attempt is in the audit");
         let t = std::fs::read_to_string(env.ao_data.join("state/safe/audit.jsonl")).unwrap();
         assert!(!t.contains("hunter2\""), "the secret never reaches the audit");
@@ -620,7 +667,9 @@ mod command_tests {
         assert_eq!(code(set_secret(&env, "safe://dev/app/db#password", "unit", true)), 0, "the dry run reads no value and says so");
         assert!(!env.ao_data.join("state/safe/file/dev/app").exists(), "nothing stored");
         std::fs::write(env.config_dir.join("policy.yaml"), "policy:\n  - refs: \"safe://*/*\"\n    operations: [store]\n").unwrap();
-        assert_eq!(code(set_secret(&env, "safe://bao/kv/x#p", "unit", false)), 2, "a vault does not take values from AO");
+        assert_eq!(code(set_secret(&env, "safe://conjur/kv/x#p", "unit", false)), 2, "a driver not built stores nothing");
+        // an OpenBao KV store is written (a rule names store): the dry run checks, asks no server
+        assert_eq!(code(set_secret(&env, "safe://bao/kv/x#p", "unit", true)), 0, "the bao driver stores; the dry run reads no value");
     }
 
     // tests: show capabilities
@@ -647,7 +696,7 @@ mod command_tests {
         let (_d, env) = estate();
         assert_eq!(list_events(&env, None, None, true).unwrap(), 0, "no audit yet: none");
         for _ in 0..2 {
-            let _ = test_ref(&env, "safe://bao/kv/x#p", "unit", None, None, false);
+            let _ = test_ref(&env, "safe://bao/kv/x#p", "unit", None, None, 0, false);
         }
         assert_eq!(list_events(&env, Some("safe://bao/*"), None, true).unwrap(), 0);
         let f = env.ao_data.join("state/safe/audit.jsonl");

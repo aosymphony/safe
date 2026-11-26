@@ -2,7 +2,11 @@
 # §2.3): what safe does with the outside system for ITS purpose (AO holds
 # references, never secrets — a reference is resolved through the product the
 # estate put behind the backend).
-# Only the manifest rendering is built; the driver safe-drv-bao is Phase 1.
+# The secrets plane of the driver safe-drv-bao is built and proven against an
+# OpenBao 2.7.3 in a container (specs/test/e2e/openbao-e2e.sh); its keys plane
+# (Transit) is not built; the manifest is rendered, never applied. The part as
+# a whole is therefore `partial`. No OpenBao runs on the nodes: where it runs
+# and who holds its unseal keys is the estate's decision.
 # Checked by `aoex prvd check`. `version` is this PART's own version; `state`
 # is the maturity of the code — live = proven against the product, partial =
 # built and proven against a stand-in or by unit tests only, stub = code not
@@ -10,29 +14,30 @@
 provider: openbao
 title: OpenBao
 vendor: the OpenBao project (Linux Foundation)
-what: "the open-source secrets manager (a fork of HashiCorp Vault) — the policies AO needs in it are rendered from AO's access policy; its driver (KV, database secrets, Transit keys) is declared, not built"
+what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 secrets read, written, listed and versioned and dynamic database credentials leased through its HTTP API (token or AppRole login, namespaces, TLS against a named CA), their leases tracked, renewed and revoked; the policies AO needs in it rendered from AO's access policy; Transit keys declared, not built"
 class: secrets
-version: 0.1.0
+version: 0.2.0
 state: partial
 licence: Proprietary
-docs: [docs/md/drivers.md]
+docs: [docs/md/drivers.md, docs/md/leases.md]
 contributes:
+  - point: safe.secret-backend@1
+    name: bao
+    load: builtin
+    crate: safe-drv-bao
+    operations: [get, store, list, versions, lease, renew, revoke]
+    state: live
+    note: "lib/drv-bao: KV v2 (one field read; a field written as a new version with check-and-set, the other fields kept; names below a path; versions) and the database secrets engine (a dynamic account leased, renewed and revoked by lease id); token and AppRole login (the AppRole token ended by the command that obtained it), namespace header, TLS on fndn-tls with ca_file as the only trust anchor; a sealed server, a refusal of OpenBao's policy and a refused login are clean failures without data. Live: specs/test/e2e/openbao-e2e.sh (scenario openbao-live) against OpenBao 2.7.3 in a container — integrated Raft storage on disk, initialised and unsealed by the script, PostgreSQL 16 behind the database engine, PostgreSQL asked whether a revoked account is gone; with the workflow engine's binary a step logs in to PostgreSQL with its dynamic account and the account is gone when the step ended. Not proven: a cluster and a leader change, HashiCorp Vault, database engines beside PostgreSQL, KV version 1. Not built: certificate and JWT logins"
   - point: safe.manifest@1
     name: bao
     load: builtin
     crate: aoex-safe
     operations: [render]
     state: partial
-    note: "cli/src/ops.rs render manifest: for a backend of kind bao, `openbao_policies` per principal (paths as AO references them — a KV v2 mount inserts /data/, a + is one segment — with the capabilities each operation needs) derived from policy.yaml — unit-tested and shown by the example of the manifest; never applied by AO, no OpenBao was asked"
-  - point: safe.secret-backend@1
-    name: bao
-    load: builtin
-    crate: safe-drv-bao
-    state: planned
-    note: "Phase 1: secrets get and lease (KV, database secrets) — the crate safe-drv-bao does not exist; a backend of kind bao is shown by `show capabilities` as planned and `set secret safe://bao/…` is refused (a vault takes no value from AO)"
+    note: "cli/src/ops.rs render manifest: for a backend of kind bao, `openbao_policies` per principal (paths as AO references them — a KV v2 mount inserts /data/, a + is one segment — with the capabilities each operation needs, and sys/leases/renew, sys/leases/revoke, auth/token/renew-accessor, auth/token/revoke-accessor for a principal that takes dynamic credentials) derived from policy.yaml — unit-tested and shown by the example of the manifest; never applied by AO, and the live test's OpenBao policy is written by hand, not from this rendering"
   - point: safe.key-backend@1
     name: bao
     load: builtin
     crate: safe-drv-bao
     state: planned
-    note: "Phase 1: Transit keys — wrap, generate, rotate, destroy, versions; not built, `aoex safe rotate key --dry-run` reports what a rotation would do and that the real run would be refused"
+    note: "Transit keys — wrap, generate, rotate, destroy, versions; not built: `aoex safe show capabilities` shows no key capability for a bao backend and `aoex safe rotate key --dry-run` reports what a rotation would do and that the real run would be refused"

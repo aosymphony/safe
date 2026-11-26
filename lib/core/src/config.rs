@@ -8,8 +8,11 @@
 //!   dev:                 # safe://dev/...
 //!     kind: file         # development only: systemd-creds encrypted files
 //!   bao:
-//!     kind: bao          # OpenBao / HashiCorp Vault (Phase 1)
+//!     kind: bao          # OpenBao (safe-drv-bao)
 //!     address: https://bao.aomation.net:8200
+//!     ca_file: /etc/pki/ao/bao-ca.pem
+//!     role_id_file: /etc/credstore/ao/bao-role-id
+//!     secret_id_file: /etc/credstore/ao/bao-secret-id
 //! ```
 //!
 //! Built in, never configured: `env` (`env:NAME`) and `plain`
@@ -46,7 +49,7 @@ pub const KINDS: &[(&str, Status, &str)] = &[
     ("env", Status::Built, "a variable of the process environment — legacy env:NAME (prvd-conn)"),
     ("plain", Status::Built, "a file of mode 0600 — legacy file:/path (prvd-conn)"),
     ("vault-kv", Status::Built, "a prvd vault connection's KV v2 store — legacy vault: (aoex-prvd secret read)"),
-    ("bao", Status::Planned("Phase 1: OpenBao / HashiCorp Vault (KV, database secrets, Transit)"), "OpenBao and HashiCorp Vault (safe-drv-bao)"),
+    ("bao", Status::Built, "OpenBao (safe-drv-bao): KV v2 and dynamic database credentials over its HTTP API — token or AppRole login, namespaces, TLS against a named CA"),
     ("cyberark-ccp", Status::Planned("Phase 3: bank backends"), "CyberArk Central Credential Provider (safe-drv-cyberark-ccp)"),
     ("conjur", Status::Planned("Phase 3: bank backends"), "CyberArk Conjur / Secrets Manager (safe-drv-conjur)"),
     ("kmip", Status::Planned("Phase 3: bank backends"), "KMIP key managers (safe-drv-kmip)"),

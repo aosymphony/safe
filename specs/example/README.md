@@ -1,10 +1,10 @@
 # SAFE examples
 
-What ships under `specs/example`: one runnable workflow per example (`wf/`) and the stand-in vault they use (`fixtures/`). This page is what the GUI's examples documents window shows for the safe family.
+What ships under `specs/example`: one runnable workflow per example (`wf/`) and the stand-in vault and stand-in OpenBao they use (`fixtures/`). This page is what the GUI's examples documents window shows for the safe family.
 
 - Every example runs in its own sandbox: `AO_HOME`, `AO_DATA`, `HOME`, safe's configuration directory and prvd's connections directory are directories of the run.
 - Every secret value is a random value made by the run (`openssl rand`) and is gone with it; no example file holds a value.
-- The only network an example uses is a stand-in vault on `127.0.0.1` that the example starts and stops itself.
+- The only network an example uses is a stand-in vault or a stand-in OpenBao on `127.0.0.1` that the example starts and stops itself.
 - Backends, accounts and names are fictitious: `bao.example.net`, `svc:ao-prot-worker`, alice, bob, `CHG-1042`.
 - An example that reports a command's dry run names its variable `DRY_RUN_FLAG`: a variable `DRY_RUN: 'true'` makes the workflow engine dry-run the example itself (its steps listed, not run).
 
@@ -20,10 +20,11 @@ scripts/aoex.sh safe example check-access-fail-closed
 
 | Example | Command | What it shows |
 |---|---|---|
-| `test-ref-safe` | `test ref` | `safe://<backend>/<path>#<field>`: the development driver (store, then readable), an OpenBao whose driver is not built yet (unsupported, exit 2), an unknown backend |
+| `test-ref-safe` | `test ref` | `safe://<backend>/<path>#<field>`: the development driver (store, then readable), a Conjur whose driver is not built yet (unsupported, exit 2), an unknown backend |
 | `test-ref-env` | `test ref` | `env:NAME`: the canonical form, readable, the value never shown or audited; not set (exit 1); no rule (exit 3) |
 | `test-ref-file` | `test ref` | `file:/path`: readable at mode 0600, refused at 0644, a relative path malformed |
 | `test-ref-vault` | `test ref` | `vault:<connection>/<path>#<field>` through a prvd vault connection against a stand-in KV v2 vault; a missing field and a missing path |
+| `test-ref-openbao` | `test ref` | an OpenBao backend (stand-in): a KV v2 field through an AppRole login; a dynamic database credential leased and revoked at once, or held by a process; OpenBao's own refusal; a sealed OpenBao |
 | `test-ref-malformed` | `test ref` | what is no reference (exit 2, with the reason); a pasted value is not echoed |
 | `scan-secret-values` | `test ref` | the secret scanner (the fleet gate `check-secret-values`) on a scratch checkout: three values found, replaced by references, the scan clean, the reference readable |
 
@@ -42,7 +43,12 @@ scripts/aoex.sh safe example check-access-fail-closed
 | Example | Command | What it shows |
 |---|---|---|
 | `set-secret` | `set secret` | a development secret from stdin: dry run, store, encrypted at rest, refused stores |
+| `list-secrets` | `list secrets` | the names below a path of an OpenBao KV v2 store: folders and secrets, text and JSON, never a value; nothing there, refused, a backend that cannot list |
+| `show-secret` | `show secret` | the versions of a KV v2 secret; `set secret` writes a field as a new version and keeps the others; never a value |
 | `rotate-key-dry-run` | `rotate key` | a key rotation as a dry run: described, or refused by the policy; the real run not built yet (exit 2) |
+| `list-leases` | `list leases` | the lease ledger: a held dynamic credential and its login as table, JSON, gauges and line protocol; the consumer ends — unrevoked, exit 1; revoked, closed |
+| `renew-leases` | `renew leases` | the tracker's pass: nothing due, a dry run, a renewal; the consumer ends — the alert once per lease, then the pass revokes |
+| `revoke-lease` | `revoke lease` | an operator's revocation: a dry run, by short name, by job, by ended consumers; no such lease, nothing named, refused by the policy |
 | `list-events` | `list events` | the hash-chained audit: all, by pattern, by date, JSON; a removed line found (exit 1) |
 | `info` | `info` | what safe is and which commands are built, text and JSON |
 | `docs` | `docs` | the family's documents, one of them by name, an unknown name refused |
@@ -59,6 +65,14 @@ scripts/aoex.sh safe example check-access-fail-closed
 - `serve DIR [--mount secret] [--ttl S]`: a HashiCorp Vault / OpenBao KV version 2 server on `127.0.0.1` (an ephemeral port) answering `GET /v1/<mount>/data/<path>` from `DIR/kv.json` to requests that carry the token of `DIR/token`.
 - The token and the secret are written by the example at run time; the stand-in writes `DIR/url` and `DIR/pid` and ends by itself after `--ttl` seconds.
 
+## The fixture — `fixtures/openbao-stand-in.py`
+
+- `serve DIR [--ttl S] [--lease-ttl S]`: a stand-in OpenBao on `127.0.0.1` (an ephemeral port) for what safe's `bao` driver asks: an AppRole login (`DIR/role-id`, `DIR/secret-id`), a KV v2 mount `kv` with versions and check-and-set (seeded from `DIR/kv.json`), dynamic accounts at `database/creds/<role>` with leases, `sys/leases/renew|revoke`, a token's renewal and revocation by its accessor, and a sealed state (`DIR/sealed`).
+- A token revoked takes its leases with it, as OpenBao does.
+- `DIR/state.json` says what an example checks: the live accounts and tokens, how often each lease was revoked, the renewals.
+- It writes `DIR/url` and `DIR/pid` and ends by itself after `--ttl` seconds; it logs no request and no value.
+- The same journeys against a real OpenBao: `specs/test/e2e/openbao-e2e.sh` (the scenario `openbao-live`).
+
 ## What depends on the host
 
 - `set-secret` and `test-ref-safe` use the development driver: it needs `systemd-creds --user` (the examples skip without it) and is closed in a production build, where the examples show that refusal (exit 3) and stop.
@@ -66,5 +80,6 @@ scripts/aoex.sh safe example check-access-fail-closed
 
 ## Not covered
 
-- The vault drivers (OpenBao, CyberArk, Conjur, KMIP, PKCS#11): not built yet; the examples show their "not built yet" answers.
+- A real OpenBao: the examples use the stand-in; the real one is the scenario `openbao-live`.
+- The vault drivers CyberArk, Conjur, KMIP, PKCS#11: not built yet; the examples show their "not built yet" answers.
 - A secret read inside a job by a worker (the value handed over): the command line never gets a value, so no example can show one.

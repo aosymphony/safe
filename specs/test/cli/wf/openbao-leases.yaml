@@ -1,0 +1,141 @@
+# AO workflow — scenario: openbao-leases
+#
+# THE OPENBAO DRIVER AND THE LEASE TRACKER through the command line, against
+# the stand-in OpenBao of specs/example/fixtures/openbao-stand-in.py on the
+# loopback (the same journey against a real OpenBao: the scenario
+# openbao-live). A scratch estate with a backend of kind bao (AppRole login);
+# a KV v2 secret is written from stdin (a new version), tested unseen, its
+# folder listed, its versions shown; a dynamic database credential is leased
+# and revoked at once; then held by a consumer process — listed, in the
+# gauges, renewed by the pass; the consumer ends without revoking — the
+# alert (list leases exits 1, one audit event per lease), cleared by revoke
+# lease; the pass alone revokes what the next consumer leaves; a sealed
+# OpenBao is a clean failure. No value in any output, the audit or the ledger,
+# and no login of AO left at the end.
+name: openbao-leases
+description: |-
+  Scenario: an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret; a dynamic credential leased and revoked, held and renewed, left unrevoked (the alert), revoked by an operator and by the pass; sealed; no value anywhere, no login left.
+runner: shell
+kinds: [cli, failure]
+variables:
+  WORK: ''   # the scratch for captures. Required.
+  REPO: ''   # this checkout (the stand-in lies in it). The case runner exports it.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey-fake
+tasks:
+- name: a-scratch-estate-and-the-stand-in
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    command -v python3 >/dev/null || { echo "no python3 — the stand-in OpenBao cannot run — SKIP"; exit 77; };
+    mkdir -p "${WORK}/bao" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    ( umask 077; echo role-sc-1 > "${WORK}/bao/role-id"; echo sid-sc-value-1 > "${WORK}/bao/secret-id";
+    echo '{"ao/app/db": {"username": "svc-ao", "password": "kv-sc-value-1"}, "ao/net/sw1": {"community": "kv-sc-value-2"}}' > "${WORK}/bao/kv.json" );
+    { setsid python3 "${REPO}/specs/example/fixtures/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 --lease-ttl 60 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/bao/url" && break; sleep 0.2; done; test -s "${WORK}/bao/url";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' "    address: $(cat "${WORK}/bao/url")" "    role_id_file: ${WORK}/bao/role-id" "    secret_id_file: ${WORK}/bao/secret-id" > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n'
+    'policy:'
+    '  - refs: "safe://bao/kv/ao/*"'
+    '    operations: [probe, store, list]'
+    '  - refs: "safe://bao/kv/ao"'
+    '    operations: [list]'
+    '  - refs: "safe://bao/database/creds/ao-ro"'
+    '    operations: [probe, renew, revoke]'
+    '  - refs: "safe://bao/auth/*"'
+    '    operations: [revoke]'
+    > "${AO_HOME}/config/safe/policy.yaml";
+    aoex safe show capabilities bao > "${WORK}/caps.txt";
+    grep -q 'secrets  get, lease, store, list, versions' "${WORK}/caps.txt"
+- name: the-kv-store-written-tested-listed-versioned
+  depends_on: [a-scratch-estate-and-the-stand-in]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    printf 'kv-sc-value-3\n' | aoex safe set secret 'safe://bao/kv/ao/app/db#password' > "${WORK}/set.txt";
+    grep -q 'stored safe://bao/kv/ao/app/db#password in bao (bao)' "${WORK}/set.txt";
+    aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/test.txt";
+    grep -q '^result  *readable' "${WORK}/test.txt";
+    aoex safe test ref 'safe://bao/kv/ao/app/db#username' > "${WORK}/test2.txt";
+    grep -q '^result  *readable' "${WORK}/test2.txt";
+    rc=0; aoex safe test ref 'safe://bao/kv/ao/app/db#serial' > "${WORK}/nofield.txt" || rc=$?;
+    test "$rc" -eq 1 && grep -q 'not-found' "${WORK}/nofield.txt";
+    aoex safe list secrets safe://bao/kv/ao > "${WORK}/names.txt";
+    test "$(tr '\n' ' ' < "${WORK}/names.txt")" = "app/ net/ ";
+    aoex safe show secret safe://bao/kv/ao/app/db > "${WORK}/versions.txt";
+    grep -q '^ *2 .*current' "${WORK}/versions.txt" && grep -q '^ *1 ' "${WORK}/versions.txt";
+    rc=0; aoex safe show secret safe://bao/kv/other/x > "${WORK}/refused.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/refused.txt";
+    rc=0; aoex safe list secrets safe://bao/kv/ao/none > "${WORK}/none.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 1 && grep -q 'not found' "${WORK}/none.txt"
+- name: a-dynamic-credential-leased-held-renewed
+  depends_on: [the-kv-store-written-tested-listed-versioned]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    state() { python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s["accounts"], s["tokens"])' "${WORK}/bao/state.json"; };
+    aoex safe test ref safe://bao/database/creds/ao-ro > "${WORK}/dyn.txt";
+    grep -q 'revoked at once' "${WORK}/dyn.txt"; test "$(state)" = "0 0";
+    { setsid sleep 120 >/dev/null 2>&1 < /dev/null & echo $! > "${WORK}/consumer.pid"; };
+    aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(cat "${WORK}/consumer.pid")" --job-id run-1 --job-kind prot.backup > "${WORK}/held.txt";
+    grep -q "held by pid $(cat "${WORK}/consumer.pid")" "${WORK}/held.txt"; test "$(state)" = "1 1";
+    aoex safe list leases > "${WORK}/leases.txt";
+    grep -q 'dynamic .*safe://bao/database/creds/ao-ro .*job run-1' "${WORK}/leases.txt" && grep -q 'token .*safe://bao/auth/approle' "${WORK}/leases.txt";
+    aoex safe list leases --emit gauges > "${WORK}/gauges.json";
+    python3 -c 'import json,sys; g=json.load(open(sys.argv[1])); assert (g["safe.leases.held"], g["safe.leases.near_expiry"], g["safe.leases.unrevoked"]) == (2, 1, 0), g' "${WORK}/gauges.json";
+    aoex safe list leases --emit lines > "${WORK}/lines.txt";
+    grep -q '^safe_lease_seconds_left,lease=' "${WORK}/lines.txt";
+    aoex safe renew leases > "${WORK}/notdue.txt";
+    grep -q '^renewed 0, revoked 0' "${WORK}/notdue.txt";
+    aoex safe renew leases --before-seconds 3600 --dry-run > "${WORK}/dry.txt" 2>&1;
+    grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt";
+    aoex safe renew leases --before-seconds 3600 > "${WORK}/renew.txt";
+    grep -q '^renewed 2, revoked 0' "${WORK}/renew.txt"
+- name: the-consumer-ends-the-alert-and-the-revocation
+  depends_on: [a-dynamic-credential-leased-held-renewed]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    state() { python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s["accounts"], s["tokens"])' "${WORK}/bao/state.json"; };
+    gone() { for i in $(seq 30); do s="$(ps -o stat= -p "$1" 2>/dev/null | cut -c1)"; test -z "$s" -o "$s" = Z && return 0; sleep 0.1; done; };
+    kill "$(cat "${WORK}/consumer.pid")"; gone "$(cat "${WORK}/consumer.pid")";
+    rc=0; aoex safe list leases > "${WORK}/unrevoked.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 1 && grep -q 'unrevoked  *dynamic' "${WORK}/unrevoked.txt";
+    rc=0; aoex safe renew leases --revoke-ended false > "${WORK}/alert.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 1 && grep -q 'left unrevoked: the consumer' "${WORK}/alert.txt";
+    rc=0; aoex safe renew leases --revoke-ended false > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1;
+    aoex safe list events > "${WORK}/events.txt";
+    test "$(grep -c ' unrevoked ' "${WORK}/events.txt")" -eq 2;
+    test "$(state)" = "1 1";
+    aoex safe revoke lease --ended --dry-run > "${WORK}/revdry.txt" 2>&1;
+    grep -q 'DRY RUN: nothing changed' "${WORK}/revdry.txt"; test "$(state)" = "1 1";
+    aoex safe revoke lease --ended --reason "the consumer died" > "${WORK}/revoke.txt";
+    grep -q '2 of 2 lease(s) revoked' "${WORK}/revoke.txt"; test "$(state)" = "0 0";
+    aoex safe list leases > "${WORK}/clear.txt";
+    grep -q '^no open lease' "${WORK}/clear.txt";
+    { setsid sleep 120 >/dev/null 2>&1 < /dev/null & echo $! > "${WORK}/consumer2.pid"; };
+    aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(cat "${WORK}/consumer2.pid")" --job-id run-2 > "${WORK}/held2.txt";
+    kill "$(cat "${WORK}/consumer2.pid")"; gone "$(cat "${WORK}/consumer2.pid")";
+    aoex safe renew leases > "${WORK}/pass.txt";
+    grep -q '^renewed 0, revoked 2, unrevoked found 2' "${WORK}/pass.txt"; test "$(state)" = "0 0";
+    rc=0; aoex safe revoke lease 0000dead > "${WORK}/nolease.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 1 && grep -q 'not found' "${WORK}/nolease.txt"
+- name: sealed-and-nothing-left
+  depends_on: [the-consumer-ends-the-alert-and-the-revocation]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    touch "${WORK}/bao/sealed";
+    rc=0; aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/sealed.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 1 && grep -q 'OpenBao is sealed' "${WORK}/sealed.txt";
+    rm "${WORK}/bao/sealed";
+    aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/unsealed.txt";
+    grep -q '^result  *readable' "${WORK}/unsealed.txt";
+    aoex safe list events > "${WORK}/events.txt";
+    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF "$v" "${AO_DATA}" "${WORK}"/*.txt "${WORK}"/*.json; done;
+    test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tokens"])' "${WORK}/bao/state.json")" = 0;
+    kill "$(cat "${WORK}/bao/pid")" 2>/dev/null || true
