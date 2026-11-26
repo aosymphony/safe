@@ -23,7 +23,7 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data`) gets 
 | `service-key` | `$AO_DATA/ao/service/<name>.key` | op/user (the engine taking its service session) | `…/service/<name>#key` | `service/<name>.key.ref` | move |
 | `session-key` | `$AO_DATA/ao/session.key`, `access.key` | every family's session and step-token check | `…/user/<name>#key` (base64) | `session.key.ref`, `access.key.ref` — loaded at start | move |
 | `ctpl-jwt-secret` | `$AO_DATA/ctpl/jwt.secret` | ctpl | `…/ctpl#jwt` | `jwt.secret.ref` — loaded at start | move |
-| `platform-credentials` | `$AO_HOME/config/vvft/credentials/<host>_<port>.env` | vvft | `…/vvft/credentials/<name>#env` | — | held: vvft reads the file by its path (§6) |
+| `platform-credentials` | `$AO_HOME/config/vvft/credentials/<host>_<port>.env`, the estate store's `$AO_DATA/cephfs/estate/vvft/credentials/<host>_<port>.env` — each `PASSWORD=` and `TOKEN=` line | vvft | `…/vvft/credentials/<host>_<port>#<KEY>` | `<KEY>_ref=safe://…` on the line itself (§6) | move |
 | `tls-key` | `$AO_DATA/ao/tls/client-ca.key`, `$AO_DATA/<family>/fgui/tls/*.key` | the TLS stack | — | — | stays: moves to FreeIPA/certmonger, not into a KV store |
 | `break-glass` | `$AO_DATA/ao/break-glass*` | op/user's break-glass login | — | — | stays: it must work while the store is down |
 
@@ -51,6 +51,7 @@ For each `move`, in this order:
    | service-key | `aoex user check service-account --service-account <name>` | exit 0: the store's key matches the account's record |
    | session-key | `aoex user check keys --output json` | the key it loaded has the file's fingerprint |
    | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
+   | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
 
    `--verify store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
@@ -61,8 +62,8 @@ For each `move`, in this order:
 
 ## 3. The second pass and the way back
 
-- `--remove-old`: for every moved item of the journals whose line (or reference file) still names the reference, the store's value is compared with the file's; equal, the file is overwritten and removed; otherwise it is kept and said so. A reference file that names the file as its fallback (`fallback: file`) keeps it.
-- `--back`: every line of the journals put back and every reference file removed (newest run first); a file that was removed is written again from the store (0600, as its family writes it: a key's bytes, a service key and ctpl's secret without a newline); the values stay in the store.
+- `--remove-old`: for every moved item of the journals whose line (or reference file) still names the reference, the store's value is compared with the file's; equal, the file is overwritten and removed; otherwise it is kept and said so. A reference file that names the file as its fallback (`fallback: file`) keeps it. A vvft credentials line has no old file: its value left the `.env` when the line was rewritten, the `.env` stays with its other lines.
+- `--back`: every line of the journals put back and every reference file removed (newest run first); a file that was removed is written again from the store (0600, as its family writes it: a key's bytes, a service key and ctpl's secret without a newline); a vvft credentials line is written again as `KEY=<the store's value>`; the values stay in the store.
 - Both take `--dry-run` and `--kind` (only the items of those kinds).
 
 ## 4. The logins
@@ -91,5 +92,10 @@ For each `move`, in this order:
 
 ## 6. vvft's platform credentials
 
-- Held: vvft reads `$AO_HOME/config/vvft/credentials/<host>_<port>.env` (`KEY=value` lines) by its path.
-- The change that moves them (op/vvft): each secret line as a reference — `<KEY>_ref: safe://bao/kv/ao/vvft/credentials/<host>_<port>#<KEY>` in the `.env`, or one reference per platform in vvft's registry — resolved through `command_spec::safe_ref::resolve(reference, "vvft", …)` when vvft reads the platform; then `platform-credentials` reads `READS_SAFE` in `KINDS` and the plan writes those lines.
+- A platform's credentials are a `KEY=value` file (0600): `$AO_HOME/config/vvft/credentials/<host>_<port>.env`, in an estate the store's `vvft/credentials/<host>_<port>.env`.
+- A key's value may be a reference instead: `<KEY>_ref=safe://bao/kv/ao/vvft/credentials/<host>_<port>#<KEY>` (also read as `<KEY>_ref: safe://…`) for `USER`, `PASSWORD`, `TOKEN_ID`, `TOKEN`.
+- vvft resolves each reference through `command_spec::safe_ref::resolve(reference, "vvft", …)` when it reaches the platform (a VM's act, `verify platform`, `list vms`); the value stays in memory. A list of the platforms resolves nothing: it says how many keys are by reference.
+- A key given both by value and by reference, or a reference that is no `safe://` one, is refused, naming the key.
+- `move secrets` moves the secret lines, `PASSWORD` and `TOKEN`, one item each; `USER` and `TOKEN_ID` name the login and stay values (a reference written by hand is read).
+- The value is on the line itself: the plan and the journal name the line as `KEY=<the value>`, never the value; the line is rewritten only while it still holds the value that was stored.
+- `import platforms` copies a `.env` line by line: a reference line stays a reference, nothing is resolved.

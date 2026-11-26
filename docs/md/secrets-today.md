@@ -63,7 +63,7 @@ Each line is one step; a step changes the family named in it.
 - The break-glass password and authenticator stay offline and outside OpenBao: break-glass must work while OpenBao is down.
 - wfen credentials and a step's `env:` take `safe://bao/…` references as they take every `safe://` reference today ([references.md](references.md) §3); `vault:` keeps working, as the same reference.
 - prvd connection files accept a safe reference in `<field>_ref` (`password_ref: safe://bao/kv/ao/connections/<type>/<name>#password`).
-- vvft's platform credentials are held until vvft reads a reference per platform ([moves.md](moves.md) §6).
+- vvft's platform credentials move line by line: vvft reads `<KEY>_ref=safe://…` in a platform's `.env` ([moves.md](moves.md) §6).
 
 ### 4.3 Bootstrap material on the nodes
 

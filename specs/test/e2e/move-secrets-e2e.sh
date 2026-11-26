@@ -115,7 +115,7 @@ SVC_HASH=$(printf '%s' "$SVC_KEY" | sha256sum | cut -c1-64)
   head -c 32 /dev/urandom > "$AO_DATA/ao/access.key"
   head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$AO_DATA/ctpl/jwt.secret"
   echo k > "$AO_DATA/ao/tls/client-ca.key"
-  echo 'PVE_TOKEN=mv-e2e-pve-value' > "$AO_HOME/config/vvft/credentials/pve1_8006.env"
+  printf '%s\n' 'TOKEN_ID=ao@pve!vvft' 'TOKEN=mv-e2e-pve-value' > "$AO_HOME/config/vvft/credentials/pve1_8006.env"
 )
 printf '%s\n' 'name: db-loader' 'description: the loader password' "ref: file:$AO_HOME/config/secrets/db-loader" > "$AO_HOME/config/wfen/credentials/db-loader.yaml"
 printf '%s\n' 'host: h1.example.net' 'user: u' "password_file: $AO_HOME/config/secrets/h1" > "$AO_HOME/config/connections/ssh/h1.yaml"
@@ -125,7 +125,7 @@ printf '%s\n' 'providers:' '  - name: kc' '    kind: keycloak' '    base_url: ht
 printf '%s\n' '[[services]]' 'name = "wfen"' 'roles = ["operator"]' "key = \"$SVC_HASH\"" 'issued = 1' > "$AO_DATA/ao/users.toml"
 chmod 0600 "$AO_DATA/ao/users.toml"
 # the values a check looks for anywhere (never to be found)
-VALUES=(mv-e2e-loader-value mv-e2e-h1-value mv-e2e-prot-h2-value mv-e2e-idp-value "$SVC_KEY" "$(cat "$AO_DATA/ctpl/jwt.secret")" "$(base64 -w0 < "$AO_DATA/ao/session.key")" "$(base64 -w0 < "$AO_DATA/ao/access.key")")
+VALUES=(mv-e2e-pve-value mv-e2e-loader-value mv-e2e-h1-value mv-e2e-prot-h2-value mv-e2e-idp-value "$SVC_KEY" "$(cat "$AO_DATA/ctpl/jwt.secret")" "$(base64 -w0 < "$AO_DATA/ao/session.key")" "$(base64 -w0 < "$AO_DATA/ao/access.key")")
 # the tree as it was, byte for byte
 snapshot() { ( cd "$WORK" && find appl data -path data/state -prune -o -path appl/config/safe -prune -o -type f -print0 | sort -z | xargs -0 sha256sum ); }
 snapshot > "$WORK/out/before.sum"
@@ -150,16 +150,16 @@ printf '%s\n' "$out" > "$WORK/out/keys.before.json"
 # ── 1. the plan ─────────────────────────────────────────────────────────
 mv_ --dry-run > "$WORK/out/plan.txt" 2>&1 || fail "the dry run: $(tail -5 "$WORK/out/plan.txt")"
 plan=$(cat "$WORK/out/plan.txt")
-want_plan="DRY RUN: nothing changed — 8 to move, 1 held, 1 stay outside"
+want_plan="DRY RUN: nothing changed — 9 to move, 0 held, 1 stay outside"
 grep -qF "$want_plan" <<<"$plan" || fail "the plan does not say '$want_plan': $(head -3 <<<"$plan")"
 for l in "+ password_ref: safe://bao/kv/ao/connections/ssh/h1#password" "+ password_ref: safe://bao/kv/ao/connections/ssh/h2#password" \
   "+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret" "service/wfen.key.ref (new, 0600)" "+ ref: safe://bao/kv/ao/user/session#key" \
-  "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "op/vvft"; do
+  "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "+ TOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN" "- TOKEN=<the value>"; do
   grep -qF -- "$l" <<<"$plan" || fail "the plan lacks: $l"
 done
 snapshot | cmp -s - "$WORK/out/before.sum" || fail "the dry run changed a file"
 test ! -e "$AO_DATA/state/safe/moves" || fail "a dry run kept a journal"
-say "the plan: every line that changes, vvft held with its change, nothing written"
+say "the plan: every line that changes (vvft's credentials line by line), nothing written"
 
 # ── 2. a consumer that cannot read the reference: everything put back ────
 rc=0; AO_AOEX_BIN="$WORK/bin/old-consumers" aoex safe move secrets --via bao-migrate "${KINDS[@]}" > "$WORK/out/old.txt" 2>&1 || rc=$?
@@ -179,7 +179,7 @@ for r in ao/service/wfen.key.ref ao/session.key.ref ao/access.key.ref; do
   test "$(stat -c %a "$AO_DATA/$r")" = 600 || fail "$r is not 0600"
 done
 again=$(mv_ --dry-run 2>&1)
-grep -qF "$((1 - HAVE_CTPL)) to move, 1 held, 1 stay outside, $((N + 1)) moved already" <<<"$again" || fail "a second plan: $(head -1 <<<"$again")"
+grep -qF "$((2 - HAVE_CTPL)) to move, 0 held, 1 stay outside, $((N + 1)) moved already" <<<"$again" || fail "a second plan: $(head -1 <<<"$again")"
 say "moved: $((N + 1)) items, each read back by its consumer through safe's resolver"
 
 # ── 4. the consumers on their own, from the store ───────────────────────

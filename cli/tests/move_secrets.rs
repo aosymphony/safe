@@ -30,6 +30,7 @@ const S3: &str = "mv-value-s3-archive-3";
 const IDP: &str = "mv-value-idp-ao-fleet-5";
 const SVC: &str = "mv-value-svc-key-wfen-9";
 const JWT: &str = "mv-value-jwt-0123456789abcdef0123456789abcdef";
+const PVE: &str = "mv-value-pve-token-4";
 const SESSION: [u8; 32] = [0xa7; 32];
 const ACCESS: [u8; 32] = [0x3c; 32];
 
@@ -52,6 +53,8 @@ case "$1 $2 $3" in
 ' "$s" "$a" ;;
   "ctpl check jwt-secret") printf '{"fingerprint":"%s"}
 ' "$(res "$(refof "$AO_DATA/ctpl/jwt.secret.ref")" | tr -d '[:space:]' | fp)" ;;
+  "vvft list platforms") printf '{"platforms":[{"uri":"proxmox://pve1:8006","credentials":"%s"}]}\n' "$AO_HOME/config/vvft/credentials/pve1_8006.env" ;;
+  "vvft verify platform") [ "$5" = proxmox://pve1:8006 ] && res "$(sed -n 's/^TOKEN_ref=//p' "$AO_HOME/config/vvft/credentials/pve1_8006.env")" >/dev/null ;;
   *) echo "no such consumer: $*" >&2; exit 2 ;;
 esac
 "#;
@@ -95,7 +98,7 @@ impl Estate {
             std::fs::set_permissions(data.join("ao").join(f), std::fs::Permissions::from_mode(0o600)).unwrap();
         }
         put(&data.join("ctpl/jwt.secret"), JWT, 0o600);
-        put(&home.join("config/vvft/credentials/pve1_8006.env"), "PVE_TOKEN=x\n", 0o600);
+        put(&home.join("config/vvft/credentials/pve1_8006.env"), &format!("TOKEN_ID=ao@pve!vvft\nTOKEN={PVE}\n"), 0o600);
         put(&dir.path().join("bin/aoex-ok"), CONSUMER, 0o755);
         put(&dir.path().join("bin/aoex-old"), "#!/bin/sh\necho 'aoex wfen: the bao driver is not built yet' >&2\nexit 2\n", 0o755);
         Some(Estate { dir, server })
@@ -179,14 +182,14 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets", "--dry-run"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("DRY RUN: nothing changed — 7 to move, 1 held"), "{t}");
+    assert!(t.contains("DRY RUN: nothing changed — 8 to move, 0 held"), "{t}");
     assert!(t.contains("would move") && t.contains("- ref: file:") && t.contains("+ ref: safe://bao/kv/ao/wfen/credentials/db-loader#value"), "{t}");
     assert!(t.contains("+ secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key"), "{t}");
     assert!(t.contains("+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"), "{t}");
     assert!(t.contains("service/wfen.key.ref (new, 0600)") && t.contains("+ ref: safe://bao/kv/ao/service/wfen#key"), "{t}");
     assert!(t.contains("session.key.ref (new, 0600)") && t.contains("+ encoding: base64"), "{t}");
     assert!(t.contains("+ ref: safe://bao/kv/ao/ctpl#jwt"), "{t}");
-    assert!(t.contains("held") && t.contains("platform-credentials") && t.contains("op/vvft"), "{t}");
+    assert!(t.contains("- TOKEN=<the value>") && t.contains("+ TOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN"), "{t}");
     assert!(t.contains("break-glass material stays outside the store"), "{t}");
     assert_eq!(files(&e), all_before, "a dry run changes nothing");
     assert!(!data.join("state/safe/moves").exists(), "a dry run keeps no journal");
@@ -195,7 +198,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets"], "aoex-old");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(1), "{t}");
-    assert!(t.contains("the consumer cannot read it") && t.contains("the configuration is put back") && t.contains("0 moved, 7 failed"), "{t}");
+    assert!(t.contains("the consumer cannot read it") && t.contains("the configuration is put back") && t.contains("0 moved, 8 failed"), "{t}");
     assert_eq!(files(&e), all_before, "every line and reference file as before");
 
     // one kind first: only it moves
@@ -208,7 +211,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("6 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    assert!(t.contains("7 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
     let conn = std::fs::read_to_string(e.home().join("config/connections/s3/archive.yaml")).unwrap();
     assert!(conn.contains("secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key") && !conn.contains("secret_key_file"), "{conn}");
     assert!(std::fs::read_to_string(data.join("ao/identity.yaml")).unwrap().contains("    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"));
@@ -216,10 +219,14 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert_eq!(std::fs::read_to_string(data.join("ao/access.key.ref")).unwrap(), "ref: safe://bao/kv/ao/user/access#key\nencoding: base64\n");
     assert_eq!(std::fs::metadata(data.join("ao/session.key.ref")).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::read_to_string(data.join("ctpl/jwt.secret.ref")).unwrap(), "ref: safe://bao/kv/ao/ctpl#jwt\n");
+    // vvft's credentials: the value's line names the store, the file keeps its other lines and its mode
+    let pve = std::fs::read_to_string(e.home().join("config/vvft/credentials/pve1_8006.env")).unwrap();
+    assert_eq!(pve, "TOKEN_ID=ao@pve!vvft\nTOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN\n");
+    assert_eq!(std::fs::metadata(e.home().join("config/vvft/credentials/pve1_8006.env")).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(src.exists() && data.join("ao/session.key").exists(), "the old files stay until --remove-old");
     // a second run finds them moved
     let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
-    assert!(t.contains("0 to move, 1 held, 0 stay outside, 7 moved already"), "{t}");
+    assert!(t.contains("0 to move, 0 held, 0 stay outside, 8 moved already"), "{t}");
 
     // the second pass, one kind: only its file goes
     let o = e.run(&["move", "secrets", "--remove-old", "--kind", "service-key"], "aoex-ok");
@@ -236,7 +243,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     }
     // moved already, by their reference files alone
     let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
-    assert!(t.contains("7 moved already"), "{t}");
+    assert!(t.contains("8 moved already"), "{t}");
 
     // back: every line again, every file again from the store (0600, the same bytes)
     let t = text(&e.run(&["move", "secrets", "--back", "--dry-run"], "aoex-ok"));
@@ -252,7 +259,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     // never a value: not in the journals, not in the audit
     let all = e.everything();
     assert!(all.contains("move secrets") && all.contains("resolved for test"), "the audit records the moves and the consumers' reads");
-    for v in [VALUE, S3, IDP, SVC, JWT] {
+    for v in [VALUE, S3, IDP, SVC, JWT, PVE] {
         assert!(!all.contains(v), "a value in the journal or the audit");
     }
     use base64::Engine as _;
