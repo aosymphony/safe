@@ -13,18 +13,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 5 cases in 5 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 6 cases in 6 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 1 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 1 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
 | unit tests | `#[test]` in the crates' `src/` | 84 |
 | integration tests | `#[test]` in the crates' `tests/` | 14 |
+| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 4 |
+| unit tests | `#[test]` in the crates' `src/` | 92 |
+| integration tests | `#[test]` in the crates' `tests/` | 13 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 14 | 13 | 0 |
+| `aoex-safe` | 22 | 13 | 0 |
 | `safe-audit` | 5 | 0 | 0 |
 | `safe-core` | 26 | 0 | 0 |
 | `safe-drv-bao` | 8 | 1 | 0 |
@@ -66,7 +69,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list leases` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list leases` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 | `list secrets` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
-| `list secrets` | unit | `aoex-safe` `list_secrets_needs_a_rule_and_a_backend_that_lists` | test | list secrets needs a rule and a backend that lists |
+| `list secrets` | cli | `secrets-inventory` | asserted | list secrets (the inventory) — every kind, ok · too open · missing · dangling reference · not checked · root-held, a 0000 key listed unopened, the filters, no value in an answer, nothing written. |
+| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_has_every_kind_and_every_check_state` | test | list secrets inventory has every kind and every check state |
+| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_carries_no_value` | test | list secrets inventory carries no value |
+| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_never_opens_a_secret_file` | test | list secrets inventory never opens a secret file |
+| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_lists_a_mode_0000_file` | test | list secrets inventory lists a mode 0000 file |
+| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_filters_and_their_vocabulary` | test | list secrets inventory filters and their vocabulary |
+| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_of_an_absent_root_says_so` | test | list secrets inventory of an absent root says so |
+| `list secrets` | unit | 1 more in `aoex-safe` | test | |
 | `list secrets` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `list secrets` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |

@@ -10,7 +10,8 @@ The command line never shows a value.
 | `aoex safe show capabilities [BACKEND]` | every backend (configured, built in, prvd vault connections), its kind, its driver's status in this build, its capabilities | 0 |
 | `aoex safe render manifest [--backend B]` | what AO needs inside each backend, from the policy; OpenBao policies per principal for `bao` and `vault-kv` | 0 |
 | `aoex safe set secret <REFERENCE>` | store a value read from stdin: the development driver, or one field of an OpenBao KV v2 secret (a new version); every other kind is written by its owners | 0 stored · 1 backend failure · 2 not this kind · 3 refused |
-| `aoex safe list secrets <REFERENCE>` | the names directly below a path of a store that can list (OpenBao KV v2); a name ending in `/` is a folder; no value | 0 · 1 nothing there or backend failure · 2 cannot list · 3 refused |
+| `aoex safe list secrets [--kind K] [--check C] [--family F] [--output json]` | THE INVENTORY: every secret AO knows of on this node and in the estate store, one row each — name, kind, where, backend, owner:mode, changed, used by, check, last access; metadata only, a secret file is stat-ed and never opened ([secrets-today.md](secrets-today.md) §5) | 0 · 2 an unknown kind or check |
+| `aoex safe list secrets <REFERENCE>` | the names directly below a path of a store that can list (OpenBao KV v2); a name ending in `/` is a folder; no value | 0 · 1 nothing there or backend failure · 2 cannot list (or a filter given with a reference) · 3 refused |
 | `aoex safe show secret <REFERENCE>` | the versions of one secret: written when, deleted, destroyed, current; no value | 0 · 1 not there or backend failure · 2 no versions · 3 refused |
 | `aoex safe list leases` | the lease ledger: each dynamic credential and login AO holds, its status, time left and consumer; `--emit gauges` and `--emit lines` for monitoring | 0 · 1 a lease is unrevoked or expired (table and JSON) |
 | `aoex safe renew leases` | one pass of the lease tracker: renew what a living consumer holds, raise the alert for and revoke what an ended consumer left, close what expired | 0 · 1 a renewal or revocation failed, or an unrevoked lease was left standing |
@@ -25,7 +26,7 @@ The command line never shows a value.
 
 | parameter | commands | meaning |
 |---|---|---|
-| `REFERENCE` | test ref, check access, set secret, list secrets, show secret | a reference in any form ([references.md](references.md)) |
+| `REFERENCE` | test ref, check access, set secret, list secrets, show secret | a reference in any form ([references.md](references.md)); list secrets without one lists the inventory |
 | `LEASE_NAME` | revoke lease | a lease's short name in the ledger (a prefix that names one lease), or its id |
 | `KEY_REFERENCE` | rotate key | a key reference: `safe://<backend>/<path>`, no field |
 | `--operation` | check access | the operation asked (default `get`) |
@@ -48,6 +49,10 @@ The command line never shows a value.
 | `--dry-run` | set secret, rotate key, renew leases, revoke lease | report, change nothing |
 | `--backend` | render manifest | one backend |
 | `--since` | list events | from this date or time on |
+| `--kind` | list secrets | the inventory: one kind — `ao-key` · `service-key` · `tls-key` · `idp-client` · `platform-credential` · `connection-field` · `wfen-credential` · `safe-store` · `node-service` |
+| `--check` | list secrets | the inventory: one check — `ok` · `too-open` · `missing` · `dangling` · `root-held` · `not-checked` |
+| `--family` | list secrets | the inventory: the secrets one family uses |
+| `--output` | list secrets | `text` (default) · `json` |
 | `--json` | test ref, check access, show capabilities, render manifest, list events, list leases, list secrets, show secret, renew leases | JSON instead of text |
 | `--config-dir` | every command | the configuration directory (`AO_SAFE_CONFIG_DIR`) |
 

@@ -6,8 +6,9 @@
 # Columns:  NAME  TIER  SCRIPT-OR-WORKFLOW [KEY=VALUE…]
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
-dev-secret        single        wf/dev-secret.yaml
-info-docs         single        wf/info-docs.yaml
-openbao-leases    journey-fake  wf/openbao-leases.yaml
-openbao-live      journey       wf/openbao-live.yaml
-reference-policy  single        wf/reference-policy.yaml
+dev-secret         single        wf/dev-secret.yaml
+info-docs          single        wf/info-docs.yaml
+openbao-leases     journey-fake  wf/openbao-leases.yaml
+openbao-live       journey       wf/openbao-live.yaml
+reference-policy   single        wf/reference-policy.yaml
+secrets-inventory  single        wf/secrets-inventory.yaml
