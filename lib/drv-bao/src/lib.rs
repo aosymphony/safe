@@ -27,6 +27,12 @@
 //! tracker keeps the token's accessor as a lease of the same consumer),
 //! and the token's maximum time to live bounds the credential's.
 //!
+//! THE MEMBERS: `address` is the server; `fallback_addresses` (a list) are
+//! the other members of the same cluster. A request that cannot reach a
+//! member, or that a member answers 503 (sealed, no leader), goes to the
+//! next one; the driver stays with the member that answered. A login's
+//! token is the cluster's, so it is valid at every member.
+//!
 //! THE TRANSPORT: `https://` with AO's TLS provider (fndn-tls: aws-lc-rs,
 //! the hybrid post-quantum key exchange first); with `ca_file` ONLY the
 //! certificates of that file are trusted (a private CA pins the server),
@@ -92,6 +98,8 @@ pub enum RoleId {
 pub struct BaoConfig {
     /// `https://bao.example.net:8200` (no trailing slash)
     pub address: String,
+    /// the cluster's other members, asked in this order when `address` cannot answer
+    pub fallbacks: Vec<String>,
     pub namespace: Option<String>,
     pub ca_file: Option<PathBuf>,
     pub auth: Auth,
@@ -152,12 +160,20 @@ impl BaoConfig {
     pub fn from_settings(id: &str, c: &BackendConfig) -> Result<BaoConfig> {
         let bad = |why: String| SafeError::Config { at: format!("backends.{id}"), why };
         let address = text(c, "address").ok_or_else(|| bad("a bao backend names its `address` (https://host:8200)".into()))?.trim_end_matches('/').to_string();
-        if address.starts_with("http://") {
-            if !loopback(&address) {
-                return Err(bad(format!("address {address}: clear text is accepted for the loopback only — use https:// (and ca_file for a private CA)")));
+        let check = |a: &str, k: &str| -> Result<()> {
+            if a.starts_with("http://") {
+                if !loopback(a) {
+                    return Err(bad(format!("{k} {a}: clear text is accepted for the loopback only — use https:// (and ca_file for a private CA)")));
+                }
+            } else if !a.starts_with("https://") {
+                return Err(bad(format!("{k} {a}: https://host:port")));
             }
-        } else if !address.starts_with("https://") {
-            return Err(bad(format!("address {address}: https://host:port")));
+            Ok(())
+        };
+        check(&address, "address")?;
+        let fallbacks: Vec<String> = names(c, "fallback_addresses", &[]).into_iter().map(|a| a.trim_end_matches('/').to_string()).filter(|a| *a != address).collect();
+        for a in &fallbacks {
+            check(a, "fallback_addresses:")?;
         }
         let token = source(id, c, "token")?;
         let secret_id = source(id, c, "secret_id")?;
@@ -179,6 +195,7 @@ impl BaoConfig {
         };
         Ok(BaoConfig {
             address,
+            fallbacks,
             namespace: text(c, "namespace").map(|n| n.trim_matches('/').to_string()).filter(|n| !n.is_empty()),
             ca_file: text(c, "ca_file").map(PathBuf::from),
             auth,
@@ -213,6 +230,8 @@ pub struct BaoBackend {
     cfg: BaoConfig,
     agent: ureq::Agent,
     session: Mutex<Option<Session>>,
+    /// the member asked first: 0 = `address`, n = `fallbacks[n-1]` (the last one that answered)
+    member: std::sync::atomic::AtomicUsize,
 }
 
 /// An HTTP agent for OpenBao: AO's TLS provider; `ca_file`'s certificates
@@ -286,7 +305,7 @@ impl BaoBackend {
 
     pub fn with_config(id: &str, cfg: BaoConfig) -> Result<BaoBackend> {
         let agent = agent(id, &cfg)?;
-        Ok(BaoBackend { id: id.to_string(), cfg, agent, session: Mutex::new(None) })
+        Ok(BaoBackend { id: id.to_string(), cfg, agent, session: Mutex::new(None), member: std::sync::atomic::AtomicUsize::new(0) })
     }
 
     pub fn config(&self) -> &BaoConfig {
@@ -316,9 +335,51 @@ impl BaoBackend {
         Err(bad(format!("`{mount}` is no mount this backend knows (kv_mounts: {}; database_mounts: {})", self.cfg.kv_mounts.join(", "), self.cfg.database_mounts.join(", "))))
     }
 
-    /// One request; the answer's status and body (the body in a zeroising buffer).
+    /// The members in the order they are asked: the one that answered last first.
+    fn members(&self) -> Vec<&str> {
+        let all: Vec<&str> = std::iter::once(self.cfg.address.as_str()).chain(self.cfg.fallbacks.iter().map(String::as_str)).collect();
+        let first = self.member.load(std::sync::atomic::Ordering::Relaxed) % all.len();
+        all[first..].iter().chain(all[..first].iter()).copied().collect()
+    }
+
+    /// The member that answers now (the address a request went to last).
+    pub fn current_member(&self) -> String {
+        self.members()[0].to_string()
+    }
+
+    /// One request; the answer's status and body (the body in a zeroising
+    /// buffer). A member that cannot be reached, or answers 503 (sealed, no
+    /// leader), is passed over for the next one; the last answer counts.
     fn send(&self, method: &str, path: &str, body: Option<&str>, token: Option<&str>) -> Result<(u16, Zeroizing<Vec<u8>>)> {
-        let url = format!("{}/v1/{}", self.cfg.address, path);
+        let members = self.members();
+        let mut last = None;
+        for (i, base) in members.iter().enumerate() {
+            let more = i + 1 < members.len();
+            match self.send_to(base, method, path, body, token) {
+                Ok((503, _)) if more => {
+                    last = Some(Err(self.err(format!("{method} {base}/v1/{}: 503", path.split('?').next().unwrap_or(path)))));
+                    continue;
+                }
+                Err(e) if more => {
+                    last = Some(Err(e));
+                    continue;
+                }
+                answer => {
+                    if answer.is_ok() {
+                        let all: Vec<&str> = std::iter::once(self.cfg.address.as_str()).chain(self.cfg.fallbacks.iter().map(String::as_str)).collect();
+                        if let Some(n) = all.iter().position(|a| a == base) {
+                            self.member.store(n, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                    return answer;
+                }
+            }
+        }
+        last.unwrap_or_else(|| Err(self.err("no member to ask")))
+    }
+
+    fn send_to(&self, base: &str, method: &str, path: &str, body: Option<&str>, token: Option<&str>) -> Result<(u16, Zeroizing<Vec<u8>>)> {
+        let url = format!("{base}/v1/{path}");
         let mut req = ureq::http::Request::builder().method(method).uri(&url).header("X-Vault-Request", "true");
         if let Some(ns) = &self.cfg.namespace {
             req = req.header("X-Vault-Namespace", ns);

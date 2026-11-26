@@ -126,6 +126,7 @@ dependencies = [
  "command-spec",
  "libc",
  "pollster",
+ "prvd-conn",
  "safe-audit",
  "safe-core",
  "safe-drv-bao",

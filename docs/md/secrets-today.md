@@ -51,8 +51,9 @@ Each line is one step; a step changes the family named in it.
 
 ### 4.2 With OpenBao (Phase 1)
 
-- The driver for it is built (`safe-drv-bao`, [drivers.md](drivers.md) §3); no OpenBao runs on the nodes — whether one does, and who holds its unseal keys, is an open decision.
-- The OpenBao cluster on ao01–ao03 is the backend `bao`; AO's own secrets move under `safe://bao/kv/ao/…`.
+- The driver for it is built (`safe-drv-bao`, [drivers.md](drivers.md) §3); it names its node's member first and the other members after it (`fallback_addresses`).
+- The cluster on ao01–ao03 is installed, initialised and backed up by op/ao's node kit (`fleet/nodes/install/openbao-*.sh`, op/ao `docs/md/openbao.md`): three Raft members, Shamir 3 of 5 with five holders, the root token revoked after the bootstrap.
+- It is the backend `bao`; AO's own secrets move under `safe://bao/kv/ao/…` with `aoex safe move secrets` ([moves.md](moves.md)): what a consumer reads by reference moves, the rest is held until its family reads one.
 - Service account keys: `$AO_DATA/ao/service/<name>.key` → `safe://bao/kv/ao/service/<name>#key`; op/user writes the key through safe, the engine reads it at start (a worker read, audited).
 - Session and access keys: kept in OpenBao and loaded into memory at service start (a verification never waits on the vault); rotation becomes a rotation in OpenBao with the old key listed until its tokens expire.
 - Identity client secrets: `identity.yaml` takes `client_secret_ref: safe://bao/kv/ao/idp/keycloak#ao-fleet` beside `client_secret_file`; `keycloak-node.sh` writes the generated secrets to OpenBao instead of `/root/keycloak/`.
@@ -63,8 +64,8 @@ Each line is one step; a step changes the family named in it.
 
 ### 4.3 Bootstrap material on the nodes
 
-- The one credential that reaches OpenBao (design §6) is node-local bootstrap material; until FreeIPA issues client certificates it is an AppRole secret id.
-- It is kept as a systemd credential encrypted with the host key: `systemd-creds encrypt` into `/etc/credstore.encrypted/`, handed over by `LoadCredentialEncrypted=` — not a plaintext file.
+- The one credential that reaches OpenBao (design §6) is node-local bootstrap material; until FreeIPA issues client certificates it is an AppRole secret id: one role per node (`ao-node-<node>`, bound to its address and the loopback), the secret id handed over wrapped (single use) and unwrapped on the node into `$AO_HOME/config/secrets/openbao/secret-id` (0600, the application owner).
+- Next, it is kept as a systemd credential encrypted with the host key: `systemd-creds encrypt` into `/etc/credstore.encrypted/`, handed over by `LoadCredentialEncrypted=` to the units — the command line (`aoex` as the application owner) then needs its own way to the login.
 - TPM2 binding is not available on ao01–ao03 (`systemd-analyze has-tpm2`: `partial`); host-key encryption keeps a copied file unreadable off the node.
 - Pomerium's secrets in `/etc/credstore/pomerium/` move the same way to encrypted credentials (`LoadCredentialEncrypted=`).
 - RustFS's keys move to OpenBao (`safe://bao/kv/ao/rustfs#secret-key`) and reach the service as an encrypted credential.
