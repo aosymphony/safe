@@ -429,7 +429,7 @@ commands:
             help: |-
               The application home to look in (empty = $AO_HOME)
             type: path
-            value: HOME
+            value: HOME_ARG
           data:
             help: |-
               The application data to look in (empty = $AO_DATA)

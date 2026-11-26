@@ -577,7 +577,7 @@ pub enum MoveCmd {
         #[arg(long = "kind", value_name = "KIND")]
         kinds: Vec<String>,
         /// The application home to look in (empty = $AO_HOME).
-        #[arg(long, value_name = "HOME")]
+        #[arg(long, value_name = "HOME_ARG")]
         home: Option<PathBuf>,
         /// The application data to look in (empty = $AO_DATA).
         #[arg(long, value_name = "DATA")]
