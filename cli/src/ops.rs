@@ -666,7 +666,7 @@ fn list_events(env: &Env, pattern: Option<&str>, since: Option<&str>, json: bool
 fn gen_specs_cli(out: &Path) -> R<()> {
     use clap::CommandFactory;
     let cmd = command_spec::clap_bridge::with_policy(Cli::command(), "safe");
-    let spec = command_spec::clap_bridge::dump(&cmd, "safe", "aoex-safe", false);
+    let spec = command_spec::clap_bridge::dump_with_steps(&cmd, "safe", "aoex-safe", crate::STEPS).map_err(|e| SafeError::Io { at: out.display().to_string(), message: e })?;
     let head = "\
 # `safe` — CLI surface spec: the valid commands at every level (a
 # level's children live under its `commands:` wrapper) and every

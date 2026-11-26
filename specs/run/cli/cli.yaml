@@ -424,11 +424,13 @@ commands:
             value: VIA
           kind:
             help: |-
-              Only these kinds (repeat; empty = every kind):
-              wfen-credential · connection-secret ·
+              Only these kinds (repeat; empty = every kind but
+              access-key): wfen-credential · connection-secret ·
               idp-client-secret · service-key · session-key ·
-              platform-credentials · ctpl-jwt-secret · tls-key ·
-              break-glass
+              access-key (moved only when named: every process that
+              checks a step token would log in to the store to load
+              it) · platform-credentials · ctpl-jwt-secret ·
+              tls-key · break-glass
             type: string
             value: KIND
             repeatable: true
@@ -592,8 +594,11 @@ commands:
     about: |-
       Resolve: ref — read one reference for a family that consumes
       it (its own key or secret), the value onto a pipe — never a
-      terminal
+      terminal. A STEP (`STEPS`), not a command: no card, not in
+      --help — a run of it as a card would put the value into the
+      engine's step output
     compiled: true
+    step: true
     commands:
       ref:
         about: |-
@@ -616,6 +621,7 @@ commands:
           newline added. Refused when stdout is a terminal. Exit 0, 1 the
           store failed or has no such secret, 2 usage, 3 refused by
           policy.
+        step: true
         parameters:
           family:
             help: |-
@@ -778,7 +784,6 @@ commands:
             - renew leases
             - revoke lease
             - move secrets
-            - resolve ref
             - info
             - docs
           name:
@@ -890,13 +895,6 @@ commands:
             - before-seconds
             - revoke-ended
             - json
-          resolve ref:
-            about: |-
-              Read one reference for its consumer: the value onto a pipe,
-              never a terminal
-            parameters:
-            - family
-            - reason
           revoke lease:
             about: |-
               Revoke a lease at its backend now: one lease, a job's leases, or

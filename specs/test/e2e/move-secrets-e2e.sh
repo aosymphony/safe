@@ -138,8 +138,8 @@ printf '%s\n' '#!/bin/sh' \
   'exec aoex "$@"' > "$WORK/bin/consumers"
 printf '%s\n' '#!/bin/sh' 'echo "aoex: this consumer reads no safe:// reference" >&2' 'exit 2' > "$WORK/bin/old-consumers"
 chmod 0755 "$WORK/bin/consumers" "$WORK/bin/old-consumers"
-KINDS=(--kind wfen-credential --kind connection-secret --kind service-key --kind session-key)
-N=6   # wfen 1, connections 2, service 1, session + access 2
+KINDS=(--kind wfen-credential --kind connection-secret --kind service-key --kind session-key --kind access-key)
+N=6   # wfen 1, connections 2, service 1, session 1, access 1 (named: it moves only when asked for)
 if [ "$HAVE_CTPL" = 1 ]; then KINDS+=(--kind ctpl-jwt-secret); N=7; else say "ctpl is not installed here: its secret is not moved"; fi
 mv_() { AO_AOEX_BIN="$WORK/bin/consumers" aoex safe move secrets --via bao-migrate "$@"; }
 
@@ -150,11 +150,11 @@ printf '%s\n' "$out" > "$WORK/out/keys.before.json"
 # ── 1. the plan ─────────────────────────────────────────────────────────
 mv_ --dry-run > "$WORK/out/plan.txt" 2>&1 || fail "the dry run: $(tail -5 "$WORK/out/plan.txt")"
 plan=$(cat "$WORK/out/plan.txt")
-want_plan="DRY RUN: nothing changed — 8 to move, 1 held, 1 stay outside"
+want_plan="DRY RUN: nothing changed — 7 to move, 2 held, 1 stay outside"
 grep -qF "$want_plan" <<<"$plan" || fail "the plan does not say '$want_plan': $(head -3 <<<"$plan")"
 for l in "+ password_ref: safe://bao/kv/ao/connections/ssh/h1#password" "+ password_ref: safe://bao/kv/ao/connections/ssh/h2#password" \
   "+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret" "service/wfen.key.ref (new, 0600)" "+ ref: safe://bao/kv/ao/user/session#key" \
-  "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "op/vvft"; do
+  "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "op/vvft" "moved only with --kind access-key"; do
   grep -qF -- "$l" <<<"$plan" || fail "the plan lacks: $l"
 done
 snapshot | cmp -s - "$WORK/out/before.sum" || fail "the dry run changed a file"
@@ -171,6 +171,7 @@ say "a consumer that cannot read: $N items, every line and reference file put ba
 # ── 3. the move, each item read by its consumer ─────────────────────────
 mv_ "${KINDS[@]}" > "$WORK/out/move.txt" 2>&1 || fail "the move: $(grep -E 'failed|refused' "$WORK/out/move.txt" | head -5)"
 grep -q "$N moved, 0 failed" "$WORK/out/move.txt" || fail "the move: $(tail -2 "$WORK/out/move.txt")"
+grep -q 'WARNING: the access key moves' "$WORK/out/move.txt" || fail "the access key moved without its warning"
 mv_ --kind idp-client-secret --verify store > "$WORK/out/move-idp.txt" 2>&1 || fail "the identity provider's secret: $(tail -3 "$WORK/out/move-idp.txt")"
 grep -q '1 moved, 0 failed' "$WORK/out/move-idp.txt" || fail "the identity provider's secret did not move"
 grep -q '^password_ref: safe://bao/kv/ao/connections/ssh/h1#password$' "$AO_HOME/config/connections/ssh/h1.yaml" || fail "h1 is not rewritten"

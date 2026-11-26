@@ -113,7 +113,10 @@ pub enum Top {
         cmd: MoveCmd,
     },
     /// Resolve: ref — read one reference for a family that consumes it (its
-    /// own key or secret), the value onto a pipe — never a terminal.
+    /// own key or secret), the value onto a pipe — never a terminal. A STEP
+    /// (`STEPS`), not a command: no card, not in --help — a run of it as a
+    /// card would put the value into the engine's step output.
+    #[command(hide = true)]
     Resolve {
         #[command(subcommand)]
         cmd: ResolveCmd,
@@ -583,8 +586,10 @@ pub enum MoveCmd {
         /// login bao-migrate); empty = the destination's own.
         #[arg(long, value_name = "VIA")]
         via: Option<String>,
-        /// Only these kinds (repeat; empty = every kind): wfen-credential ·
+        /// Only these kinds (repeat; empty = every kind but access-key): wfen-credential ·
         /// connection-secret · idp-client-secret · service-key · session-key ·
+        /// access-key (moved only when named: every process that checks a
+        /// step token would log in to the store to load it) ·
         /// platform-credentials · ctpl-jwt-secret · tls-key · break-glass.
         #[arg(long = "kind", value_name = "KIND")]
         kinds: Vec<String>,
@@ -641,7 +646,7 @@ pub enum ResolveCmd {
     /// stdout, as stored, no newline added. Refused when stdout is a
     /// terminal. Exit 0, 1 the store failed or has no such secret, 2 usage,
     /// 3 refused by policy.
-    #[command(name = "ref")]
+    #[command(name = "ref", hide = true)]
     Ref {
         /// The reference (safe://<backend>/<path>#<field>, or a legacy form).
         #[arg(value_name = "REFERENCE")]
@@ -655,6 +660,12 @@ pub enum ResolveCmd {
         what: String,
     },
 }
+
+/// THE STEPS (ao-ao docs/md/steps.md): compiled subcommands that are no
+/// commands of their own — kept in the spec as `step: true`, never given a
+/// card. `resolve ref` hands a value to the program that started it; as a
+/// card its value would land in the engine's step output.
+pub(crate) const STEPS: &[&str] = &["resolve", "resolve ref"];
 
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry

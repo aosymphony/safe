@@ -50,6 +50,8 @@ pub(crate) struct Kind {
     pub(crate) note: &'static str,
     /// it must never move (the store must not be its only copy)
     pub(crate) stays: bool,
+    /// moved only when named (`--kind <name>`): without it, held with this why
+    pub(crate) opt_in: &'static str,
 }
 
 /// THE KINDS (secrets-today.md §1–§2), in the order they are listed.
@@ -60,6 +62,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "connection-secret",
@@ -67,6 +70,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "idp-client-secret",
@@ -74,6 +78,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "service-key",
@@ -81,13 +86,23 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "session-key",
-        consumer: "every family's session and step-token check (session.key.ref, access.key.ref — loaded at start)",
+        consumer: "every family's session check (session.key.ref — loaded at start)",
         reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
+    },
+    Kind {
+        name: "access-key",
+        consumer: "every family's step-token check (access.key.ref — loaded at each process's start)",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: ACCESS_KEY_COST,
     },
     Kind {
         name: "platform-credentials",
@@ -95,6 +110,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: &[],
         note: "vvft reads the KEY=value file by its path — follow-up (op/vvft): a platform's credentials as safe references (`<KEY>_ref: safe://bao/kv/ao/vvft/credentials/<host>_<port>#<KEY>` in its .env, or one reference per platform in vvft's registry) resolved through command_spec::safe_ref::resolve; then KINDS reads it",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "ctpl-jwt-secret",
@@ -102,6 +118,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: READS_SAFE,
         note: "",
         stays: false,
+        opt_in: "",
     },
     Kind {
         name: "tls-key",
@@ -109,6 +126,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: &[],
         note: "a TLS private key is read by the TLS stack from a file — it moves to FreeIPA/certmonger (design §6), not into a KV store",
         stays: true,
+        opt_in: "",
     },
     Kind {
         name: "break-glass",
@@ -116,6 +134,7 @@ pub(crate) const KINDS: &[Kind] = &[
         reads: &[],
         note: "break-glass must work while the store is down — it stays offline and outside it (secrets-today §4.2)",
         stays: true,
+        opt_in: "",
     },
 ];
 
@@ -123,9 +142,13 @@ pub(crate) const KINDS: &[Kind] = &[
 /// safe resolves a static secret of.
 const READS_SAFE: &[&str] = &["file", "env", "plain", "vault-kv", "bao"];
 
+/// THE ACCESS KEY'S COST: every aoex process that checks a step token loads
+/// it — moved, each one logs in to the store and writes an audit line.
+const ACCESS_KEY_COST: &str = "moved only with --kind access-key: every aoex process that checks a step token (the dispatcher, each family command) would then log in to the store and write a line of safe's audit to load it";
+
 /// A binary key: stored base64 (the reference file says `encoding: base64`).
 fn binary(kind: &str) -> bool {
-    kind == "session-key"
+    kind == "session-key" || kind == "access-key"
 }
 
 pub(crate) fn kind(name: &str) -> Option<&'static Kind> {
@@ -279,10 +302,13 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     let mut out = Vec::new();
     let want = |k: &str| only.is_empty() || only.iter().any(|o| o == k);
     let verdict = |k: &Kind| -> (Verdict, String) {
-        if k.stays {
+        if !k.opt_in.is_empty() && !only.iter().any(|o| o == k.name) {
+            (Verdict::Held, k.opt_in.to_string())
+        } else if k.stays {
             (Verdict::Stays, k.note.to_string())
         } else if k.reads.contains(&store_kind) {
-            (Verdict::Move, String::new())
+            // named on purpose: the plan says what it costs
+            (Verdict::Move, if k.opt_in.is_empty() { String::new() } else { format!("named on purpose — {}", k.opt_in.trim_start_matches("moved only with --kind access-key: ")) })
         } else if k.reads.is_empty() {
             (Verdict::Held, k.note.to_string())
         } else {
@@ -452,8 +478,10 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     };
     let present = |p: PathBuf| -> Option<PathBuf> { (p.is_file() || ref_file(&p).is_file()).then_some(p) };
     by_path(&mut out, "service-key", keys_in(&tree.data.join("ao/service")), &|f| (name_of(f).replacen('@', "/", 1), format!("service/{}", name_of(f)), "key".into()));
-    let keys: Vec<PathBuf> = ["session.key", "access.key"].iter().filter_map(|n| present(tree.data.join("ao").join(n))).collect();
-    by_path(&mut out, "session-key", keys, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
+    let session: Vec<PathBuf> = present(tree.data.join("ao/session.key")).into_iter().collect();
+    by_path(&mut out, "session-key", session, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
+    let access: Vec<PathBuf> = present(tree.data.join("ao/access.key")).into_iter().collect();
+    by_path(&mut out, "access-key", access, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
     by_path(&mut out, "platform-credentials", files_with(&tree.home.join("config/vvft/credentials"), "env"), &|f| (name_of(f), format!("vvft/credentials/{}", name_of(f)), "env".into()));
     let jwt: Vec<PathBuf> = present(tree.data.join("ctpl/jwt.secret")).into_iter().collect();
     by_path(&mut out, "ctpl-jwt-secret", jwt, &|_| ("jwt".into(), "ctpl".into(), "jwt".into()));
@@ -658,7 +686,7 @@ fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
         }
         "idp-client-secret" => vec!["user".into(), "check".into(), "identity".into(), "--provider".into(), name.into()],
         "service-key" => vec!["user".into(), "check".into(), "service-account".into(), "--service-account".into(), name.into()],
-        "session-key" => vec!["user".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
+        "session-key" | "access-key" => vec!["user".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
         "ctpl-jwt-secret" => vec!["ctpl".into(), "check".into(), "jwt-secret".into(), "--output".into(), "json".into()],
         k => return Err(format!("no consumer check for {k}")),
     };
@@ -685,7 +713,7 @@ fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
     }
     // the consumer's fingerprint of the key it loaded
     let v: Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("{shown}: its answer is no JSON: {e}"))?;
-    let got = if item.kind == "session-key" {
+    let got = if binary(&item.kind) {
         v["keys"].as_array().and_then(|ks| ks.iter().find(|k| k["key"] == json!(name))).cloned().unwrap_or_default()
     } else {
         v
@@ -869,7 +897,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         let outcome: Result<String, String> = (|| {
             let value = read_source(&item.kind, &source)?;
             // what the consumer must load: the file's key, by its fingerprint
-            let want = if matches!(item.kind.as_str(), "session-key" | "ctpl-jwt-secret") { fingerprint(&consumed(&item.kind, &value)) } else { String::new() };
+            let want = if matches!(item.kind.as_str(), "session-key" | "access-key" | "ctpl-jwt-secret") { fingerprint(&consumed(&item.kind, &value)) } else { String::new() };
             // stored unless the store holds it already (a rerun writes no new version)
             let have = pollster::block_on(w.get(&wr, &ctx)).ok();
             if !have.as_ref().is_some_and(|h| same(h, &value)) {
@@ -934,6 +962,9 @@ fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, des
     }
     if a.dry {
         eprintln!("aoex safe move secrets: DRY RUN: nothing changed — {} to move, {} held, {} stay outside, {} moved already", count(Verdict::Move), count(Verdict::Held), count(Verdict::Stays), count(Verdict::Moved));
+    }
+    if items.iter().any(|i| i.kind == "access-key" && i.verdict == Verdict::Move) {
+        eprintln!("aoex safe move secrets: WARNING: the access key moves — every aoex process that checks a step token (the dispatcher, each family command) will log in to the store and write a line of safe's audit to load it; a store that cannot answer leaves those checks without a key (moves.md §1)");
     }
     for v in shown {
         let verdict = v["verdict"].as_str().unwrap_or_default();
@@ -1237,8 +1268,16 @@ mod tests {
         let gone = sk.iter().find(|i| i.name == "gone").unwrap();
         assert_eq!((gone.verdict.clone(), gone.source.is_none()), (Verdict::Moved, true), "only its reference file left: moved");
         let keys = by("session-key");
-        assert_eq!(keys.len(), 2);
-        assert!(keys.iter().all(|k| k.verdict == Verdict::Move && k.new.as_deref().unwrap().ends_with("\nencoding: base64")));
+        assert_eq!(keys.len(), 1);
+        assert!(keys[0].verdict == Verdict::Move && keys[0].new.as_deref().unwrap().ends_with("\nencoding: base64"));
+        // the access key: held unless named (every token check would log in to the store)
+        let ak = by("access-key");
+        assert_eq!((ak.len(), ak[0].verdict.clone()), (1, Verdict::Held));
+        assert!(ak[0].why.contains("--kind access-key") && ak[0].why.contains("log in to the store"), "{}", ak[0].why);
+        let named = plan(&t, &dest(), "bao", &["access-key".into()]);
+        assert_eq!(named.len(), 1);
+        assert_eq!((named[0].verdict.clone(), named[0].reference.as_str()), (Verdict::Move, "safe://bao/kv/ao/user/access#key"));
+        assert!(named[0].why.contains("named on purpose"), "{}", named[0].why);
         assert_eq!(by("ctpl-jwt-secret")[0].verdict, Verdict::Move);
         // vvft's platform credentials: held, with the change that moves them
         let vv = by("platform-credentials");

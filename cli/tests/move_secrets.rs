@@ -179,7 +179,8 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets", "--dry-run"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("DRY RUN: nothing changed — 7 to move, 1 held"), "{t}");
+    assert!(t.contains("DRY RUN: nothing changed — 6 to move, 2 held"), "{t}");
+    assert!(t.contains("access-key") && t.contains("moved only with --kind access-key") && !t.contains("WARNING: the access key moves"), "the access key is held by default: {t}");
     assert!(t.contains("would move") && t.contains("- ref: file:") && t.contains("+ ref: safe://bao/kv/ao/wfen/credentials/db-loader#value"), "{t}");
     assert!(t.contains("+ secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key"), "{t}");
     assert!(t.contains("+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"), "{t}");
@@ -195,7 +196,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets"], "aoex-old");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(1), "{t}");
-    assert!(t.contains("the consumer cannot read it") && t.contains("the configuration is put back") && t.contains("0 moved, 7 failed"), "{t}");
+    assert!(t.contains("the consumer cannot read it") && t.contains("the configuration is put back") && t.contains("0 moved, 6 failed"), "{t}");
     assert_eq!(files(&e), all_before, "every line and reference file as before");
 
     // one kind first: only it moves
@@ -208,7 +209,15 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("6 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    assert!(t.contains("5 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    assert!(!data.join("ao/access.key.ref").exists(), "the access key does not move unless named");
+    // the access key, named: the plan warns of its cost, then it moves
+    let t = text(&e.run(&["move", "secrets", "--kind", "access-key", "--dry-run"], "aoex-ok"));
+    assert!(t.contains("1 to move") && t.contains("WARNING: the access key moves") && t.contains("named on purpose"), "{t}");
+    let o = e.run(&["move", "secrets", "--kind", "access-key"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(t.contains("1 moved, 0 failed") && t.contains("WARNING: the access key moves"), "{t}");
     let conn = std::fs::read_to_string(e.home().join("config/connections/s3/archive.yaml")).unwrap();
     assert!(conn.contains("secret_key_ref: safe://bao/kv/ao/connections/s3/archive#secret_key") && !conn.contains("secret_key_file"), "{conn}");
     assert!(std::fs::read_to_string(data.join("ao/identity.yaml")).unwrap().contains("    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret"));
