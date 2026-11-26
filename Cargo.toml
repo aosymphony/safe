@@ -22,7 +22,7 @@ safe-drv-bao = { path = "lib/drv-bao" }
 safe-lease = { path = "lib/lease" }
 # the OpenBao driver's HTTP client: TLS on AO's provider (fndn-tls: aws-lc-rs,
 # hybrid post-quantum key exchange first), as op/user's OIDC client
-fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.7" }
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.10" }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
 rustls-pki-types = "1"
 # the key plane's primitives are fndn's (AES-256-GCM, the envelope, the
