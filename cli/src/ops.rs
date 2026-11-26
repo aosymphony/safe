@@ -735,6 +735,32 @@ mod command_tests {
         std::fs::read_to_string(env.ao_data.join("state/safe/audit.jsonl")).map(|t| t.lines().count()).unwrap_or(0)
     }
 
+    // tests: resolve ref
+    #[test]
+    fn resolve_ref_gives_by_the_policy_and_audits_every_access() {
+        let (_d, env) = estate();
+        // SAFETY: isatty only reads the descriptor's state
+        #[allow(unsafe_code)]
+        if unsafe { libc::isatty(1) } == 1 {
+            assert_eq!(code(resolve_ref(&env, "safe://env/SAFE_U_GIVE", "unit", "the test")), 2, "never onto a terminal");
+            return;
+        }
+        let p = env.config_dir.join("policy.yaml");
+        let t = std::fs::read_to_string(&p).unwrap();
+        std::fs::write(&p, format!("{t}  - refs: \"safe://env/SAFE_U_GIVE*\"\n    operations: [get]\n")).unwrap();
+        std::env::set_var("SAFE_U_GIVE", "u-given");
+        std::env::set_var("SAFE_U_KEPT", "u-kept");
+        assert_eq!(code(resolve_ref(&env, "safe://env/SAFE_U_GIVE", "unit", "the test")), 0);
+        assert_eq!(code(resolve_ref(&env, "safe://env/SAFE_U_KEPT", "unit", "the test")), 3, "probe only: no value");
+        assert_eq!(code(resolve_ref(&env, "safe://env/SAFE_U_GIVE_NONE", "unit", "the test")), 1);
+        assert_eq!(code(resolve_ref(&env, "safe://nowhere/x#y", "unit", "the test")), 1, "no such store");
+        let a = std::fs::read_to_string(env.ao_data.join("state/safe/audit.jsonl")).unwrap();
+        assert_eq!(a.lines().count(), 4, "every access, given or not");
+        assert!(a.contains("resolved for unit") && !a.contains("u-given") && !a.contains("u-kept"), "{a}");
+        std::env::remove_var("SAFE_U_GIVE");
+        std::env::remove_var("SAFE_U_KEPT");
+    }
+
     // tests: check access
     #[test]
     fn check_access_answers_by_the_rule_and_records_nothing() {

@@ -380,24 +380,31 @@ commands:
           below $AO_HOME and $AO_DATA (or --home / --data) and planned:
           MOVE when its consumer reads a reference of the store's kind (a
           wfen credential's `ref: file:` becomes `ref:
-          safe://bao/kv/ao/wfen/credentials/<name>#value`), HELD when its
-          consumer reads it by path only (the line names the family change
-          that moves it), STAYS when it must not move (TLS keys, the
-          break-glass material: it must work while the store is down). No
-          value is read for the plan and none is ever shown.
+          safe://bao/kv/ao/wfen/credentials/<name>#value`, a connection's
+          `password_file:` its `password_ref:`, a key read by its path
+          gets a reference file `<key>.ref` beside it), HELD when its
+          consumer reads it by path only (vvft's platform credentials: the
+          line names the family change that moves them), STAYS when it
+          must not move (TLS keys, the break-glass material: it must work
+          while the store is down). No value is read for the plan and none
+          is ever shown.
 
           A run stores each value through --via (default: the
           destination's backend), reads it back through the destination's
           own login (as the daemons log in) and compares, rewrites the one
-          configuration line, and asks the consumer to read it (`aoex wfen
-          test credential`; a failure puts the line back). The old file
-          STAYS; the run is a journal ($AO_DATA/state/safe/moves/).
-          `--remove-old` is the second pass after the verification: an old
-          file is removed when its line still names the reference and the
-          store holds exactly its value. `--back` puts every line back and
-          writes a removed file again from the store. Needs AO's policy to
-          allow store and probe on the references. Exit 0, 1 a move failed
-          (the item is left as it was), 2 usage, 3 refused by policy.
+          configuration line (or writes the key's reference file), and
+          asks the consumer to read it through safe's resolver (`aoex wfen
+          test credential`, `aoex prvd check connection`, `aoex user check
+          identity | service-account | keys`, `aoex ctpl check
+          jwt-secret`; a failure puts it back). The old file STAYS; the
+          run is a journal ($AO_DATA/state/safe/moves/). `--remove-old` is
+          the second pass after the verification: an old file is removed
+          when its line still names the reference and the store holds
+          exactly its value. `--back` puts every line back, removes the
+          reference files and writes a removed file again from the store;
+          both take `--kind`. Needs AO's policy to allow store and probe
+          on the references. Exit 0, 1 a move failed (the item is left as
+          it was), 2 usage, 3 refused by policy.
         parameters:
           to:
             help: |-
@@ -581,6 +588,55 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+  resolve:
+    about: |-
+      Resolve: ref — read one reference for a family that consumes
+      it (its own key or secret), the value onto a pipe — never a
+      terminal
+    compiled: true
+    commands:
+      ref:
+        about: |-
+          Read one reference for its consumer: the value onto a pipe,
+          never a terminal
+        about_long: |-
+          Read one reference for its consumer: the value onto a pipe,
+          never a terminal.
+
+          SAFE'S RESOLVER FOR A FAMILY: a family that reads one of its own
+          secrets from the estate's store — a connection's `<field>_ref:
+          safe://…` (prvd-conn), an identity provider's
+          `client_secret_ref`, a key whose reference file stands beside it
+          (`session.key.ref`, `access.key.ref`, `service/<name>.key.ref`,
+          `jwt.secret.ref`) — starts `aoex-safe resolve ref <reference>
+          --for <family>`: the store is found in the estate's backends,
+          AO's policy decides `get` for the account this runs as (channel
+          worker), the value is read and the access written to safe's
+          audit before the value is written to stdout, as stored, no
+          newline added. Refused when stdout is a terminal. Exit 0, 1 the
+          store failed or has no such secret, 2 usage, 3 refused by
+          policy.
+        parameters:
+          for:
+            help: |-
+              The family that consumes it (user, prvd-conn, ctpl, clap
+              …) — recorded in the audit
+            type: string
+            value: CONSUMER
+            default: a family
+          what:
+            help: |-
+              What it is for — recorded in the audit
+            type: string
+            value: WHAT
+            default: its own secret
+        positionals:
+        - name: reference
+          help: |-
+            The reference (safe://<backend>/<path>#<field>, or a
+            legacy form)
+          type: string
+          required: true
   revoke:
     about: 'Revoke: lease — end a lease at its backend now'
     compiled: true
@@ -722,6 +778,7 @@ commands:
             - renew leases
             - revoke lease
             - move secrets
+            - resolve ref
             - info
             - docs
           name:
@@ -833,6 +890,13 @@ commands:
             - before-seconds
             - revoke-ended
             - json
+          resolve ref:
+            about: |-
+              Read one reference for its consumer: the value onto a pipe,
+              never a terminal
+            parameters:
+            - for
+            - what
           revoke lease:
             about: |-
               Revoke a lease at its backend now: one lease, a job's leases, or

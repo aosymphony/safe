@@ -548,21 +548,27 @@ pub enum MoveCmd {
     /// Every kind of file secret AO and its families keep is found below
     /// $AO_HOME and $AO_DATA (or --home / --data) and planned: MOVE when its
     /// consumer reads a reference of the store's kind (a wfen credential's
-    /// `ref: file:` becomes `ref: safe://bao/kv/ao/wfen/credentials/<name>#value`),
-    /// HELD when its consumer reads it by path only (the line names the
-    /// family change that moves it), STAYS when it must not move (TLS keys,
-    /// the break-glass material: it must work while the store is down).
-    /// No value is read for the plan and none is ever shown.
+    /// `ref: file:` becomes `ref: safe://bao/kv/ao/wfen/credentials/<name>#value`,
+    /// a connection's `password_file:` its `password_ref:`, a key read by its
+    /// path gets a reference file `<key>.ref` beside it), HELD when its
+    /// consumer reads it by path only (vvft's platform credentials: the line
+    /// names the family change that moves them), STAYS when it must not move
+    /// (TLS keys, the break-glass material: it must work while the store is
+    /// down). No value is read for the plan and none is ever shown.
     ///
     /// A run stores each value through --via (default: the destination's
     /// backend), reads it back through the destination's own login (as the
-    /// daemons log in) and compares, rewrites the one configuration line,
-    /// and asks the consumer to read it (`aoex wfen test credential`; a
-    /// failure puts the line back). The old file STAYS; the run is a journal
-    /// ($AO_DATA/state/safe/moves/). `--remove-old` is the second pass after
-    /// the verification: an old file is removed when its line still names
-    /// the reference and the store holds exactly its value. `--back` puts
-    /// every line back and writes a removed file again from the store.
+    /// daemons log in) and compares, rewrites the one configuration line (or
+    /// writes the key's reference file), and asks the consumer to read it
+    /// through safe's resolver (`aoex wfen test credential`, `aoex prvd check
+    /// connection`, `aoex user check identity | service-account | keys`,
+    /// `aoex ctpl check jwt-secret`; a failure puts it back). The old file
+    /// STAYS; the run is a journal ($AO_DATA/state/safe/moves/).
+    /// `--remove-old` is the second pass after the verification: an old file
+    /// is removed when its line still names the reference and the store holds
+    /// exactly its value. `--back` puts every line back, removes the
+    /// reference files and writes a removed file again from the store; both
+    /// take `--kind`.
     /// Needs AO's policy to allow store and probe on the references.
     /// Exit 0, 1 a move failed (the item is left as it was), 2 usage, 3
     /// refused by policy.
