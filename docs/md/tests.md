@@ -13,31 +13,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 6 cases in 6 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 1 |
-| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 1 |
-| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 4 |
-| unit tests | `#[test]` in the crates' `src/` | 92 |
-| integration tests | `#[test]` in the crates' `tests/` | 14 |
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 7 cases in 7 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 8 cases in 8 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
-| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
-| unit tests | `#[test]` in the crates' `src/` | 90 |
-| integration tests | `#[test]` in the crates' `tests/` | 15 |
+| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 4 |
+| unit tests | `#[test]` in the crates' `src/` | 98 |
+| integration tests | `#[test]` in the crates' `tests/` | 16 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 22 | 13 | 0 |
+| `aoex-safe` | 27 | 15 | 0 |
 | `safe-audit` | 5 | 0 | 0 |
 | `safe-core` | 26 | 0 | 0 |
-| `safe-drv-bao` | 8 | 1 | 0 |
-| `aoex-safe` | 19 | 15 | 0 |
-| `safe-audit` | 5 | 0 | 0 |
-| `safe-core` | 26 | 0 | 0 |
-| `safe-drv-bao` | 9 | 0 | 0 |
+| `safe-drv-bao` | 9 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-prvd` | 3 | 0 | 0 |
 | `safe-lease` | 13 | 0 | 0 |

@@ -127,6 +127,8 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     e("vcft-credentials", "platform-credential", "vcft", Root::Home, "config/vcft/credentials/<name>"),
     e("vvft-credentials", "platform-credential", "vvft", Root::Home, "config/vvft/credentials/<name>"),
     e("vvft-estate-credentials", "platform-credential", "vvft", Root::Estate, "vvft/credentials/<name>"),
+    e("openbao-logins", "platform-credential", "safe", Root::Home, "config/secrets/openbao/<name>-id"),
+    e("openbao-backup-key", "platform-credential", "safe", Root::Home, "config/secrets/openbao-backup.key"),
     // safe's development store (backend kind file)
     e("safe-dev-store", "safe-store", "safe", Root::Data, "state/safe/file/<backend>/<name>"),
     // §3 the node services — root's
@@ -137,6 +139,9 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     root_held(e("rustfs-access-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/access-key")),
     root_held(e("rustfs-secret-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/secret-key")),
     root_held(e("daos-ca", "node-service", "pkmg", Root::Abs, "/root/daos-ca")),
+    root_held(e("openbao-shares", "node-service", "safe", Root::Abs, "/root/openbao-init")),
+    root_held(e("openbao-operator", "node-service", "safe", Root::Abs, "/root/openbao")),
+    root_held(e("openbao-tls", "node-service", "safe", Root::Abs, "/etc/openbao.d/tls")),
 ];
 
 /// The kinds, in the order the help names them.

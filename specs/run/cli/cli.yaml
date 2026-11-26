@@ -359,7 +359,6 @@ commands:
             The path: safe://<backend>/<mount>[/<path>] (empty = the
             inventory of this node and the estate store)
           type: string
-          required: true
   move:
     about: |-
       Move: secrets — AO's file secrets into the estate's secret
