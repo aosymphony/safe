@@ -307,7 +307,26 @@ pub struct Tracker {
     dir: PathBuf,
 }
 
-struct Locked(#[allow(dead_code)] std::fs::File);
+/// A held `flock`. Released EXPLICITLY when dropped, not by the close
+/// alone: the lock belongs to the open file description, and a process
+/// another thread forks at that moment inherits the descriptor until its
+/// exec — after a mere close the lock would live on in that child, and the
+/// next taker would find it busy with nobody holding it.
+struct Locked(std::fs::File);
+
+impl Drop for Locked {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            // SAFETY: flock on the open descriptor this value owns.
+            #[allow(unsafe_code)]
+            unsafe {
+                libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
+            }
+        }
+    }
+}
 
 impl Tracker {
     pub fn open(ao_data: &Path) -> Tracker {
@@ -331,7 +350,7 @@ impl Tracker {
         #[cfg(unix)]
         {
             use std::os::unix::io::AsRawFd;
-            // SAFETY: flock on an open descriptor; released when the file closes.
+            // SAFETY: flock on an open descriptor; released when `Locked` drops.
             #[allow(unsafe_code)]
             unsafe {
                 libc::flock(f.as_raw_fd(), libc::LOCK_EX);
@@ -533,22 +552,11 @@ impl Tracker {
         #[cfg(unix)]
         {
             use std::os::unix::io::AsRawFd;
-            // SAFETY: flock on an open descriptor; released when the file closes.
-            // A lock just released can still read busy for a moment: a process
-            // forked by another thread inherits the descriptor until its exec.
-            // A real pass holds the lock far longer, so try again briefly.
-            let mut tries = 0;
-            loop {
-                #[allow(unsafe_code)]
-                let busy = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0;
-                if !busy {
-                    break;
-                }
-                tries += 1;
-                if tries >= 10 {
-                    return Ok(None);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(25));
+            // SAFETY: flock on an open descriptor; released when `Locked` drops.
+            #[allow(unsafe_code)]
+            let busy = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0;
+            if busy {
+                return Ok(None);
             }
         }
         Ok(Some(Locked(f)))

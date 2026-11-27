@@ -66,6 +66,12 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
             pass
 
         def answer(self, code, body=None):
+            # THE STATE FIRST, then the answer: who reads state.json the moment
+            # it has its answer (a test, right after its command returned)
+            # finds the change there — written after the answer, the file
+            # was the state before the request for as long as this thread
+            # waited for its turn
+            state()
             raw = b"" if body is None else json.dumps(body).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")

@@ -48,18 +48,38 @@ impl Env {
 /// (a person, aal1). With the identity layer (idnt) the session's principal
 /// and its assurance take its place.
 pub(crate) fn caller() -> AoPrincipal {
-    // SAFETY: getpwuid returns a pointer into static storage or null; the
-    // name is copied out at once.
+    // SAFETY: geteuid has no failure and no state
     #[allow(unsafe_code)]
-    let name = unsafe {
-        let pw = libc::getpwuid(libc::geteuid());
-        if pw.is_null() || (*pw).pw_name.is_null() {
-            None
-        } else {
-            std::ffi::CStr::from_ptr((*pw).pw_name).to_str().ok().map(str::to_string)
+    let uid = unsafe { libc::geteuid() };
+    AoPrincipal::person(&passwd_name(uid).unwrap_or_else(|| "unknown".into()), Assurance::Aal1)
+}
+
+/// The passwd name of `uid`, by `getpwuid_r` into a buffer of this call's
+/// own. `getpwuid` answers from ONE static buffer of the process, and a
+/// lookup on another thread fills that buffer with the lines of OTHER
+/// accounts while it searches: the name read there is, for a moment,
+/// somebody else's.
+pub(crate) fn passwd_name(uid: libc::uid_t) -> Option<String> {
+    let mut buf = vec![0 as libc::c_char; 2048];
+    loop {
+        // SAFETY: getpwuid_r writes into `pw` and `buf`, both owned here and
+        // alive while `pw.pw_name` (a pointer into `buf`) is read.
+        #[allow(unsafe_code)]
+        unsafe {
+            let mut pw: libc::passwd = std::mem::zeroed();
+            let mut found: *mut libc::passwd = std::ptr::null_mut();
+            let rc = libc::getpwuid_r(uid, &mut pw, buf.as_mut_ptr(), buf.len(), &mut found);
+            if rc == libc::ERANGE && buf.len() < (1 << 20) {
+                let longer = buf.len() * 2;
+                buf.resize(longer, 0);
+                continue;
+            }
+            if rc != 0 || found.is_null() || pw.pw_name.is_null() {
+                return None;
+            }
+            return Some(std::ffi::CStr::from_ptr(pw.pw_name).to_string_lossy().into_owned()).filter(|n| !n.is_empty());
         }
-    };
-    AoPrincipal::person(&name.unwrap_or_else(|| "unknown".into()), Assurance::Aal1)
+    }
 }
 
 /// The driver of a backend, built for this process.
