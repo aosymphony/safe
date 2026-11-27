@@ -18,7 +18,7 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data`) gets 
 | kind | found in | consumer | reference | what the consumer reads afterwards | verdict |
 |---|---|---|---|---|---|
 | `wfen-credential` | `$AO_HOME/config/wfen/credentials/<name>.yaml`, `ref: file:…` | wfen | `…/wfen/credentials/<name>#value` | `ref: safe://…` | move |
-| `connection-secret` | `$AO_HOME/config/[<family>/]connections/<type>/<name>.yaml`, `<field>_file:` | prvd-conn (and op/user for its identity-provider connections) | `…/connections/<type>/<name>#<field>` | `<field>_ref: safe://…` | move |
+| `connection-secret` | `$AO_HOME/config/[<family>/]connections/<type>/<name>.yaml`, `<field>_file:` or `<field>_ref: file:<path>` (ClouDNS's acme connection) | prvd-conn (and op/user for its identity-provider connections) | `…/connections/<type>/<name>#<field>` | `<field>_ref: safe://…` | move |
 | `idp-client-secret` | `identity.yaml` (`$AO_DATA/ao`, `$AO_HOME/config`), `client_secret_file:`, `admin_client_secret_file:` | op/user | `…/idp/<client>#client_secret` | `client_secret_ref: safe://…` | move |
 | `service-key` | `$AO_DATA/ao/service/<name>.key` | op/user (the engine taking its service session) | `…/service/<name>#key` | `service/<name>.key.ref` | move |
 | `session-key` | `$AO_DATA/ao/session.key` | every family's session check | `…/user/session#key` (base64) | `session.key.ref` — loaded at start | move |
@@ -27,6 +27,9 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data`) gets 
 | `platform-credentials` | `$AO_HOME/config/vvft/credentials/<host>_<port>.env`, the estate store's `$AO_DATA/cephfs/estate/vvft/credentials/<host>_<port>.env` — each `PASSWORD=` and `TOKEN=` line | vvft | `…/vvft/credentials/<host>_<port>#<KEY>` | `<KEY>_ref=safe://…` on the line itself (§6) | move |
 | `ai-key` | `$AO_HOME/config/ai/keys.env` (the host's), `$AO_HOME/config/ai/users/<account>/keys.env` — each key line (`…_API_KEY`, `…_TOKEN`) | fgui (the AI providers) | `…/ai/host#<VAR>`, `…/ai/users/<account>#<VAR>` | `<VAR>_ref=safe://…` on the line itself, read at each use (kept five minutes) | move; the host's `ANTHROPIC_API_KEY` held: the docs translator reads it by value too |
 | `docs-secret` | `$AO_HOME/config/docs/confluence.env` (its secret lines: `CONFLUENCE_TOKEN`), `$AO_HOME/config/docs/wikijs/api-key.txt` | the docs tooling's wiki sync; hlth's token probe | `…/docs/confluence#<KEY>`, `…/docs/wikijs#api-key` | `<KEY>_ref=safe://…` on the line; `api-key.txt.ref` | move; a secret line of `docs.env` (shell settings) held |
+| `provider-credential` | `$AO_HOME/config/prot/ontap/<cluster>.password` (prot's ONTAP accounts), `$AO_HOME/config/<family>/providers/<provider>/<name>.password` (vvft's ontap-sim: `admin`, `aoprot`) | prot (the account's default password); the family's provider recipe (`ontap-sim-vm.sh setup`) | `…/prot/ontap/<cluster>#password`, `…/<family>/providers/<provider>/<name>#password` | `<name>.password.ref`, resolved as the family through safe's resolver | move |
+| `estate-node-key` | the estate store's `node.key` (`AO_ESTATE_STORE`, else `$AO_DATA/cephfs/estate`) | vvft and the fgui daemons (a call to a peer node is signed with it) | `…/estate#node-key` | `node.key.ref` — loaded once per process | move: every node's GUI daemons and vvft must read the reference first (§8) |
+| `arti-read-token` | `$AO_HOME/config/arti/read-token` (`arti-node.sh token`) | vvft (an `arti:` image source's fetch) | `…/arti#read-token` | `read-token.ref`, read at each fetch | move; the dnf repository files keep their own copy (root's, from `arti-node.sh dnf`) |
 | `openbao-login` | `$AO_HOME/config/secrets/openbao/*-id` | safe's bao driver | — | — | stays: the store's own login must stand before the store can be read; rotated by the OpenBao kit |
 | `backup-key` | `$AO_HOME/config/secrets/openbao-backup.key` | openbao-snapshot.sh | — | — | stays: a restore needs it while the store is gone (kept offline too) |
 | `tls-key` | `$AO_DATA/ao/tls/client-ca.key`, `$AO_DATA/<family>/fgui/tls/*.key` | the TLS stack | — | — | stays: moves to FreeIPA/certmonger, not into a KV store |
@@ -52,13 +55,13 @@ For each `move`, in this order:
    | kind | the consumer's own read | passes when |
    |---|---|---|
    | wfen-credential | `aoex wfen test credential <name>` | exit 0 |
-   | connection-secret | `aoex prvd [--family F] check connection <type>/<name>` | exit 0 |
+   | connection-secret | `aoex prvd [--family F] check connection <type>/<name>`; an ACME connection (`acme/<name>`, cert's): safe's resolver as cert | exit 0; the resolver's value has the file's fingerprint |
    | idp-client-secret | `aoex user check identity --provider <name>` (the identity provider is asked) | exit 0 |
    | service-key | `aoex user check service-account --service-account <name>` | exit 0: the store's key matches the account's record |
    | session-key, access-key | `aoex user check keys --output json` | the key it loaded has the file's fingerprint |
    | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
    | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
-   | ai-key, docs-secret | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref <reference> --family fgui` · `--family docs`; neither has a command of its own) | what it hands over has the value's fingerprint |
+   | ai-key, docs-secret, estate-node-key, arti-read-token, provider-credential | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref <reference> --family fgui` · `--family docs` · `--family vvft` · the provider file's family: `vvft`, `prot`; none has a command of its own) | what it hands over has the value's fingerprint |
 
    `--verify store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
@@ -120,7 +123,9 @@ For each `move`, in this order:
 | `service-key` | `aoex user rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
 | `openbao-login` | the OpenBao kit: `openbao-init.sh approle --node <member> [--role …] --destroy-old --apply` on ao01, the wrap taken to the member by `openbao-node.sh approle --apply` | a node cannot mint its own secret id: a stolen one could otherwise renew itself past its revocation |
 | `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend bao-migrate` (stdin), then `aoex user check identity` | — |
-| `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret` | the other system first, then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
+| `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | the other system first, then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
+| `estate-node-key` | a new key (32 random bytes as hex): `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the GUI daemons of every node restarted; between the first and the last restart the nodes' calls are refused |
+| `arti-read-token` | `arti-node.sh token --rotate` (the new token issued, the old revoked), then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | vvft reads it at its next fetch; the dnf files from the kit's dnf step |
 
 - The new key: 32 random bytes — base64 for the session and access keys, hex for ctpl's secret — stored through `--via` at a NEW path, the old path with `-<UTC stamp>` (`…/user/session-20261127T101500Z#key`), and read back with the daemons' login.
 - The reference file is rewritten (0600, beside and renamed): `ref:` the new reference, the old one first under `previous:` with `until:` now + `--grace-seconds` (default 86400), the previous keys still in their time after it; expired ones are dropped. The old value stays in the store under its path.
@@ -128,3 +133,12 @@ For each `move`, in this order:
 - Refused while the old key file is still there (`move secrets --remove-old` first) or the reference file names it as its fallback: the file would hold the old key beside the new one, and `--back` would put the old one back.
 - Each node has its own `$AO_DATA` and its own reference files: a rotation is per node; a node whose secrets moved to `--to …/nodes/<node>` rotates its own path.
 - Any other kind is refused (exit 2) with its way from the table; a reference nothing names is exit 1.
+
+## 8. Files read by their path: prot, vvft, arti, the estate
+
+- Each such file gets a REFERENCE FILE beside it (`<file>.ref`, 0600, `ref: <reference>`); the consumer reads the store when the reference file is there, the file otherwise.
+- prot: an ONTAP account's default password `config/prot/ontap/<cluster>.password` — with `<cluster>.password.ref` beside it, the default reference is the store's (`password=` on the target still names any other).
+- vvft's provider recipe `ontap-sim-vm.sh`: `admin.password.ref` and `aoprot.password.ref` are resolved as vvft (`aoex-safe resolve ref … --family vvft`) into a private file for the setup's run, removed after it.
+- The estate's node key: vvft and the fgui daemons load `node.key.ref` once per process (command-spec `safe_ref::load`); no node makes a new `node.key` while the reference file is there. The estate store is shared: move it once (from one node), after every node's GUI daemons and vvft read the reference; `--remove-old` only then.
+- arti's node read token: vvft reads `read-token.ref` at each fetch of an `arti:` source; the dnf repository files (`arti-node.sh dnf`, root's) keep their copy — a token change goes through the kit.
+- AO's policy must give each consumer `get` on its path (OpenBao: the kit's policies, `openbao-init.sh policies`).
