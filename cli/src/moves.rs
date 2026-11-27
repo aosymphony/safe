@@ -1906,8 +1906,8 @@ mod tests {
         // a flow mapping's reference: only its value replaced, the quotes kept
         assert_eq!(file_refs("  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'file:/x/pw' }"), vec![("auth_password".to_string(), "/x/pw".to_string(), 55, 65)]);
         let flow = "  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'file:/x/pw' }";
-        let (_, _, a, b) = file_refs(flow).remove(0);
-        assert_eq!(format!("{}{}{}", &flow[..a], "safe://bao/kv/ao/connections/acme/x#auth_password", &flow[b..]), "  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'safe://bao/kv/ao/connections/acme/x#auth_password' }");
+        let (_, _, from, to) = file_refs(flow).remove(0);
+        assert_eq!(format!("{}{}{}", &flow[..from], "safe://bao/kv/ao/connections/acme/x#auth_password", &flow[to..]), "  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'safe://bao/kv/ao/connections/acme/x#auth_password' }");
         assert_eq!(file_refs("a_ref: file:/p # c").len(), 1);
         assert_eq!(file_refs("a_ref: file:/p, b_ref: file:/q").len(), 2);
         assert!(file_refs("a_ref: env:X").is_empty() && file_refs("a_ref: file:").is_empty() && file_refs("_ref: file:/p").is_empty());
