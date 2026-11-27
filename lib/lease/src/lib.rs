@@ -534,10 +534,21 @@ impl Tracker {
         {
             use std::os::unix::io::AsRawFd;
             // SAFETY: flock on an open descriptor; released when the file closes.
-            #[allow(unsafe_code)]
-            let busy = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0;
-            if busy {
-                return Ok(None);
+            // A lock just released can still read busy for a moment: a process
+            // forked by another thread inherits the descriptor until its exec.
+            // A real pass holds the lock far longer, so try again briefly.
+            let mut tries = 0;
+            loop {
+                #[allow(unsafe_code)]
+                let busy = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0;
+                if !busy {
+                    break;
+                }
+                tries += 1;
+                if tries >= 10 {
+                    return Ok(None);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
             }
         }
         Ok(Some(Locked(f)))
