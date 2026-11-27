@@ -67,10 +67,6 @@ fn prvd_read(bin: &Path, home: &Path, vref: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-
 fn private(p: &Path, text: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(p, text).unwrap();
@@ -133,16 +129,21 @@ fn a_vault_reference_reads_the_same_bytes_through_prvd_and_through_safe() {
     private(&s.join("bao.env"), &format!("BAO_DEV_ROOT_TOKEN_ID={token}\n"));
     private(&s.join("header"), &format!("X-Vault-Token: {token}\n"));
 
-    let port = free_port();
     let bao = Bao { name: format!("ao-safe-parity-{}", std::process::id()) };
     let run = Command::new("podman")
         .args(["run", "--detach", "--name", &bao.name, "--env-file"])
         .arg(s.join("bao.env"))
-        .args(["--publish", &format!("127.0.0.1:{port}:8200/tcp"), IMAGE, "server", "-dev", "-dev-listen-address=0.0.0.0:8200"])
+        // no host port named: podman takes one from the kernel and holds it
+        // (`podman port` names it) — a port picked by binding and dropping
+        // a listener is anyone's until podman publishes it
+        .args(["--publish", "127.0.0.1::8200/tcp", IMAGE, "server", "-dev", "-dev-listen-address=0.0.0.0:8200"])
         .stdout(Stdio::null())
         .status()
         .unwrap();
     assert!(run.success(), "podman run of the OpenBao dev server failed");
+    let published = Command::new("podman").args(["port", &bao.name, "8200/tcp"]).stderr(Stdio::null()).output().unwrap();
+    let published = String::from_utf8_lossy(&published.stdout);
+    let port: u16 = published.lines().find_map(|l| l.trim().rsplit(':').next()?.parse().ok()).unwrap_or_else(|| panic!("podman port names no host port: {published:?}"));
     let addr = format!("http://127.0.0.1:{port}");
     let up = (0..60).any(|_| {
         let ok = Command::new("curl").args(["-fsS", "-o", "/dev/null", &format!("{addr}/v1/sys/health")]).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
