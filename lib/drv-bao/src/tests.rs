@@ -303,12 +303,8 @@ fn a_sealed_or_unreachable_member_is_passed_over_for_the_next() {
         ("GET", "/v1/kv/data/ao/app") => (200, r#"{"data":{"data":{"password":"pw-1"},"metadata":{"version":1}}}"#.into()),
         _ => (404, "{}".into()),
     });
-    let dead = {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        let a = format!("http://{}", l.local_addr().unwrap());
-        drop(l);
-        a
-    };
+    // a port nothing listens on: 1 — below 1024 no test can bind it, so it stays refused (a listener's freed port is handed to the next socket that asks)
+    let dead = "http://127.0.0.1:1".to_string();
     let b = token_backend(&sealed, d.path(), &format!("fallback_addresses: [\"{dead}\", \"{good}\"]\n"));
     assert_eq!(b.config().fallbacks, vec![dead.clone(), good.clone()]);
     let v = pollster::block_on(b.get(&r("safe://bao/kv/ao/app#password"), &ctx())).unwrap();
