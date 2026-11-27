@@ -45,7 +45,7 @@ For each `move`, in this order:
 1. AO's policy: `store` on the reference as `--via` spells it (`safe://bao-migrate/kv/ao/…`), `probe` on the destination's (`safe://bao/kv/ao/…`); a refusal leaves the item as it was (exit 3).
 2. The source file read as its consumer reads it (mode 0600 or stricter, one trailing newline dropped).
 3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version); ANOTHER value at the reference — another node's secret of the same name, an older one — is not overwritten and the item fails, unless `--replace` (a secret changed in its file on purpose, as `aoex user rotate service-account` does). A node with secrets of its own moves them to its own path: `--to safe://bao/kv/ao/nodes/<node>`.
-4. Read back through the destination's own login — the daemons' login — and compared in memory.
+4. Read back through the destination's own login — the daemons' login — and compared in memory. The write goes to the store's active member and a node's login asks its own member first: a standby applies the write a moment later, so a missing or older answer is asked again for up to eight seconds before the item fails.
 5. The one configuration line rewritten (the file written beside and renamed, its mode kept), or the key's reference file written (0600, never over one that is there); a line that changed since the plan is not touched.
 6. The consumer asked (`--verify consumer`, the default) — it reads the reference as it does in service, through safe's resolver; a failure puts the line back (removes the reference file):
 
