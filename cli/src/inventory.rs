@@ -246,19 +246,7 @@ impl Owners {
     fn name(&mut self, uid: u32) -> String {
         self.0
             .entry(uid)
-            .or_insert_with(|| {
-                // SAFETY: getpwuid returns a pointer into static storage or
-                // null; the name is copied out at once (one thread).
-                #[allow(unsafe_code)]
-                unsafe {
-                    let pw = libc::getpwuid(uid);
-                    if pw.is_null() || (*pw).pw_name.is_null() {
-                        uid.to_string()
-                    } else {
-                        std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
-                    }
-                }
-            })
+            .or_insert_with(|| crate::ops::passwd_name(uid).unwrap_or_else(|| uid.to_string()))
             .clone()
     }
 }
