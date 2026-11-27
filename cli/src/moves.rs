@@ -137,6 +137,30 @@ pub(crate) const KINDS: &[Kind] = &[
         opt_in: "",
     },
     Kind {
+        name: "provider-credential",
+        consumer: "prot (an ONTAP cluster's account: config/prot/ontap/<cluster>.password.ref) and a family's provider recipes (config/<family>/providers/<provider>/<name>.password.ref: vvft's ontap-sim), through safe's resolver",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: "",
+    },
+    Kind {
+        name: "estate-node-key",
+        consumer: "vvft and the fgui daemons (the estate store's node.key.ref — loaded once per process, a peer's call signed with it)",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: "",
+    },
+    Kind {
+        name: "arti-read-token",
+        consumer: "vvft (the node's arti read token: config/arti/read-token.ref, read at each fetch of an arti: source); the dnf repository files keep their own copy (root's, arti-node.sh dnf)",
+        reads: READS_SAFE,
+        note: "",
+        stays: false,
+        opt_in: "",
+    },
+    Kind {
         name: "openbao-login",
         consumer: "safe's bao driver (the node's AppRole role and secret ids)",
         reads: &[],
@@ -339,7 +363,14 @@ const IN_LINE_KINDS: &[&str] = &["platform-credentials", "ai-key", "docs-secret"
 /// The kinds whose consumer reads the reference through safe's resolver at
 /// each use, with no command of its own to ask: the move asks the resolver
 /// for that family, as the consumer does, and compares what it hands over.
-const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "fgui"), ("docs-secret", "docs")];
+const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "fgui"), ("docs-secret", "docs"), ("estate-node-key", "vvft"), ("arti-read-token", "vvft")];
+
+/// The family that reads a provider credential: `config/<family>/…` of its
+/// file (prot's own ONTAP files, vvft's provider recipes).
+fn provider_family(item: &Item, tree: &Tree) -> String {
+    let f = item.source.as_deref().or(item.config.as_deref()).unwrap_or(Path::new(""));
+    f.strip_prefix(tree.home.join("config")).ok().and_then(|r| r.components().next()).map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_else(|| "prot".into())
+}
 
 /// The key of an in-line item (`PASSWORD` of `pve1_8006/PASSWORD`).
 fn line_key(item: &Item) -> &str {
@@ -456,6 +487,35 @@ fn name_of_file(p: &Path) -> String {
     p.file_name().and_then(|s| s.to_str()).unwrap_or_default().to_string()
 }
 
+/// Every `<field>_ref: file:<path>` of a YAML line (a plain or a flow
+/// mapping's, the value quoted or not): (field, path, the byte range of
+/// `file:<path>` in the line — what the store's reference replaces).
+fn file_refs(line: &str) -> Vec<(String, String, usize, usize)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = line[from..].find("_ref:") {
+        let at = from + at;
+        from = at + "_ref:".len();
+        let field_start = line[..at].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |i| i + 1);
+        let field = &line[field_start..at];
+        let rest = &line[from..];
+        let lead = rest.len() - rest.trim_start().len();
+        let rest = rest.trim_start();
+        let (quote, body) = match rest.chars().next() {
+            Some(q @ ('\'' | '"')) => (Some(q), &rest[1..]),
+            _ => (None, rest),
+        };
+        let Some(path_part) = body.strip_prefix("file:") else { continue };
+        let len = path_part.find(|c: char| Some(c) == quote || (quote.is_none() && (c == ',' || c == '}' || c == '#' || c.is_whitespace()))).unwrap_or(path_part.len());
+        if field.is_empty() || len == 0 {
+            continue;
+        }
+        let start = from + lead + usize::from(quote.is_some());
+        out.push((field.to_string(), path_part[..len].to_string(), start, start + "file:".len() + len));
+    }
+    out
+}
+
 /// THE SECRET LINES OF AN ENV FILE (`KEY=value`; `secret` says which keys
 /// hold one): each an in-line item `<name>/<KEY>` whose line becomes
 /// `KEY_ref=<prefix>#KEY`; a `KEY_ref=` line naming the destination is
@@ -567,6 +627,25 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
                         let Some((key, value)) = key_value(line) else { continue };
                         if key.ends_with("_ref") && dest.is_ours(&value) {
                             out.push(Item { kind: k.name.into(), name: format!("{ty}/{name}"), source: None, config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: None, reference: value.clone(), verdict: Verdict::Moved, why: String::new() });
+                            continue;
+                        }
+                        // THE REFERENCE FORM OF A FILE (`<field>_ref: file:/path`, ClouDNS's acme
+                        // connection; also inside a flow mapping `cloudns: { auth_password_ref: 'file:/p' }`):
+                        // the file moves, the line names the store instead. One per line moves (a line is
+                        // rewritten whole); two on one line are held — one per line, then they move.
+                        let refs = file_refs(line);
+                        if !refs.is_empty() {
+                            for (field, path, start, end) in &refs {
+                                let p = PathBuf::from(path);
+                                let source = if p.is_absolute() { p } else { f.parent().unwrap_or(Path::new("/")).join(p) };
+                                let reference = dest.reference(&format!("connections/{ty}/{name}"), field);
+                                let (mut v, mut why) = verdict(k);
+                                if refs.len() > 1 {
+                                    (v, why) = (Verdict::Held, format!("{} file references on one line: write each on its own line, then they move", refs.len()));
+                                }
+                                let new = format!("{}{}{}", &line[..*start], reference, &line[*end..]);
+                                out.push(Item { kind: k.name.into(), name: format!("{ty}/{name}"), source: Some(source), config: Some(f.clone()), line: Some(i + 1), old: Some(line.to_string()), new: Some(new), reference, verdict: v, why });
+                            }
                             continue;
                         }
                         let Some(field) = key.strip_suffix("_file") else { continue };
@@ -729,6 +808,46 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     }
     let wikijs: Vec<PathBuf> = present(tree.home.join("config/docs/wikijs/api-key.txt")).into_iter().collect();
     by_path(&mut out, "docs-secret", wikijs, &|_| ("wikijs/api-key".into(), "docs/wikijs".into(), "api-key".into()));
+    // provider credentials read by their path: prot's ONTAP accounts ($AO_HOME/config/prot/ontap/<cluster>.password)
+    // and a family's provider recipes ($AO_HOME/config/<family>/providers/<provider>/<name>.password)
+    let passwords_in = |dir: &Path| -> Vec<PathBuf> {
+        let mut v = files_with(dir, "password");
+        for r in files_with(dir, "ref") {
+            let k = PathBuf::from(r.to_string_lossy().trim_end_matches(REF_SUFFIX));
+            if k.extension().is_some_and(|e| e == "password") && !v.contains(&k) {
+                v.push(k);
+            }
+        }
+        v.sort();
+        v
+    };
+    let mut providers: Vec<(String, PathBuf)> = passwords_in(&tree.home.join("config/prot/ontap")).into_iter().map(|f| (format!("prot/ontap/{}", name_of(&f)), f)).collect();
+    if let Ok(rd) = std::fs::read_dir(tree.home.join("config")) {
+        let mut fams: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.join("providers").is_dir()).collect();
+        fams.sort();
+        for fam in fams {
+            let Ok(rd) = std::fs::read_dir(fam.join("providers")) else { continue };
+            let mut ps: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()).collect();
+            ps.sort();
+            for pd in ps {
+                for f in passwords_in(&pd) {
+                    providers.push((format!("{}/providers/{}/{}", name_of_file(&fam), name_of_file(&pd), name_of(&f)), f));
+                }
+            }
+        }
+    }
+    let named: std::collections::BTreeMap<PathBuf, String> = providers.iter().map(|(n, f)| (f.clone(), n.clone())).collect();
+    by_path(&mut out, "provider-credential", providers.into_iter().map(|(_, f)| f).collect(), &|f| {
+        let n = named.get(f).cloned().unwrap_or_else(|| name_of(f));
+        (n.clone(), n, "password".into())
+    });
+    // the estate's node key (the estate store: AO_ESTATE_STORE, else $AO_DATA/cephfs/estate)
+    let estate = std::env::var("AO_ESTATE_STORE").ok().filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| tree.data.join("cephfs/estate"));
+    let node_key: Vec<PathBuf> = present(estate.join("node.key")).into_iter().collect();
+    by_path(&mut out, "estate-node-key", node_key, &|_| ("node.key".into(), "estate".into(), "node-key".into()));
+    // the node's arti read token (arti-node.sh token)
+    let arti: Vec<PathBuf> = present(tree.home.join("config/arti/read-token")).into_iter().collect();
+    by_path(&mut out, "arti-read-token", arti, &|_| ("read-token".into(), "arti".into(), "read-token".into()));
     let jwt: Vec<PathBuf> = present(tree.data.join("ctpl/jwt.secret")).into_iter().collect();
     by_path(&mut out, "ctpl-jwt-secret", jwt, &|_| ("jwt".into(), "ctpl".into(), "jwt".into()));
     let mut tls: Vec<PathBuf> = [tree.data.join("ao/tls/client-ca.key")].into_iter().filter(|p| p.is_file()).collect();
@@ -958,6 +1077,14 @@ fn vvft_platform_of(item: &Item, tree: &Tree) -> Result<String, String> {
 pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
     if let Some((_, family)) = RESOLVER_READ.iter().find(|(k, _)| *k == item.kind) {
         return resolver_check(item, tree, family, want);
+    }
+    if item.kind == "provider-credential" {
+        return resolver_check(item, tree, &provider_family(item, tree), want);
+    }
+    // an ACME connection (config/connections/acme/<name>.yaml) is cert's, not prvd's: cert reads
+    // its `<field>_ref` through safe's resolver at each order
+    if item.kind == "connection-secret" && item.name.starts_with("acme/") {
+        return resolver_check(item, tree, "cert", want);
     }
     let name = item.name.as_str();
     let args: Vec<String> = match item.kind.as_str() {
@@ -1744,6 +1871,50 @@ mod tests {
         // only the kinds asked for
         let only = plan(&t, &dest(), "bao", &["service-key".into()]);
         assert!(only.iter().all(|i| i.kind == "service-key") && !only.is_empty());
+    }
+
+    #[test]
+    fn the_files_read_by_path_of_prot_vvft_arti_the_estate_and_a_file_reference_of_a_connection_move() {
+        let (_d, t) = tree();
+        let h = &t.home;
+        put(&h.join("config/vvft/providers/ontap-sim/admin.password"), "pw\n", 0o600);
+        put(&h.join("config/vvft/providers/ontap-sim/aoprot.password"), "pw\n", 0o600);
+        put(&h.join("config/vvft/providers/ontap-sim/settings.env"), "SIM_NAME=ontap-sim\n", 0o600);
+        put(&h.join("config/prot/ontap/c1.example.com.password"), "pw\n", 0o600);
+        put(&h.join("config/prot/ontap/c2.password.ref"), "ref: safe://bao/kv/ao/prot/ontap/c2#password\n", 0o600);
+        put(&t.data.join("cephfs/estate/node.key"), &"a".repeat(64), 0o600);
+        put(&h.join("config/arti/read-token"), "tok\n", 0o600);
+        put(&h.join("config/connections/acme/cloudns.yaml"), "provider: cloudns\nauth_id: '123'\nauth_password_ref: file:/app/config/secrets/cert/cloudns-password\nempty_ref: file:\n", 0o640);
+        let p = plan(&t, &dest(), "bao", &[]);
+        let one = |k: &str, n: &str| p.iter().find(|i| i.kind == k && i.name == n).unwrap_or_else(|| panic!("{k} {n}: {p:#?}")).clone();
+        let a = one("provider-credential", "vvft/providers/ontap-sim/admin");
+        assert_eq!((a.verdict.clone(), a.reference.as_str()), (Verdict::Move, "safe://bao/kv/ao/vvft/providers/ontap-sim/admin#password"));
+        assert!(a.config.as_ref().unwrap().ends_with("admin.password.ref"));
+        assert_eq!(a.new.as_deref(), Some("ref: safe://bao/kv/ao/vvft/providers/ontap-sim/admin#password"));
+        assert_eq!(one("provider-credential", "prot/ontap/c1.example.com").reference, "safe://bao/kv/ao/prot/ontap/c1.example.com#password");
+        assert_eq!(one("provider-credential", "prot/ontap/c2").verdict, Verdict::Moved, "only its reference file: moved");
+        assert!(!p.iter().any(|i| i.kind == "provider-credential" && i.name.contains("settings")), "settings.env is no credential");
+        let k = one("estate-node-key", "node.key");
+        assert_eq!((k.verdict, k.reference.as_str()), (Verdict::Move, "safe://bao/kv/ao/estate#node-key"));
+        assert_eq!(one("arti-read-token", "read-token").reference, "safe://bao/kv/ao/arti#read-token");
+        let c = one("connection-secret", "acme/cloudns");
+        assert_eq!(c.verdict, Verdict::Move);
+        assert_eq!(c.source.as_deref(), Some(Path::new("/app/config/secrets/cert/cloudns-password")));
+        assert_eq!(c.old.as_deref(), Some("auth_password_ref: file:/app/config/secrets/cert/cloudns-password"));
+        assert_eq!(c.new.as_deref(), Some("auth_password_ref: safe://bao/kv/ao/connections/acme/cloudns#auth_password"));
+        assert_eq!(p.iter().filter(|i| i.name == "acme/cloudns").count(), 1, "an empty file: reference names nothing");
+        // a flow mapping's reference: only its value replaced, the quotes kept
+        assert_eq!(file_refs("  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'file:/x/pw' }"), vec![("auth_password".to_string(), "/x/pw".to_string(), 55, 65)]);
+        let flow = "  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'file:/x/pw' }";
+        let (_, _, from, to) = file_refs(flow).remove(0);
+        assert_eq!(format!("{}{}{}", &flow[..from], "safe://bao/kv/ao/connections/acme/x#auth_password", &flow[to..]), "  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'safe://bao/kv/ao/connections/acme/x#auth_password' }");
+        assert_eq!(file_refs("a_ref: file:/p # c").len(), 1);
+        assert_eq!(file_refs("a_ref: file:/p, b_ref: file:/q").len(), 2);
+        assert!(file_refs("a_ref: env:X").is_empty() && file_refs("a_ref: file:").is_empty() && file_refs("_ref: file:/p").is_empty());
+        // the consumers: the resolver as the family that reads each
+        assert_eq!(provider_family(&a, &t), "vvft");
+        assert_eq!(provider_family(&one("provider-credential", "prot/ontap/c1.example.com"), &t), "prot");
+        assert!(RESOLVER_READ.contains(&("estate-node-key", "vvft")) && RESOLVER_READ.contains(&("arti-read-token", "vvft")));
     }
 
     #[test]

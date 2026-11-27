@@ -80,12 +80,14 @@ case "$STORE" in
     command -v curl >/dev/null || skip "no curl"
     img=$(podman images -q "$BAO_IMAGE" 2>/dev/null || true)
     if [ -z "$img" ]; then podman pull -q "$BAO_IMAGE" >/dev/null 2>&1 || skip "the image $BAO_IMAGE cannot be had"; fi
-    PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
     TOKEN=$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
     ( umask 077; printf '%s\n' "$TOKEN" > "$B/token" )
     CONTAINER="ao-mvsec-e2e-$$"
-    podman run -d --name "$CONTAINER" -p "127.0.0.1:$PORT:8200" --cap-add IPC_LOCK -e BAO_DEV_ROOT_TOKEN_ID="$TOKEN" \
+    # the host port is podman's choice (-p 127.0.0.1::8200), read back — never one chosen here and let go
+    podman run -d --name "$CONTAINER" -p "127.0.0.1::8200" --cap-add IPC_LOCK -e BAO_DEV_ROOT_TOKEN_ID="$TOKEN" \
       "$BAO_IMAGE" server -dev -dev-listen-address=0.0.0.0:8200 >/dev/null 2>"$WORK/out/podman.err" || fail "podman run: $(cat "$WORK/out/podman.err")"
+    published=$(podman port "$CONTAINER" 8200/tcp) || fail "podman port $CONTAINER"
+    PORT=$(sed -n '1s/.*://p' <<<"$published")
     ADDR="http://127.0.0.1:$PORT"
     for _ in $(seq 60); do curl -sf "$ADDR/v1/sys/health" >/dev/null 2>&1 && break; sleep 0.5; done
     curl -sf "$ADDR/v1/sys/health" >/dev/null || fail "OpenBao does not answer on $ADDR"
