@@ -52,7 +52,7 @@ tasks:
     aoex safe check access safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind prot.backup > "${WORK}/allow.txt";
     grep -q '^allowed' "${WORK}/allow.txt";
     rc=0; aoex safe check access safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind migr.copy > "${WORK}/deny.txt" || rc=$?;
-    test "$rc" -eq 3 && grep -q 'the job is migr.copy' "${WORK}/deny.txt";
+    test "$rc" -eq 3 && grep -q 'the job is migr.copy' "${WORK}/deny.txt" || exit 1;
     rc=0; aoex safe check access safe://bao/database/creds/oracle-rman --operation get --channel cli > "${WORK}/cli.txt" || rc=$?;
     test "$rc" -eq 3 && grep -q 'released only to a worker' "${WORK}/cli.txt"
 - name: capabilities-and-manifest

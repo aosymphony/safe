@@ -63,13 +63,13 @@ tasks:
     aoex safe test ref 'safe://bao/kv/ao/app/db#username' > "${WORK}/test2.txt";
     grep -q '^result  *readable' "${WORK}/test2.txt";
     rc=0; aoex safe test ref 'safe://bao/kv/ao/app/db#serial' > "${WORK}/nofield.txt" || rc=$?;
-    test "$rc" -eq 1 && grep -q 'not-found' "${WORK}/nofield.txt";
+    test "$rc" -eq 1 && grep -q 'not-found' "${WORK}/nofield.txt" || exit 1;
     aoex safe list secrets safe://bao/kv/ao > "${WORK}/names.txt";
     test "$(tr '\n' ' ' < "${WORK}/names.txt")" = "app/ net/ ";
     aoex safe show secret safe://bao/kv/ao/app/db > "${WORK}/versions.txt";
-    grep -q '^ *2 .*current' "${WORK}/versions.txt" && grep -q '^ *1 ' "${WORK}/versions.txt";
+    grep -q '^ *2 .*current' "${WORK}/versions.txt" && grep -q '^ *1 ' "${WORK}/versions.txt" || exit 1;
     rc=0; aoex safe show secret safe://bao/kv/other/x > "${WORK}/refused.txt" 2>&1 || rc=$?;
-    test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/refused.txt";
+    test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/refused.txt" || exit 1;
     rc=0; aoex safe list secrets safe://bao/kv/ao/none > "${WORK}/none.txt" 2>&1 || rc=$?;
     test "$rc" -eq 1 && grep -q 'not found' "${WORK}/none.txt"
 - name: a-dynamic-credential-leased-held-renewed
@@ -84,7 +84,7 @@ tasks:
     aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(cat "${WORK}/consumer.pid")" --job-id run-1 --job-kind prot.backup > "${WORK}/held.txt";
     grep -q "held by pid $(cat "${WORK}/consumer.pid")" "${WORK}/held.txt"; test "$(state)" = "1 1";
     aoex safe list leases > "${WORK}/leases.txt";
-    grep -q 'dynamic .*safe://bao/database/creds/ao-ro .*job run-1' "${WORK}/leases.txt" && grep -q 'token .*safe://bao/auth/approle' "${WORK}/leases.txt";
+    grep -q 'dynamic .*safe://bao/database/creds/ao-ro .*job run-1' "${WORK}/leases.txt" && grep -q 'token .*safe://bao/auth/approle' "${WORK}/leases.txt" || exit 1;
     aoex safe list leases --emit gauges > "${WORK}/gauges.json";
     python3 -c 'import json,sys; g=json.load(open(sys.argv[1])); assert (g["safe.leases.held"], g["safe.leases.near_expiry"], g["safe.leases.unrevoked"]) == (2, 1, 0), g' "${WORK}/gauges.json";
     aoex safe list leases --emit lines > "${WORK}/lines.txt";
@@ -104,9 +104,9 @@ tasks:
     gone() { for i in $(seq 30); do s="$(ps -o stat= -p "$1" 2>/dev/null | cut -c1)"; test -z "$s" -o "$s" = Z && return 0; sleep 0.1; done; };
     kill "$(cat "${WORK}/consumer.pid")"; gone "$(cat "${WORK}/consumer.pid")";
     rc=0; aoex safe list leases > "${WORK}/unrevoked.txt" 2>&1 || rc=$?;
-    test "$rc" -eq 1 && grep -q 'unrevoked  *dynamic' "${WORK}/unrevoked.txt";
+    test "$rc" -eq 1 && grep -q 'unrevoked  *dynamic' "${WORK}/unrevoked.txt" || exit 1;
     rc=0; aoex safe renew leases --revoke-ended false > "${WORK}/alert.txt" 2>&1 || rc=$?;
-    test "$rc" -eq 1 && grep -q 'left unrevoked: the consumer' "${WORK}/alert.txt";
+    test "$rc" -eq 1 && grep -q 'left unrevoked: the consumer' "${WORK}/alert.txt" || exit 1;
     rc=0; aoex safe renew leases --revoke-ended false > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1;
     aoex safe list events > "${WORK}/events.txt";
     test "$(grep -c ' unrevoked ' "${WORK}/events.txt")" -eq 2;
@@ -133,7 +133,7 @@ tasks:
     test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
     touch "${WORK}/bao/sealed";
     rc=0; aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/sealed.txt" 2>&1 || rc=$?;
-    test "$rc" -eq 1 && grep -q 'OpenBao is sealed' "${WORK}/sealed.txt";
+    test "$rc" -eq 1 && grep -q 'OpenBao is sealed' "${WORK}/sealed.txt" || exit 1;
     rm "${WORK}/bao/sealed";
     aoex safe test ref 'safe://bao/kv/ao/app/db#password' > "${WORK}/unsealed.txt";
     grep -q '^result  *readable' "${WORK}/unsealed.txt";
