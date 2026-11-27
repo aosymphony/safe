@@ -244,12 +244,10 @@ pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
             return Err(format!("{new_ref} holds a value already — not overwritten (a second rotation within the same second?)"));
         }
         pollster::block_on(w.store(&wr, Secret::from_vec(value.as_bytes().to_vec()), &ctx)).map_err(|e| format!("the store: {e}"))?;
-        let back = pollster::block_on(rd.get(&new_r, &ctx)).map_err(|e| format!("stored, but the destination's login cannot read it: {e}"))?;
-        if back.expose() != secret.expose() {
-            return Err("stored, but the read-back differs".into());
-        }
+        // as the move reads back: a standby member applies the write a moment later
+        moves::read_back(rd.as_ref(), &new_r, &ctx, &secret, moves::READ_BACK_WAIT)?;
         let fp = moves::fingerprint(&moves::consumed(kind, &secret));
-        drop((back, secret, value));
+        drop((secret, value));
         replace_ref_file(&rf, &new_text)?;
         if a.verify == "consumer" {
             let item = Item { kind: kind.into(), name: name.into(), source: None, config: Some(rf.clone()), line: Some(1), old: None, new: Some(new_text.clone()), reference: new_ref.clone(), verdict: Verdict::Moved, why: String::new() };

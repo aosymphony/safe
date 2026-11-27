@@ -1087,6 +1087,30 @@ fn same(a: &Secret, b: &Secret) -> bool {
     a.expose() == b.expose()
 }
 
+/// How long the read-back waits for the member it asks to hold what was just stored.
+pub(crate) const READ_BACK_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// The read-back through the destination's own login, compared in memory. The write went to the
+/// store's active member; the login of a node asks its own member first, and a standby that answers
+/// reads applies the write a moment later — "not found" (or the value of before) right after a store is
+/// that moment, not a refusal. It is asked again until `wait` is over; the last answer is the error.
+pub(crate) fn read_back(rd: &dyn SecretBackend, r: &SecretRef, ctx: &AccessContext, value: &Secret, wait: std::time::Duration) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    let mut pause = std::time::Duration::from_millis(100);
+    loop {
+        let err = match pollster::block_on(rd.get(r, ctx)) {
+            Ok(back) if same(&back, value) => return Ok(()),
+            Ok(_) => "stored, but the read-back differs".to_string(),
+            Err(e) => format!("stored, but the destination's login cannot read it: {e} — its OpenBao policy (openbao-init.sh policies)"),
+        };
+        if started.elapsed() + pause > wait {
+            return Err(err);
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(std::time::Duration::from_secs(1));
+    }
+}
+
 /// Overwrite a file with zeros, then remove it.
 fn remove_file(p: &Path) -> std::io::Result<()> {
     if let Ok(m) = std::fs::metadata(p) {
@@ -1232,11 +1256,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
                 pollster::block_on(w.store(&wr, Secret::from_vec(value.expose().to_vec()), &ctx)).map_err(|e| format!("the store: {e}"))?;
             }
             // read back as the daemons log in (the destination's login), compared in memory
-            let back = pollster::block_on(rd.get(&r, &ctx)).map_err(|e| format!("stored, but the destination's login cannot read it: {e} — its OpenBao policy (openbao-init.sh policies)"))?;
-            if !same(&back, &value) {
-                return Err("stored, but the read-back differs".into());
-            }
-            drop(back);
+            read_back(rd.as_ref(), &r, &ctx, &value, READ_BACK_WAIT)?;
             // a value on its line itself stays at hand: a failed check puts the line back with it
             let kept = if in_line(item) { Some(value) } else { drop(value); None };
             let (Some(cfg), Some(_)) = (&item.config, &item.new) else {
@@ -1553,6 +1573,70 @@ fn pass_report(a: &Args, pass: &str, out: &[Value], done: usize, failed: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A member that lags: the first `late` reads answer as before the store.
+    struct Lagging {
+        late: std::sync::atomic::AtomicUsize,
+        before: Option<Vec<u8>>,
+        value: Vec<u8>,
+    }
+
+    // the trait's `get` as async-trait spells it (the cli has no async-trait of its own)
+    impl SecretBackend for Lagging {
+        fn id(&self) -> &str {
+            "bao"
+        }
+        fn kind(&self) -> &str {
+            "bao"
+        }
+        fn capabilities(&self) -> safe_core::SecretCaps {
+            safe_core::SecretCaps { get: true, ..Default::default() }
+        }
+        fn get<'a, 'b, 'c, 'f>(&'a self, r: &'b SecretRef, _ctx: &'c AccessContext) -> std::pin::Pin<Box<dyn std::future::Future<Output = safe_core::Result<Secret>> + Send + 'f>>
+        where
+            'a: 'f,
+            'b: 'f,
+            'c: 'f,
+            Self: 'f,
+        {
+            use std::sync::atomic::Ordering;
+            let answer = if self.late.load(Ordering::SeqCst) > 0 {
+                self.late.fetch_sub(1, Ordering::SeqCst);
+                match &self.before {
+                    Some(v) => Ok(Secret::from_vec(v.clone())),
+                    None => Err(SafeError::NotFound { reference: r.canonical(), backend: "bao".into() }),
+                }
+            } else {
+                Ok(Secret::from_vec(self.value.clone()))
+            };
+            Box::pin(async move { answer })
+        }
+    }
+
+    #[test]
+    fn the_read_back_waits_for_a_member_that_lags() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+        let r = SecretRef::parse("safe://bao/kv/ao/nodes/ao02/vvft/credentials/h_1#TOKEN").unwrap();
+        let ctx = AccessContext::new(caller(), Channel::Cli, "unit");
+        let value = Secret::from_vec(b"new".to_vec());
+        // not found twice (the standby has not applied the write), then there
+        let lag = Lagging { late: AtomicUsize::new(2), before: None, value: b"new".to_vec() };
+        read_back(&lag, &r, &ctx, &value, Duration::from_secs(5)).unwrap();
+        assert_eq!(lag.late.load(Ordering::SeqCst), 0);
+        // the value of before once (a --replace), then the new one
+        let old = Lagging { late: AtomicUsize::new(1), before: Some(b"old".to_vec()), value: b"new".to_vec() };
+        read_back(&old, &r, &ctx, &value, Duration::from_secs(5)).unwrap();
+        // never there: the error of the last answer, after the wait and not before
+        let never = Lagging { late: AtomicUsize::new(usize::MAX), before: None, value: b"new".to_vec() };
+        let t = std::time::Instant::now();
+        let e = read_back(&never, &r, &ctx, &value, Duration::from_millis(400)).unwrap_err();
+        assert!(e.contains("cannot read it") && e.contains("openbao-init.sh policies"), "{e}");
+        assert!(t.elapsed() >= Duration::from_millis(300) && t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        // another value for good: said as a difference
+        let other = Lagging { late: AtomicUsize::new(usize::MAX), before: Some(b"old".to_vec()), value: b"new".to_vec() };
+        assert_eq!(read_back(&other, &r, &ctx, &value, Duration::from_millis(150)).unwrap_err(), "stored, but the read-back differs");
+    }
     use std::os::unix::fs::PermissionsExt;
 
     fn put(p: &Path, text: &str, mode: u32) {
