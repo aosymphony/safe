@@ -201,7 +201,7 @@ fn run_journal(ao_data: &Path, ev: &Event) {
     }
     let line = serde_json::json!({ "at": ev.ts, "by": ev.principal, "local": false, "what": ev.what() });
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("audit.jsonl")) {
-        let _ = writeln!(f, "{line}");
+        let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
 

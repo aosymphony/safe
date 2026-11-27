@@ -345,3 +345,19 @@ fn no_lease_without_its_audit_line() {
     assert_eq!(w.fake.revoked.lock().unwrap().len(), 1, "the lease taken at the backend is revoked at once");
     assert!(w.tracker.list().unwrap().is_empty(), "and no record claims it");
 }
+
+/// The pass lock is free the moment its holder lets go — also while a copy
+/// of its descriptor lives on elsewhere: what a process forked by another
+/// thread holds until its exec (here a dup, the same open file description).
+/// A lock released by the close alone would stay taken for that long, and a
+/// pass right after another would find "another pass runs now".
+#[test]
+fn a_released_pass_lock_is_free_although_its_descriptor_lives_on() {
+    let w = world();
+    let held = w.tracker.pass_lock().unwrap().expect("nobody holds it");
+    assert!(w.tracker.pass_lock().unwrap().is_none(), "one pass at a time");
+    let inherited = held.0.try_clone().unwrap();
+    drop(held);
+    assert!(w.tracker.pass_lock().unwrap().is_some(), "released, although the descriptor lives on");
+    drop(inherited);
+}
