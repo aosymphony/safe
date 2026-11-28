@@ -106,15 +106,16 @@ fn store_then_test_a_dev_secret_never_showing_it() {
 /// stored, after the policy (get, channel worker) and the audit line; a
 /// reference the policy does not give is refused (exit 3), audited too.
 /// THE AUDIT NAMES A FAMILY (P-parameters row 5): `--family` is a must —
-/// without it the call is refused as a usage error, nothing on stdout,
+/// without it the call is refused by name (exit 1), nothing on stdout,
 /// never audited for "a family".
 #[test]
 fn resolve_ref_without_its_family_is_refused() {
     let e = Estate::new();
     let o = e.cmd().args(["resolve", "ref", "safe://env/SAFE_T_GETME"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
+    assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(o.stdout.is_empty(), "{}", text(&o));
-    assert!(text(&o).contains("--family"), "{}", text(&o));
+    assert!(text(&o).contains("missing needed parameter(s): --family"), "{}", text(&o));
+    assert!(e.audit().is_empty(), "nothing audited: {}", e.audit());
 }
 
 #[test]
@@ -130,7 +131,7 @@ fn resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit() {
     assert_eq!(o.status.code(), Some(3), "{}", text(&o));
     assert!(o.stdout.is_empty() && !text(&o).contains("v-other"), "{}", text(&o));
     // not there: exit 1
-    let o = e.run(&["resolve", "ref", "safe://env/SAFE_T_GETNONE"]);
+    let o = e.run(&["resolve", "ref", "safe://env/SAFE_T_GETNONE", "--family", "user"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     let audit = e.audit();
     assert!(audit.contains("resolved for user") && audit.contains("resolved for prvd"), "{audit}");
