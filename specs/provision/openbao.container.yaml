@@ -15,7 +15,7 @@ image: quay.io/openbao/openbao@sha256:b9418c63e2185157d8ee8689a8a93265d5aadad677
 args: "server -dev -dev-listen-address=0.0.0.0:8200"
 ports: ["{address}:{port}:8200/tcp"]
 cpus: 1
-memory: 512M
+memory: 512MiB
 settings:
   address: {default: 127.0.0.1, what: "the host address the API is published on"}
   port: {default: 8200, what: "the host port of the API"}
