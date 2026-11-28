@@ -17,15 +17,15 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 112 |
+| unit tests | `#[test]` in the crates' `src/` | 114 |
 | integration tests | `#[test]` in the crates' `tests/` | 20 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 35 | 19 | 0 |
-| `safe-audit` | 6 | 0 | 0 |
+| `aoex-safe` | 36 | 19 | 0 |
+| `safe-audit` | 7 | 0 | 0 |
 | `safe-core` | 30 | 0 | 0 |
 | `safe-drv-bao` | 9 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
@@ -67,13 +67,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list leases` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 | `list secrets` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list secrets` | cli | `secrets-inventory` | asserted | list secrets (the inventory) — every kind, ok · too open · missing · dangling reference · not checked · root-held, a 0000 key listed unopened, the filters, no value in an answer, nothing written. |
+| `list secrets` | unit | `aoex-safe` `the_node_catalogue_adds_the_secrets_the_built_in_list_misses` | test | the node catalogue adds the secrets the built in list misses |
 | `list secrets` | unit | `aoex-safe` `list_secrets_inventory_has_every_kind_and_every_check_state` | test | list secrets inventory has every kind and every check state |
 | `list secrets` | unit | `aoex-safe` `list_secrets_inventory_carries_no_value` | test | list secrets inventory carries no value |
 | `list secrets` | unit | `aoex-safe` `list_secrets_inventory_never_opens_a_secret_file` | test | list secrets inventory never opens a secret file |
 | `list secrets` | unit | `aoex-safe` `list_secrets_inventory_lists_a_mode_0000_file` | test | list secrets inventory lists a mode 0000 file |
 | `list secrets` | unit | `aoex-safe` `list_secrets_inventory_filters_and_their_vocabulary` | test | list secrets inventory filters and their vocabulary |
-| `list secrets` | unit | `aoex-safe` `list_secrets_inventory_of_an_absent_root_says_so` | test | list secrets inventory of an absent root says so |
-| `list secrets` | unit | 1 more in `aoex-safe` | test | |
+| `list secrets` | unit | 2 more in `aoex-safe` | test | |
 | `list secrets` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `list secrets` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `move secrets` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
