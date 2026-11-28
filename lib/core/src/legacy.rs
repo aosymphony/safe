@@ -61,7 +61,8 @@ pub fn read_env(name: &str) -> Result<Zeroizing<String>, LegacyError> {
 
 /// THE SECRET-LIKE NAMES: the fleet's one secret-name rule, whose semantics
 /// safe owns (`fndn_prim::secret`): a key whose last segment is one of
-/// [`SECRET_WORDS`], ends in `_<word>`, or ends with password, passwd,
+/// [`SECRET_WORDS`], ends in `_<word>`, holds a secret word as whole
+/// `_`-separated segments anywhere (`DB_PASSWORD_PROD`), or ends with password, passwd,
 /// secret, passphrase or token carries a secret when it holds a value
 /// inline; `<x>_file`, `<x>_env`, `<x>_ref` and `<x>_path` are references,
 /// never secrets.
@@ -107,6 +108,7 @@ mod tests {
         for n in ["dbpasswd", "ssh_keypassphrase", "clientSecret", "accessToken", "_password_"] {
             expected.push((n, "dbpasswd, ssh_keypassphrase, clientSecret"));
         }
+        expected.push(("DB_PASSWORD_PROD", "DB_PASSWORD_PROD is no secret"));
         fixtures::assert_divergences("secret-names", "op/safe lib/core legacy.rs is_secret_like", &fixtures::secret_names(), legacy::is_secret_like, is_secret_like, &expected);
     }
     use std::os::unix::fs::PermissionsExt;
