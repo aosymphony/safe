@@ -727,8 +727,9 @@ pub enum ResolveCmd {
         #[arg(value_name = "REFERENCE")]
         reference: String,
         /// The family that consumes it (user, prvd, ctpl, aoex …) — recorded
-        /// in the audit.
-        #[arg(long = "family", value_name = "FAMILY", default_value = "a family")]
+        /// in the audit. A must: the audit names a family, never a phrase
+        /// standing in for one.
+        #[arg(long = "family", value_name = "FAMILY", required = true)]
         consumer: String,
         /// What it is for — recorded in the audit.
         #[arg(long = "reason", value_name = "REASON", default_value = "its own secret")]
