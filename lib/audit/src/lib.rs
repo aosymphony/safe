@@ -9,9 +9,10 @@
 //!    directory), one JSON line per event, each carrying the SHA-256 of
 //!    the line before (`prev`) — the hash chain of cfgs' setting changes
 //!    (`$AO_DATA/state/cfgs/audit.jsonl`) and op/user's login audit; a
-//!    removed or edited line breaks it ([`verify`]). Appends are serialised
-//!    by an exclusive `flock` on the file, so concurrent workers keep the
-//!    chain whole.
+//!    removed or edited line breaks it ([`verify`]). The file is the fleet's
+//!    hash-chained journal (`fndn_prim::journal`, `Chain::SAFE`): an append
+//!    takes an exclusive `flock` on the file and reads only its tail (O(1)
+//!    in the file's size), so concurrent workers keep the chain whole.
 //! 2. THE RUN JOURNAL: inside a workflow run (`AO_RUN_ID` set and its
 //!    journal `$AO_DATA/wfen/journal/<run>/` present) the same event as one
 //!    line `{at, by, local, what}` of the run's `audit.jsonl` — the line
@@ -24,8 +25,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use fndn_prim::journal::{Chain, Journal};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use safe_core::{AccessContext, Operation};
 
@@ -115,10 +116,6 @@ pub fn path(ao_data: &Path) -> PathBuf {
     ao_data.join("state").join("safe").join("audit.jsonl")
 }
 
-fn sha256_hex(s: &str) -> String {
-    Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// The current time, RFC 3339 UTC (seconds).
 pub fn now_rfc3339() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -141,24 +138,10 @@ pub fn rfc3339(secs: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", t / 3600, t / 60 % 60, t % 60)
 }
 
-#[cfg(unix)]
-fn lock(f: &std::fs::File) {
-    use std::os::unix::io::AsRawFd;
-    // SAFETY: flock on an open descriptor; released when the file closes.
-    #[allow(unsafe_code)]
-    unsafe {
-        libc::flock(f.as_raw_fd(), libc::LOCK_EX);
-    }
-}
-
-#[cfg(not(unix))]
-fn lock(_f: &std::fs::File) {}
-
 /// Append one event to the family's audit (its `ts` and `prev` filled
 /// here) and, inside a run, a line to the run journal's audit. Returns the
 /// line written.
 pub fn emit(ao_data: &Path, mut ev: Event) -> Result<String, String> {
-    use std::io::{Read, Seek, SeekFrom};
     let f = path(ao_data);
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
@@ -168,27 +151,15 @@ pub fn emit(ao_data: &Path, mut ev: Event) -> Result<String, String> {
             let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
         }
     }
-    let mut opts = std::fs::OpenOptions::new();
-    opts.read(true).append(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let mut file = opts.open(&f).map_err(|e| format!("{}: {e}", f.display()))?;
-    lock(&file);
-    let mut text = String::new();
-    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    file.read_to_string(&mut text).map_err(|e| format!("{}: {e}", f.display()))?;
-    ev.prev = text.lines().rfind(|l| !l.trim().is_empty()).map(sha256_hex).unwrap_or_default();
     if ev.ts.is_empty() {
         ev.ts = now_rfc3339();
     }
-    let line = serde_json::to_string(&ev).map_err(|e| e.to_string())?;
-    writeln!(file, "{line}").map_err(|e| format!("{}: {e}", f.display()))?;
-    drop(file);
+    ev.prev.clear();
+    let object = serde_json::to_string(&ev).map_err(|e| e.to_string())?;
+    let a = Journal::open(&f, Chain::SAFE).append_object(&object).map_err(|e| format!("{}: {e}", f.display()))?;
+    ev.prev = a.prev;
     run_journal(ao_data, &ev);
-    Ok(line)
+    Ok(a.line)
 }
 
 /// Inside a run: the event as a line of the run journal's `audit.jsonl`
@@ -225,7 +196,7 @@ pub fn parse(text: &str) -> (Vec<Event>, Vec<usize>) {
     for (i, l) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
         match serde_json::from_str::<Event>(l) {
             Ok(ev) => {
-                let want = prev_line.map(sha256_hex).unwrap_or_default();
+                let want = prev_line.map(|l| Chain::SAFE.link_of(l)).unwrap_or_else(|| Chain::SAFE.genesis_link());
                 if ev.prev != want {
                     breaks.push(i + 1);
                 }
@@ -310,6 +281,51 @@ mod tests {
         let (events, breaks) = read(&p).unwrap();
         assert_eq!(events.len(), 80);
         assert!(breaks.is_empty(), "{breaks:?}");
+    }
+
+    /// THE APPEND THE JOURNAL REPLACED (locked, but the whole file read per
+    /// append).
+    fn sha256_hex(s: &str) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(s.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn old_emit(ao_data: &Path, mut ev: Event) {
+        use std::io::{Read, Seek, SeekFrom};
+        use std::os::unix::io::AsRawFd;
+        let f = path(ao_data);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        let mut file = std::fs::OpenOptions::new().read(true).append(true).create(true).open(&f).unwrap();
+        // SAFETY: flock on an open descriptor
+        #[allow(unsafe_code)]
+        unsafe {
+            libc::flock(file.as_raw_fd(), libc::LOCK_EX);
+        }
+        let mut text = String::new();
+        file.seek(SeekFrom::Start(0)).unwrap();
+        file.read_to_string(&mut text).unwrap();
+        ev.prev = text.lines().rfind(|l| !l.trim().is_empty()).map(sha256_hex).unwrap_or_default();
+        writeln!(file, "{}", serde_json::to_string(&ev).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_journal_writes_the_bytes_the_old_append_wrote() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for i in 0..40 {
+            let mut e = ev();
+            e.ts = format!("2026-11-28T10:00:{:02}Z", i % 60);
+            old_emit(a.path(), e.clone());
+            emit(b.path(), e).unwrap();
+        }
+        assert_eq!(std::fs::read(path(a.path())).unwrap(), std::fs::read(path(b.path())).unwrap(), "the same file, byte for byte");
+        // a file the old append wrote continues: the O(1) append reads its tail only
+        let before = std::fs::metadata(path(a.path())).unwrap().len();
+        let mut e = ev();
+        e.ts = "2026-11-28T11:00:00Z".into();
+        e.prev.clear();
+        let a2 = Journal::open(path(a.path()), Chain::SAFE).append_object(&serde_json::to_string(&e).unwrap()).unwrap();
+        assert!(a2.tail_bytes_read <= 4096 && before > 4096, "{} of {before}", a2.tail_bytes_read);
+        assert!(verify(a.path()).unwrap());
     }
 
     #[test]
