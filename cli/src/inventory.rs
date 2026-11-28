@@ -143,6 +143,54 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     root_held(e("openbao-tls", "node-service", "safe", Root::Abs, "/etc/openbao.d/tls")),
 ];
 
+/// THE NODE-SECRET CATALOGUE'S SECRETS (op/ao specs/install/node-secrets.yaml,
+/// read through its shared schema `fndn_prim::fleet::NodeSecrets`): every
+/// `kind: secret` entry whose path the built-in list above does not already
+/// hold joins the catalogue as a platform credential — so a secret file the
+/// node catalogue gains is checked here without a release of safe. Found at
+/// `$AO_AO_ROOT`, `$AO_HOME/ao`, or the fleet of `$AO_FLEET_ROOT`; none →
+/// the built-in list alone. Read once per process.
+pub(crate) fn node_catalogue(home: &Path) -> &'static [Entry] {
+    static C: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
+    C.get_or_init(|| {
+        let rel = fndn_prim::fleet::NodeSecrets::REL;
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(r) = std::env::var_os("AO_AO_ROOT").filter(|r| !r.is_empty()) {
+            candidates.push(PathBuf::from(r).join(rel));
+        }
+        candidates.push(home.join("ao").join(rel));
+        if let Some(f) = std::env::var_os("AO_FLEET_ROOT").filter(|f| !f.is_empty()) {
+            candidates.push(PathBuf::from(f).join("op/ao").join(rel));
+        }
+        let Some(n) = candidates.iter().find_map(|c| fndn_prim::fleet::NodeSecrets::read(&fndn_prim::read::Source::Path(c.clone()), &fndn_prim::read::Opts::default()).ok().flatten()) else {
+            return Vec::new();
+        };
+        node_entries(&n)
+    })
+}
+
+/// The node catalogue's secrets the built-in list does not hold (by path).
+pub(crate) fn node_entries(n: &fndn_prim::fleet::NodeSecrets) -> Vec<Entry> {
+    let leak = |s: &str| -> &'static str { Box::leak(s.to_string().into_boxed_str()) };
+    n.secrets()
+        .filter(|x| !CATALOGUE.iter().any(|c| c.path == x.path))
+        .map(|x| Entry {
+            id: leak(&x.id),
+            kind: "platform-credential",
+            family: leak(&x.family),
+            root: match x.root {
+                fndn_prim::fleet::Root::Home => Root::Home,
+                fndn_prim::fleet::Root::Data => Root::Data,
+            },
+            path: leak(&x.path),
+            mode: x.mode_bits().unwrap_or(0o600),
+            required: x.required,
+            private_dir: false,
+            root_held: false,
+        })
+        .collect()
+}
+
 /// The kinds, in the order the help names them.
 pub(crate) const KINDS: &[&str] =
     &["ao-key", "service-key", "tls-key", "idp-client", "platform-credential", "connection-field", "wfen-credential", "safe-store", "node-service"];
@@ -477,7 +525,8 @@ fn is_warning(check: &str) -> bool {
 /// The catalogue's rows.
 fn catalogue_rows(cx: &mut Ctx) -> Vec<Row> {
     let mut rows = Vec::new();
-    for en in CATALOGUE {
+    let node = node_catalogue(&cx.places.home);
+    for en in CATALOGUE.iter().chain(node.iter()) {
         let Some(root) = cx.places.root(en.root) else { continue };
         let scope = if en.root == Root::Estate { "estate" } else { "node" };
         if en.root_held {
@@ -867,6 +916,23 @@ pub(crate) fn print_table(rows: &[Row], notes: &[String], total: usize) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_node_catalogue_adds_the_secrets_the_built_in_list_misses() {
+        let n = fndn_prim::fleet::NodeSecrets::parse(
+            "entries:\n- {id: keycloak-connection, family: user, path: config/connections/keycloak/<name>.yaml, kind: secret, mode: '0600'}\n- {id: wfen-credentials, family: wfen, path: config/wfen/credentials/<name>.yaml, kind: secret, mode: '0600'}\n- {id: access-env, family: ao, path: config/ao/access.env, kind: secret, mode: '0600'}\n- {id: ao-env, family: ao, path: config/ao.env, kind: config, mode: '0644'}\n",
+        )
+        .unwrap();
+        let ids: Vec<&str> = node_entries(&n).iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["keycloak-connection", "wfen-credentials"], "the built-in access-env stays one row; a config file is no secret");
+        // the real catalogue, when this checkout sits in a fleet
+        let real = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).map(|f| f.join("op/ao").join(fndn_prim::fleet::NodeSecrets::REL));
+        if let Some(t) = real.and_then(|p| std::fs::read_to_string(p).ok()) {
+            let ids: Vec<&str> = node_entries(&fndn_prim::fleet::NodeSecrets::parse(&t).unwrap()).iter().map(|e| e.id).collect();
+            assert!(ids.contains(&"keycloak-connection") && ids.contains(&"wfen-credentials"), "{ids:?}");
+        }
+    }
+
     use super::*;
     use std::fs::{self, Permissions};
     use std::os::unix::fs::PermissionsExt;
