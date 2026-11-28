@@ -642,10 +642,11 @@ commands:
           family:
             help: |-
               The family that consumes it (user, prvd, ctpl, aoex …)
-              — recorded in the audit
+              — recorded in the audit. A must: the audit names a
+              family, never a phrase standing in for one
             type: string
             value: FAMILY
-            default: a family
+            required: true
           reason:
             help: |-
               What it is for — recorded in the audit
