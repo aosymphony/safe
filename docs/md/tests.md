@@ -17,16 +17,16 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 110 |
-| integration tests | `#[test]` in the crates' `tests/` | 19 |
+| unit tests | `#[test]` in the crates' `src/` | 112 |
+| integration tests | `#[test]` in the crates' `tests/` | 20 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 35 | 18 | 0 |
-| `safe-audit` | 5 | 0 | 0 |
-| `safe-core` | 29 | 0 | 0 |
+| `aoex-safe` | 35 | 19 | 0 |
+| `safe-audit` | 6 | 0 | 0 |
+| `safe-core` | 30 | 0 | 0 |
 | `safe-drv-bao` | 9 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-prvd` | 3 | 0 | 0 |
@@ -98,6 +98,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `renew leases` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 | `resolve ref` | cli | `resolve-ref` | asserted | resolve ref — the value to its consumer through a pipe, as stored, by AO's policy and safe's audit |
 | `resolve ref` | unit | `aoex-safe` `resolve_ref_gives_by_the_policy_and_audits_every_access` | test | resolve ref gives by the policy and audits every access |
+| `resolve ref` | integration | `aoex-safe` `resolve_ref_without_its_family_is_refused` | test | resolve ref without its family is refused |
 | `resolve ref` | integration | `aoex-safe` `resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit` | test | resolve ref hands the value to its consumer by policy and audit |
 | `resolve ref` | integration | `cert:acme-cloudns` | live-unverified | the ClouDNS dns-01 driver live against Pebble with its own DNS — secrets by safe:// reference, rate limit waited out, an add without an id, is-updated asked |
 | `revoke lease` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
