@@ -59,26 +59,56 @@ pub fn read_env(name: &str) -> Result<Zeroizing<String>, LegacyError> {
     std::env::var(name).ok().filter(|v| !v.is_empty()).map(Zeroizing::new).ok_or_else(|| LegacyError::Missing(format!("the environment variable {name} is not set")))
 }
 
-/// THE SECRET-LIKE NAMES: a key whose last part is one of these (or ends in
-/// `_<one>`) carries a secret when it holds a value inline; `<x>_file`,
-/// `<x>_env` and `<x>_ref` are references, never secrets.
-pub const SECRET_WORDS: &[&str] = &[
-    "password", "passwd", "pwd", "secret", "token", "api_key", "apikey", "secret_key", "private_key", "passphrase", "client_secret", "hmac_secret", "x509cert", "mysapsso2",
-];
+/// THE SECRET-LIKE NAMES: the fleet's one secret-name rule, whose semantics
+/// safe owns (`fndn_prim::secret`): a key whose last segment is one of
+/// [`SECRET_WORDS`], ends in `_<word>`, or ends with password, passwd,
+/// secret, passphrase or token carries a secret when it holds a value
+/// inline; `<x>_file`, `<x>_env`, `<x>_ref` and `<x>_path` are references,
+/// never secrets.
+pub use fndn_prim::secret::SECRET_WORDS;
 
 /// Is `key` (a setting, a field, an environment variable name) a secret
-/// when it carries a value inline?
-pub fn is_secret_like(key: &str) -> bool {
-    let k = key.rsplit('.').next().unwrap_or(key).to_ascii_lowercase().replace('-', "_");
-    if ["_file", "_env", "_ref"].iter().any(|s| k.len() > s.len() && k.ends_with(s)) {
-        return false;
-    }
-    SECRET_WORDS.iter().any(|w| k == *w || k.ends_with(&format!("_{w}")))
-}
+/// when it carries a value inline? (`fndn_prim::secret::is_secret_name`)
+pub use fndn_prim::secret::is_secret_name as is_secret_like;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rule this module had before it became the fleet's.
+    mod legacy {
+        /// THE SECRET-LIKE NAMES: a key whose last part is one of these (or ends in
+        /// `_<one>`) carries a secret when it holds a value inline; `<x>_file`,
+        /// `<x>_env` and `<x>_ref` are references, never secrets.
+        pub const SECRET_WORDS: &[&str] = &[
+            "password", "passwd", "pwd", "secret", "token", "api_key", "apikey", "secret_key", "private_key", "passphrase", "client_secret", "hmac_secret", "x509cert", "mysapsso2",
+        ];
+
+        /// Is `key` (a setting, a field, an environment variable name) a secret
+        /// when it carries a value inline?
+        pub fn is_secret_like(key: &str) -> bool {
+            let k = key.rsplit('.').next().unwrap_or(key).to_ascii_lowercase().replace('-', "_");
+            if ["_file", "_env", "_ref"].iter().any(|s| k.len() > s.len() && k.ends_with(s)) {
+                return false;
+            }
+            SECRET_WORDS.iter().any(|w| k == *w || k.ends_with(&format!("_{w}")))
+        }
+    }
+
+    /// The old rule and the fleet's differ only by the expected divergences
+    /// (fndn-prim fixtures/expected-divergences.tsv).
+    #[test]
+    fn the_secret_name_rule_differs_only_by_its_expected_divergences() {
+        use fndn_prim::fixtures;
+        let mut expected = vec![];
+        for n in ["PGPASSWORD", "clientsecret", "authtoken", "access_key", "AWS_SECRET_ACCESS_KEY"] {
+            expected.push((n, "AWS_SECRET_ACCESS_KEY, PGPASSWORD, clientsecret"));
+        }
+        for n in ["dbpasswd", "ssh_keypassphrase", "clientSecret", "accessToken", "_password_"] {
+            expected.push((n, "dbpasswd, ssh_keypassphrase, clientSecret"));
+        }
+        fixtures::assert_divergences("secret-names", "op/safe lib/core legacy.rs is_secret_like", &fixtures::secret_names(), legacy::is_secret_like, is_secret_like, &expected);
+    }
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
