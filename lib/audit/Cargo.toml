@@ -15,7 +15,7 @@ serde_json.workspace = true
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.32", features = ["journal"] }
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.27", features = ["fixtures"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.32", features = ["fixtures"] }
 # the differential test's copy of the append the journal replaced
 libc.workspace = true
 sha2.workspace = true
