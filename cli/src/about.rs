@@ -45,7 +45,7 @@ pub fn info(family: &str, tree: &clap::Command, as_json: bool) {
             "family": family,
             "title": conf("TITLE"),
             "class": conf("CLASS"),
-            "binary": format!("aoex-{family}"),
+            "binary": fndn_prim::place::Family::new(family).map(|f| f.command()).unwrap_or_default(),
             "version": env!("CARGO_PKG_VERSION"),
             "built": n_built,
             "commands": rows,
@@ -67,7 +67,7 @@ pub fn info(family: &str, tree: &clap::Command, as_json: bool) {
 /// the binary was built from.
 fn docs_dirs(family: &str) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    if let Some(h) = std::env::var_os("AO_HOME").filter(|h| !h.is_empty()) {
+    if let Some(h) = fndn_prim::place::home_given(&|k| std::env::var(k).ok()) {
         out.push(PathBuf::from(h).join(family).join("docs").join("md"));
     }
     out.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/md")));

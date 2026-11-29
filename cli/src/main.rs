@@ -25,6 +25,10 @@ mod leases;
 mod moves;
 mod ops;
 mod rotate;
+#[cfg(test)]
+mod prim_roots_diff;
+#[cfg(test)]
+mod prim_place_diff;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
