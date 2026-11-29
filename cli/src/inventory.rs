@@ -618,15 +618,13 @@ fn catalogue_rows(cx: &mut Ctx) -> Vec<Row> {
     rows
 }
 
-/// The secret-like names of prvd-conn (`is_secret_like`): a `<base>_file`
-/// or `<base>_env` counts when its base is one; a `<base>_ref` always does.
-fn secret_like(base: &str) -> bool {
-    const WORDS: &[&str] = &[
-        "password", "passwd", "pwd", "secret", "token", "api_key", "apikey", "secret_key", "private_key", "passphrase", "client_secret", "hmac_secret", "x509cert",
-        "mysapsso2", "key",
-    ];
-    let k = base.to_ascii_lowercase().replace('-', "_");
-    WORDS.iter().any(|w| k == *w || k.ends_with(&format!("_{w}")))
+/// The secret-like names: the fleet's one rule (fndn_prim::secret::is_secret_name,
+/// prvd-conn's `is_secret_like` too) — a `<base>_file` or `<base>_env` counts
+/// when its base is one; a `<base>_ref` always does. The inventory adds the
+/// word `key` (a `tls_key_file`, an `ssh_key_env` is a key's reference too).
+pub(crate) fn secret_like(base: &str) -> bool {
+    let k = fndn_prim::secret::normalise_name(base);
+    fndn_prim::secret::is_secret_name(&k) || k == "key" || k.ends_with("_key")
 }
 
 /// The reference fields of one YAML document: (dotted key, field form, value).
