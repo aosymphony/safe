@@ -20,7 +20,7 @@ variables:
   JOB_ID: ''  # The job's id (empty = no job)
   JOB_KIND: ''  # The job's kind (`prot.backup`; empty = no job kind)
   TICKET: ''  # A change or incident reference (empty = none)
-  ACCOUNT: ''  # An approver (four eyes); repeat for more
+  APPROVER: ''  # An approver (four eyes); repeat for more
   CHANNEL: 'worker'  # Where the value would go: worker · cli · gui
   BREAK_GLASS: 'false'  # The break-glass path — true | false
   JSON: 'false'  # JSON instead of text — true | false
@@ -29,5 +29,5 @@ variables:
 tasks:
 - name: access
   command: >-
-    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${ACCOUNT}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --json "${JSON}"
+    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${APPROVER}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

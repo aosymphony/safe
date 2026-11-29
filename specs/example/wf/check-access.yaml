@@ -20,7 +20,7 @@ description: |-
 runner: shell
 variables:
   REFERENCE: 'safe://bao/database/creds/oracle-rman-prod'  # the reference (positional). A must
-  ACCOUNT: ''                                              # --approver: empty — no approver
+  APPROVER: ''                                              # --approver: empty — no approver
   ASSURANCE: 'aal1'                                        # --assurance: the principal's assurance (aal1 · aal2 · aal3)
   BREAK_GLASS: 'false'                                     # --break-glass: false; a later step takes the break-glass path
   CHANNEL: 'worker'                                        # --channel: where the value would go — worker · cli · gui
@@ -49,7 +49,7 @@ tasks:
   depends_on: [a-scratch-estate]
   # the worker, a backup job, a lease: rule 1
   command: >-
-    aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: svc:ao-prot-worker lease .* rule 1' "${WORK}/allowed.txt"
+    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: svc:ao-prot-worker lease .* rule 1' "${WORK}/allowed.txt"
 - name: refused-with-the-reason
   depends_on: [allowed]
   # each request differs from the allowed one in one thing

@@ -18,7 +18,7 @@ description: |-
 runner: shell
 variables:
   REFERENCE: 'safe://bao/kv/ao/storage/ontap-prod01#password'  # the reference (positional). A must
-  ACCOUNT: ''                                                  # --approver: empty — no approver
+  APPROVER: ''                                                  # --approver: empty — no approver
   ASSURANCE: 'aal1'                                            # --assurance: the principal's assurance (aal1 · aal2 · aal3)
   BREAK_GLASS: 'false'                                         # --break-glass: false; a later step takes the break-glass path
   CHANNEL: 'worker'                                            # --channel: where the value would go — worker · cli · gui
@@ -47,13 +47,13 @@ tasks:
   depends_on: [a-scratch-estate]
   # a missing policy is a policy without rules
   command: >-
-    rc=0; aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; cat "${WORK}/nopolicy.txt";
+    rc=0; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; cat "${WORK}/nopolicy.txt";
     test "$rc" -eq 3 && grep -q '^refused: .* no rule allows' "${WORK}/nopolicy.txt"
 - name: a-policy-with-one-rule
   depends_on: [no-policy-no-access]
   # the discovery service may use (get, probe, lease, …) the storage credentials
   command: >-
-    printf '%s\n' 'policy:' '  - refs: "safe://bao/kv/ao/storage/*"' '    principals: ["svc:ao-disc"]' '    note: discovery reads the storage arrays' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
+    printf '%s\n' 'policy:' '  - refs: "safe://bao/kv/ao/storage/*"' '    principals: ["svc:ao-disc"]' '    note: discovery reads the storage arrays' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
 - name: what-the-rule-does-not-say
   depends_on: [a-policy-with-one-rule]
   # another reference, another principal, and the three operations a rule must name itself

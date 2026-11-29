@@ -43,7 +43,7 @@ use clap::{Parser, Subcommand};
 pub struct Cli {
     /// The configuration directory: backends.yaml and policy.yaml (default:
     /// $AO_HOME/config/safe).
-    #[arg(long, global = true, env = "AO_SAFE_CONFIG_DIR", value_name = "DIR")]
+    #[arg(long, global = true, env = "AO_SAFE_CONFIG_DIR", value_name = "CONFIG_DIR")]
     pub config_dir: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Top,
@@ -238,7 +238,7 @@ pub enum CheckCmd {
         #[arg(long)]
         ticket: Option<String>,
         /// An approver (four eyes); repeat for more.
-        #[arg(long = "approver", value_name = "ACCOUNT")]
+        #[arg(long = "approver", value_name = "APPROVER")]
         approvers: Vec<String>,
         /// Where the value would go: worker · cli · gui.
         #[arg(long, default_value = "worker")]
