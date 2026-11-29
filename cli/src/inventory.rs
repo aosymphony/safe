@@ -102,7 +102,7 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     e("ctpl-jwt-secret", "ao-key", "ctpl", Root::Data, "ctpl/jwt.secret"),
     e("estate-node-key", "ao-key", "vvft", Root::Estate, "node.key"),
     private(e("service-key", "service-key", "user", Root::Data, "ao/service/<name>.key")),
-    e("client-ca-key", "tls-key", "fgui", Root::Data, "ao/tls/client-ca.key"),
+    e("client-ca-key", "tls-key", "cert", Root::Data, "ao/tls/client-ca.key"),
     e("fgui-tls-key", "tls-key", "fgui", Root::Data, "<family>/fgui/tls/self.key"),
     private(e("idp-client-secret", "idp-client", "user", Root::Home, "config/secrets/keycloak/<client>")),
     private(e("idp-secret", "idp-client", "user", Root::Home, "config/secrets/<name>")),

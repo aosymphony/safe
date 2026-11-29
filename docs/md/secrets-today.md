@@ -9,7 +9,7 @@ Read from the code and the install scripts, never from a secret file.
 | the session key (HMAC of AO's session tokens) | `$AO_DATA/ao/session.key` (0600) | op/user `load_or_create_key` (`user/lib/src/lib.rs`) | every family's session check |
 | the access key (step tokens `AO_ACCESS_TOKEN`) | `$AO_DATA/ao/access.key` (32 bytes, 0600) | clap `command_spec::access_token` | every family's step-token check |
 | service account keys (`wfen`, `review`, family-local `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, written beside and renamed) | op/user `write_service_key` (`aoex user create service-account`) | the engine acting as `AO_WFEN_SERVICE_ACCOUNT` |
-| the estate's client CA key | `$AO_DATA/ao/tls/client-ca.key` | the fgui daemon | the fgui daemon (client certificates) |
+| the estate's client CA key | `$AO_DATA/ao/tls/client-ca.key` (0600) | cert's local CA issuer `cert-localca` (called by the fgui daemon) | cert-localca, issuing the fgui daemon's client certificates |
 | the fgui daemon's TLS key | `$AO_DATA/<fam>/fgui/tls/self.key` (`AO_FGUI_TLS=self`), or the file `AO_FGUI_TLS_KEY` names (`AO_FGUI_TLS=file`) | the fgui daemon | the fgui daemon |
 | the estate's node key | `<estate store>/node.key` (0600; the store is `$AO_DATA/cephfs/estate` or `AO_ESTATE_STORE`) | vvft `add node` | the GUI daemons (a node's signed call to a peer) |
 | ctpl's JWT secret | `$AO_DATA/ctpl/jwt.secret` (0600), `CTPL_JWT_SECRET_FILE`, or `CTPL_JWT_SECRET` | ctpl | ctpl |
