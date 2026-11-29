@@ -421,7 +421,7 @@ ok "at the end no lease is open and OpenBao holds as many tokens as at the start
 # ── the workflow engine as the consumer: a step's dynamic credential ──
 if [ -n "$WFEN" ] && [ -x "$WFEN" ]; then
   mkdir -p "$D/engine/out" "$D/engine/tmp" "$AO_HOME/config"
-  echo 'AO_WFEN_MODE=tiny' > "$AO_HOME/config/wfen.env"
+  echo 'AO_WFEN_ENGINE_MODE=tiny' > "$AO_HOME/config/wfen.env"
   # the workload engine is not part of this test: a stand-in that runs the step
   printf '%s\n' '#!/bin/sh' '[ "$1 $2" = "run --check" ] && exit 0' 'while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift' 'WLEN_JOB_ID=${WLEN_JOB_ID:-e2e$$}; export WLEN_JOB_ID' 'exec "$@"' > "$D/engine/aoex-wlen"
   chmod 755 "$D/engine/aoex-wlen"
@@ -438,7 +438,7 @@ tasks:
   env:
     DB_ACCOUNT: safe://bao/database/creds/ao-ro
 YAML
-  ( cd "$D/engine" && env -u AO_RUN_ID -u AO_DRY_RUN -u AO_WFEN_MODE -u AO_WF_DEPTH -u WLEN_JOB_ID TMPDIR="$D/engine/tmp" AO_WLEN_BIN="$D/engine/aoex-wlen" AO_MSG_FILE="$D/engine/msgs.jsonl" \
+  ( cd "$D/engine" && env -u AO_RUN_ID -u AO_DRY_RUN -u AO_WFEN_ENGINE_MODE -u AO_WF_DEPTH -u WLEN_JOB_ID TMPDIR="$D/engine/tmp" AO_WLEN_BIN="$D/engine/aoex-wlen" AO_MSG_FILE="$D/engine/msgs.jsonl" \
       "$WFEN" --file "$D/engine/card.yaml" > "$D/out/engine.txt" 2>&1 ) & ENGINE=$!
   for i in $(seq 100); do [ -s "$D/engine/out/during.txt" ] && break; kill -0 "$ENGINE" 2>/dev/null || break; sleep 0.2; done
   [ -s "$D/engine/out/during.txt" ] || { wait "$ENGINE"; cat "$D/out/engine.txt" >&2; fail "the engine's step did not get its account"; }

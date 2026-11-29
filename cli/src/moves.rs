@@ -82,7 +82,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "service-key",
-        consumer: "op/user (the engine acting as AO_WFEN_SERVICE_ACCOUNT: service/<name>.key.ref)",
+        consumer: "op/user (the engine acting as AO_WFEN_ENGINE_SERVICE_ACCOUNT: service/<name>.key.ref)",
         reads: READS_SAFE,
         note: "",
         stays: false,
