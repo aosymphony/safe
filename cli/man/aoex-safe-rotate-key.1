@@ -11,8 +11,8 @@ Rotate a key\-encryption key — the dry run.
 A new version of the KEK in its backend; new packages use it, old ones keep working until a rewrap job re\-wraps their data keys. This build answers the dry run: the key reference, its backend and driver, AO\*(Aqs policy for rotate (a rule must name it). The rotation itself comes with the envelope encryption (Phase 2): without \-\-dry\-run the command says so (exit 2).
 .SH OPTIONS
 .TP
-\fB\-\-reason\fR \fI<REASON>\fR [default: rotate key]
-Why — recorded in the audit
+\fB\-\-reason\fR \fI<REASON>\fR [default: ]
+Why — recorded in the audit; empty = no reason recorded
 .TP
 \fB\-\-ticket\fR \fI<TICKET>\fR
 A change reference (empty = none)

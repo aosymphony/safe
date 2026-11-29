@@ -6,7 +6,7 @@ The store on ao01–ao03 is OpenBao (op/ao `docs/md/openbao.md`); the destinatio
 ## 1. The plan
 
 No value is read for the plan; none is ever shown.
-Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data`) gets one verdict:
+Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data-root`) gets one verdict:
 
 | verdict | meaning |
 |---|---|
@@ -50,7 +50,7 @@ For each `move`, in this order:
 3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version); ANOTHER value at the reference — another node's secret of the same name, an older one — is not overwritten and the item fails, unless `--replace` (a secret changed in its file on purpose, as `aoex user rotate service-account` does). A node with secrets of its own moves them to its own path: `--to safe://bao/kv/ao/nodes/<node>`.
 4. Read back through the destination's own login — the daemons' login — and compared in memory. The write goes to the store's active member and a node's login asks its own member first: a standby applies the write a moment later, so a missing or older answer is asked again for up to eight seconds before the item fails.
 5. The one configuration line rewritten (the file written beside and renamed, its mode kept), or the key's reference file written (0600, never over one that is there); a line that changed since the plan is not touched.
-6. The consumer asked (`--verify consumer`, the default) — it reads the reference as it does in service, through safe's resolver; a failure puts the line back (removes the reference file):
+6. The consumer asked (`--confirm-by consumer`, the default) — it reads the reference as it does in service, through safe's resolver; a failure puts the line back (removes the reference file):
 
    | kind | the consumer's own read | passes when |
    |---|---|---|
@@ -63,7 +63,7 @@ For each `move`, in this order:
    | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
    | ai-key, docs-secret, estate-node-key, arti-read-token, provider-credential | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref <reference> --family fgui` · `--family docs` · `--family vvft` · the provider file's family: `vvft`, `prot`; none has a command of its own) | what it hands over has the value's fingerprint |
 
-   `--verify store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
+   `--confirm-by store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
 
 - The run is a journal, `$AO_DATA/state/safe/moves/<id>.json` (0600): kinds, paths, lines, references, states — never a value.

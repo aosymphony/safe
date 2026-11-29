@@ -156,7 +156,7 @@ fn replace_ref_file(rf: &Path, text: &str) -> Result<(), String> {
 pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
     let usage = |at: String, why: String| SafeError::InvalidRef { reference: at, why };
     if !["consumer", "store"].contains(&a.verify.as_str()) {
-        return Err(usage("--verify".into(), "consumer (the consumer loads the new key, the default) · store (the read-back only)".into()));
+        return Err(usage("--confirm-by".into(), "consumer (the consumer loads the new key, the default) · store (the read-back only)".into()));
     }
     if a.grace == 0 {
         return Err(usage("--grace-seconds".into(), "at least 1: the tokens the old key signed need a time to end in".into()));
@@ -259,7 +259,7 @@ pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
             }
             Ok(format!("stored, read back, {} rewritten, the consumer loads the new key ({fp})", rf.display()))
         } else {
-            Ok(format!("stored, read back, {} rewritten (the consumer not asked: --verify store)", rf.display()))
+            Ok(format!("stored, read back, {} rewritten (the consumer not asked: --confirm-by store)", rf.display()))
         }
     })();
     for d in [&w, &rd] {

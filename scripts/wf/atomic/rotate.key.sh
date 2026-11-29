@@ -13,7 +13,7 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-REASON="${REASON:-rotate key}"
+REASON="${REASON:-}"
 TICKET="${TICKET:-}"
 DRY_RUN="${DRY_RUN:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"

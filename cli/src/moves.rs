@@ -1283,7 +1283,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         return Err(usage("move secrets".into(), "--remove-old and --back are two different passes — one at a time".into()));
     }
     if !["consumer", "store"].contains(&a.verify.as_str()) {
-        return Err(usage("--verify".into(), "consumer (the consumer reads it, the default) · store (the store reads it back)".into()));
+        return Err(usage("--confirm-by".into(), "consumer (the consumer reads it, the default) · store (the store reads it back)".into()));
     }
     for k in &a.kinds {
         if kind(k).is_none() {
@@ -1402,7 +1402,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
                 }
                 Ok(format!("stored, read back, {} {what}, the consumer reads it", cfg.display()))
             } else {
-                Ok(format!("stored, read back, {} {what} (the consumer not asked: --verify store)", cfg.display()))
+                Ok(format!("stored, read back, {} {what} (the consumer not asked: --confirm-by store)", cfg.display()))
             }
         })();
         match outcome {

@@ -15,7 +15,7 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-REASON="${REASON:-test ref}"
+REASON="${REASON:-}"
 JOB_ID="${JOB_ID:-}"
 JOB_KIND="${JOB_KIND:-}"
 HOLD_PID="${HOLD_PID:-0}"

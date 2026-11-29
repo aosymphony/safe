@@ -13,8 +13,8 @@ The reference is parsed (a legacy form is shown with its canonical one), its bac
 A DYNAMIC credential (an OpenBao database role, `safe://bao/database/creds/<role>`) is tested by leasing it: the account is made, the lease recorded by the tracker, the value dropped, and the lease revoked at once — unless `\-\-hold\-pid` names a process that holds it, which tests the lease\*(Aqs whole life (renewed while the process lives, revoked when it ended).
 .SH OPTIONS
 .TP
-\fB\-\-reason\fR \fI<REASON>\fR [default: test ref]
-Why — recorded in the audit
+\fB\-\-reason\fR \fI<REASON>\fR [default: ]
+Why — recorded in the audit; empty = no reason recorded
 .TP
 \fB\-\-job\-id\fR \fI<JOB_ID>\fR
 The job this test is for (its run id), recorded in the audit (empty = no job)

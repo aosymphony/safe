@@ -179,8 +179,8 @@ pub enum TestCmd {
         /// file:/path or vault:<connection>/<path>#<field>.
         #[arg(value_name = "REFERENCE")]
         reference: String,
-        /// Why — recorded in the audit.
-        #[arg(long, default_value = "test ref")]
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// The job this test is for (its run id), recorded in the audit
         /// (empty = no job).
@@ -327,8 +327,8 @@ pub enum SetCmd {
         /// The reference to store under.
         #[arg(value_name = "REFERENCE")]
         reference: String,
-        /// Why — recorded in the audit.
-        #[arg(long, default_value = "set secret")]
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// true = a DRY RUN: the reference, the backend and the policy
         /// checked, nothing read from stdin and nothing stored.
@@ -380,14 +380,14 @@ pub enum RotateCmd {
         #[arg(long, value_name = "HOME_ARG")]
         home: Option<PathBuf>,
         /// The application data to look in (empty = $AO_DATA).
-        #[arg(long, value_name = "DATA")]
+        #[arg(long = "data-root", value_name = "DATA_ROOT")]
         data: Option<PathBuf>,
         /// Who confirms the rotation: consumer (a new process of the
         /// consumer loads the new key) · store (the read-back only).
-        #[arg(long, value_name = "VERIFY", default_value = "consumer", value_parser = ["consumer", "store"])]
+        #[arg(long = "confirm-by", value_name = "CONFIRM_BY", default_value = "consumer", value_parser = ["consumer", "store"])]
         verify: String,
-        /// Why — recorded in the audit.
-        #[arg(long, default_value = "rotate secret")]
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// A change reference (empty = none).
         #[arg(long)]
@@ -415,8 +415,8 @@ pub enum RotateCmd {
         /// The KEK's reference: safe://<backend>/<path>.
         #[arg(value_name = "KEY_REFERENCE")]
         key: String,
-        /// Why — recorded in the audit.
-        #[arg(long, default_value = "rotate key")]
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// A change reference (empty = none).
         #[arg(long)]
@@ -596,8 +596,8 @@ pub enum RevokeCmd {
         #[arg(long = "ended", value_name = "ENDED", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         ended: bool,
-        /// Why — recorded in the audit.
-        #[arg(long, default_value = "revoke lease")]
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// true = a DRY RUN: the leases it would revoke and whether the
         /// policy allows it; no backend asked, nothing changed.
@@ -614,7 +614,7 @@ pub enum MoveCmd {
     /// reversible.
     ///
     /// Every kind of file secret AO and its families keep is found below
-    /// $AO_HOME and $AO_DATA (or --home / --data) and planned: MOVE when its
+    /// $AO_HOME and $AO_DATA (or --home / --data-root) and planned: MOVE when its
     /// consumer reads a reference of the store's kind (a wfen credential's
     /// `ref: file:` becomes `ref: safe://bao/kv/ao/wfen/credentials/<name>#value`,
     /// a connection's `password_file:` its `password_ref:`, a key read by its
@@ -664,11 +664,11 @@ pub enum MoveCmd {
         #[arg(long, value_name = "HOME_ARG")]
         home: Option<PathBuf>,
         /// The application data to look in (empty = $AO_DATA).
-        #[arg(long, value_name = "DATA")]
+        #[arg(long = "data-root", value_name = "DATA_ROOT")]
         data: Option<PathBuf>,
         /// Who confirms a move: consumer (the consumer reads the reference;
         /// on failure the line is put back) · store (the read-back only).
-        #[arg(long, value_name = "VERIFY", default_value = "consumer", value_parser = ["consumer", "store"])]
+        #[arg(long = "confirm-by", value_name = "CONFIRM_BY", default_value = "consumer", value_parser = ["consumer", "store"])]
         verify: String,
         /// true = THE SECOND PASS: remove the old file of every moved item
         /// whose line still names the reference and whose stored value is
@@ -689,8 +689,8 @@ pub enum MoveCmd {
         #[arg(long = "replace", value_name = "REPLACE", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         replace: bool,
-        /// Why — recorded in the audit.
-        #[arg(long, default_value = "move secrets")]
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// true = a DRY RUN: every move with its reference and every line
         /// that would change (old and new), every held and staying secret;
@@ -731,8 +731,8 @@ pub enum ResolveCmd {
         /// standing in for one.
         #[arg(long = "family", value_name = "FAMILY", required = true)]
         consumer: String,
-        /// What it is for — recorded in the audit.
-        #[arg(long = "reason", value_name = "REASON", default_value = "its own secret")]
+        /// What it is for — recorded in the audit; empty = no reason recorded.
+        #[arg(long = "reason", value_name = "REASON", default_value = "")]
         what: String,
     },
 }

@@ -13,7 +13,7 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-REASON="${REASON:-set secret}"
+REASON="${REASON:-}"
 DRY_RUN="${DRY_RUN:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"

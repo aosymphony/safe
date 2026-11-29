@@ -48,7 +48,7 @@ The command line never shows a value.
 | `--approver` | check access | an approver; repeat for more |
 | `--channel` | check access | `worker` (default) · `cli` · `gui` |
 | `--break-glass` | check access | the break-glass path |
-| `--reason` | test ref, set secret, rotate key, rotate secret, revoke lease, move secrets | why, recorded in the audit |
+| `--reason` | test ref, set secret, rotate key, rotate secret, revoke lease, move secrets, resolve ref | why, recorded in the audit; empty = no reason recorded (never the verb's name) |
 | `--dry-run` | set secret, rotate key, rotate secret, renew leases, revoke lease, move secrets | report, change nothing |
 | `--backend` | render manifest | one backend |
 | `--to` | move secrets | the store and the KV path below which every secret goes (default `safe://bao/kv/ao`) |
@@ -56,8 +56,8 @@ The command line never shows a value.
 | `--kind` | move secrets | only these kinds (repeat; default every kind but the access key) |
 | `--replace` | move secrets | a value the store already holds at a reference is replaced by the file's (default: not overwritten, the item fails) |
 | `--grace-seconds` | rotate secret | how long the old key still verifies the tokens it signed (default 86400) |
-| `--home`, `--data` | move secrets, rotate secret | the tree looked at (default `$AO_HOME`, `$AO_DATA`) |
-| `--verify` | move secrets, rotate secret | `consumer` (default: the consumer reads the reference) · `store` (the read-back only) |
+| `--home`, `--data-root` | move secrets, rotate secret | the tree looked at (default `$AO_HOME`, `$AO_DATA`) |
+| `--confirm-by` | move secrets, rotate secret | `consumer` (default: the consumer reads the reference) · `store` (the read-back only) |
 | `--remove-old` | move secrets | the second pass: remove the old files of moved items |
 | `--back` | move secrets | put every rewritten line back, write a removed file again from the store |
 | `--since` | list events | from this date or time on |

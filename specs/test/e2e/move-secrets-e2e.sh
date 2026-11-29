@@ -6,7 +6,7 @@
 #
 #   wfen-credential    a credential's ref:          (a stand-in `aoex wfen test credential`)
 #   connection-secret  a connection's <field>_ref:   aoex prvd [--family F] check connection
-#   idp-client-secret  identity.yaml client_secret_ref: (no identity provider here: --verify store)
+#   idp-client-secret  identity.yaml client_secret_ref: (no identity provider here: --confirm-by store)
 #   service-key        service/<name>.key.ref        aoex user check service-account
 #   session-key        session.key.ref, access.key.ref  aoex user check keys (the fingerprints)
 #   ctpl-jwt-secret    ctpl/jwt.secret.ref           aoex ctpl check jwt-secret (where ctpl is installed)
@@ -196,7 +196,7 @@ say "a consumer that cannot read: $((N - 4)) items, every line and reference fil
 mv_ "${KINDS[@]}" > "$WORK/out/move.txt" 2>&1 || fail "the move: $(grep -E 'failed|refused' "$WORK/out/move.txt" | head -5)"
 grep -q "$N moved, 0 failed" "$WORK/out/move.txt" || fail "the move: $(tail -2 "$WORK/out/move.txt")"
 grep -q 'WARNING: the access key moves' "$WORK/out/move.txt" || fail "the access key moved without its warning"
-mv_ --kind idp-client-secret --verify store > "$WORK/out/move-idp.txt" 2>&1 || fail "the identity provider's secret: $(tail -3 "$WORK/out/move-idp.txt")"
+mv_ --kind idp-client-secret --confirm-by store > "$WORK/out/move-idp.txt" 2>&1 || fail "the identity provider's secret: $(tail -3 "$WORK/out/move-idp.txt")"
 grep -q '1 moved, 0 failed' "$WORK/out/move-idp.txt" || fail "the identity provider's secret did not move"
 grep -q '^password_ref: safe://bao/kv/ao/connections/ssh/h1#password$' "$AO_HOME/config/connections/ssh/h1.yaml" || fail "h1 is not rewritten"
 grep -q '^    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret$' "$AO_DATA/ao/identity.yaml" || fail "identity.yaml is not rewritten"

@@ -5,9 +5,9 @@
 # reversible
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --to, --via, --kind, --home-arg, --data, --verify, --remove-old,
-# --back, --replace, --reason, --dry-run, --json, --time-limit,
-# --memory-limit
+# --to, --via, --kind, --home-arg, --data-root, --confirm-by,
+# --remove-old, --back, --replace, --reason, --dry-run, --json,
+# --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -18,12 +18,12 @@ TO="${TO:-safe://bao/kv/ao}"
 VIA="${VIA:-}"
 KIND="${KIND:-}"
 HOME_ARG="${HOME_ARG:-}"
-DATA="${DATA:-}"
-VERIFY="${VERIFY:-consumer}"
+DATA_ROOT="${DATA_ROOT:-}"
+CONFIRM_BY="${CONFIRM_BY:-consumer}"
 REMOVE_OLD="${REMOVE_OLD:-false}"
 BACK="${BACK:-false}"
 REPLACE="${REPLACE:-false}"
-REASON="${REASON:-move secrets}"
+REASON="${REASON:-}"
 DRY_RUN="${DRY_RUN:-false}"
 JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
@@ -37,8 +37,8 @@ while [ $# -gt 0 ]; do
     --via) VIA="$2"; shift 2 ;;
     --kind) KIND="$2"; shift 2 ;;
     --home-arg) HOME_ARG="$2"; shift 2 ;;
-    --data) DATA="$2"; shift 2 ;;
-    --verify) VERIFY="$2"; shift 2 ;;
+    --data-root) DATA_ROOT="$2"; shift 2 ;;
+    --confirm-by) CONFIRM_BY="$2"; shift 2 ;;
     --remove-old) REMOVE_OLD="$2"; shift 2 ;;
     --back) BACK="$2"; shift 2 ;;
     --replace) REPLACE="$2"; shift 2 ;;
@@ -55,6 +55,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: secrets"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe move secrets --to "${TO}" --via "${VIA}" --kind "${KIND}" --home "${HOME_ARG}" --data "${DATA}" --verify "${VERIFY}" --remove-old "${REMOVE_OLD}" --back "${BACK}" --replace "${REPLACE}" --reason "${REASON}" --dry-run "${DRY_RUN}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe move secrets --to "${TO}" --via "${VIA}" --kind "${KIND}" --home "${HOME_ARG}" --data-root "${DATA_ROOT}" --confirm-by "${CONFIRM_BY}" --remove-old "${REMOVE_OLD}" --back "${BACK}" --replace "${REPLACE}" --reason "${REASON}" --dry-run "${DRY_RUN}" --json "${JSON}"
 
 log "move secrets complete."

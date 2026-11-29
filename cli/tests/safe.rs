@@ -235,12 +235,12 @@ fn capabilities_and_manifest() {
 fn a_broken_audit_chain_is_reported() {
     let e = Estate::new();
     for _ in 0..2 {
-        e.run(&["test", "ref", "safe://bao/kv/x#p"]);
+        e.run(&["test", "ref", "safe://bao/kv/x#p", "--reason", "tamper check"]);
     }
     let f = e.dir.path().join("data/state/safe/audit.jsonl");
     let t = std::fs::read_to_string(&f).unwrap();
     let first = t.lines().next().unwrap().to_string();
-    std::fs::write(&f, t.replacen(&first, &first.replace("test ref", "test reg"), 1)).unwrap();
+    std::fs::write(&f, t.replacen(&first, &first.replace("tamper check", "tamper chock"), 1)).unwrap();
     let o = e.run(&["list", "events"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o).contains("broken at line(s) 2"), "{}", text(&o));

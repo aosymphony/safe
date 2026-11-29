@@ -377,9 +377,9 @@ commands:
           kept, reversible.
 
           Every kind of file secret AO and its families keep is found
-          below $AO_HOME and $AO_DATA (or --home / --data) and planned:
-          MOVE when its consumer reads a reference of the store's kind (a
-          wfen credential's `ref: file:` becomes `ref:
+          below $AO_HOME and $AO_DATA (or --home / --data-root) and
+          planned: MOVE when its consumer reads a reference of the store's
+          kind (a wfen credential's `ref: file:` becomes `ref:
           safe://bao/kv/ao/wfen/credentials/<name>#value`, a connection's
           `password_file:` its `password_ref:`, a key read by its path
           gets a reference file `<key>.ref` beside it), HELD when its
@@ -441,18 +441,18 @@ commands:
               The application home to look in (empty = $AO_HOME)
             type: path
             value: HOME_ARG
-          data:
+          data-root:
             help: |-
               The application data to look in (empty = $AO_DATA)
             type: path
-            value: DATA
-          verify:
+            value: DATA_ROOT
+          confirm-by:
             help: |-
               Who confirms a move: consumer (the consumer reads the
               reference; on failure the line is put back) · store
               (the read-back only)
             type: enum
-            value: VERIFY
+            value: CONFIRM_BY
             default: consumer
             possible_values:
             - consumer
@@ -494,10 +494,11 @@ commands:
             - 'false'
           reason:
             help: |-
-              Why — recorded in the audit
+              Why — recorded in the audit; empty = no reason
+              recorded
             type: string
             value: REASON
-            default: move secrets
+            default: ''
           dry-run:
             help: |-
               true = a DRY RUN: every move with its reference and
@@ -649,10 +650,11 @@ commands:
             required: true
           reason:
             help: |-
-              What it is for — recorded in the audit
+              What it is for — recorded in the audit; empty = no
+              reason recorded
             type: string
             value: REASON
-            default: its own secret
+            default: ''
         positionals:
         - name: reference
           help: |-
@@ -698,10 +700,11 @@ commands:
             - 'false'
           reason:
             help: |-
-              Why — recorded in the audit
+              Why — recorded in the audit; empty = no reason
+              recorded
             type: string
             value: REASON
-            default: revoke lease
+            default: ''
           dry-run:
             help: |-
               true = a DRY RUN: the leases it would revoke and whether
@@ -740,10 +743,11 @@ commands:
         parameters:
           reason:
             help: |-
-              Why — recorded in the audit
+              Why — recorded in the audit; empty = no reason
+              recorded
             type: string
             value: REASON
-            default: rotate key
+            default: ''
           ticket:
             help: |-
               A change reference (empty = none)
@@ -813,28 +817,29 @@ commands:
               The application home to look in (empty = $AO_HOME)
             type: path
             value: HOME_ARG
-          data:
+          data-root:
             help: |-
               The application data to look in (empty = $AO_DATA)
             type: path
-            value: DATA
-          verify:
+            value: DATA_ROOT
+          confirm-by:
             help: |-
               Who confirms the rotation: consumer (a new process of
               the consumer loads the new key) · store (the read-back
               only)
             type: enum
-            value: VERIFY
+            value: CONFIRM_BY
             default: consumer
             possible_values:
             - consumer
             - store
           reason:
             help: |-
-              Why — recorded in the audit
+              Why — recorded in the audit; empty = no reason
+              recorded
             type: string
             value: REASON
-            default: rotate secret
+            default: ''
           ticket:
             help: |-
               A change reference (empty = none)
@@ -996,8 +1001,8 @@ commands:
             - via
             - kind
             - home
-            - data
-            - verify
+            - data-root
+            - confirm-by
             - remove-old
             - back
             - replace
@@ -1037,8 +1042,8 @@ commands:
             - via
             - grace-seconds
             - home
-            - data
-            - verify
+            - data-root
+            - confirm-by
             - reason
             - ticket
             - json
@@ -1082,10 +1087,11 @@ commands:
         parameters:
           reason:
             help: |-
-              Why — recorded in the audit
+              Why — recorded in the audit; empty = no reason
+              recorded
             type: string
             value: REASON
-            default: set secret
+            default: ''
           dry-run:
             help: |-
               true = a DRY RUN: the reference, the backend and the
@@ -1193,10 +1199,11 @@ commands:
         parameters:
           reason:
             help: |-
-              Why — recorded in the audit
+              Why — recorded in the audit; empty = no reason
+              recorded
             type: string
             value: REASON
-            default: test ref
+            default: ''
           job-id:
             help: |-
               The job this test is for (its run id), recorded in the

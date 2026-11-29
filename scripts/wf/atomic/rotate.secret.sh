@@ -5,8 +5,8 @@
 # 1 step(s).
 # Required (export as environment variables): REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --via, --grace-seconds, --home-arg, --data, --verify, --reason,
-# --ticket, --dry-run, --json, --time-limit, --memory-limit
+# --via, --grace-seconds, --home-arg, --data-root, --confirm-by,
+# --reason, --ticket, --dry-run, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -18,9 +18,9 @@ WORKLOAD="${WORKLOAD:-wlen}"
 VIA="${VIA:-}"
 GRACE_SECONDS="${GRACE_SECONDS:-86400}"
 HOME_ARG="${HOME_ARG:-}"
-DATA="${DATA:-}"
-VERIFY="${VERIFY:-consumer}"
-REASON="${REASON:-rotate secret}"
+DATA_ROOT="${DATA_ROOT:-}"
+CONFIRM_BY="${CONFIRM_BY:-consumer}"
+REASON="${REASON:-}"
 TICKET="${TICKET:-}"
 DRY_RUN="${DRY_RUN:-false}"
 JSON="${JSON:-false}"
@@ -34,8 +34,8 @@ while [ $# -gt 0 ]; do
     --via) VIA="$2"; shift 2 ;;
     --grace-seconds) GRACE_SECONDS="$2"; shift 2 ;;
     --home-arg) HOME_ARG="$2"; shift 2 ;;
-    --data) DATA="$2"; shift 2 ;;
-    --verify) VERIFY="$2"; shift 2 ;;
+    --data-root) DATA_ROOT="$2"; shift 2 ;;
+    --confirm-by) CONFIRM_BY="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
     --ticket) TICKET="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
@@ -50,6 +50,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: secret"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate secret "${REFERENCE}" --via "${VIA}" --grace-seconds "${GRACE_SECONDS}" --home "${HOME_ARG}" --data "${DATA}" --verify "${VERIFY}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate secret "${REFERENCE}" --via "${VIA}" --grace-seconds "${GRACE_SECONDS}" --home "${HOME_ARG}" --data-root "${DATA_ROOT}" --confirm-by "${CONFIRM_BY}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}" --json "${JSON}"
 
 log "rotate secret complete."
