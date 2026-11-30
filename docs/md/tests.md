@@ -17,14 +17,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 3 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 2 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 114 |
+| unit tests | `#[test]` in the crates' `src/` | 119 |
 | integration tests | `#[test]` in the crates' `tests/` | 20 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 36 | 19 | 0 |
+| `aoex-safe` | 41 | 19 | 0 |
 | `safe-audit` | 7 | 0 | 0 |
 | `safe-core` | 30 | 0 | 0 |
 | `safe-drv-bao` | 9 | 1 | 0 |
@@ -48,6 +48,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check access` | integration | `aoex-safe` `check_access_answers_the_policy_question` | test | check access answers the policy question |
 | `docs` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `docs` | unit | `aoex-safe` `the_checkout_documents_are_listed_and_read` | test | the checkout documents are listed and read |
+| `docs` | unit | `aoex-safe` `about_docs_dirs` | test | about docs dirs |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `info` | unit | `aoex-safe` `the_title_and_class_come_from_repo_conf` | test | the title and class come from repo conf |
