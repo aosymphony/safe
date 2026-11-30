@@ -13,6 +13,8 @@ features:
   - {ref: eu-dora-rts-rmf:art-7, note: "partial — keys and secrets kept and rotated in the vault"}
   - {ref: de-bafin-bait:ch-5, note: "partial — protection of credentials"}
   - {ref: eu-gdpr:art-32.1.a, note: "partial — secrets protecting personal data stores are kept in the vault"}
+  - {ref: iso-27001:a.8.24, note: "partial — keys and secrets kept in the vault, referenced, rotated"}
+  - {ref: iso-27001:a.5.17, note: "partial — secrets never in configuration"}
   tests:
   - "scenario:safe:reference-policy"
   - "scenario:safe:resolve-ref"
