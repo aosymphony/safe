@@ -1,0 +1,18 @@
+# The safe family's conformance catalogue (ao-stnd docs/md/conformance.md):
+# which requirements of the standards catalogue its features serve, with
+# the code that does it and the tests that prove it, and the gaps.
+family: safe
+features:
+- id: secret-references
+  what: Configuration holds references to secrets in the vault (OpenBao), never the secrets; secrets are set, rotated and their leases renewed or revoked.
+  commands: [set secret, rotate secret, rotate key, list secrets, revoke lease, test ref]
+  evidence:
+  - specs/run/wf/atomic/rotate.secret.yaml
+  - specs/run/wf/atomic/set.secret.yaml
+  standards:
+  - {ref: eu-dora-rts-rmf:art-7, note: "partial — keys and secrets kept and rotated in the vault"}
+  - {ref: de-bafin-bait:ch-5, note: "partial — protection of credentials"}
+  - {ref: eu-gdpr:art-32.1.a, note: "partial — secrets protecting personal data stores are kept in the vault"}
+  tests:
+  - "scenario:safe:reference-policy"
+  - "scenario:safe:resolve-ref"
