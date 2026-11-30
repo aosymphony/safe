@@ -11,7 +11,7 @@ Secrets and keys by reference: test a reference, check an access, show the backe
 A reference names where a secret or a key is — never its value: `safe://<backend>/<path>[#<field>]` (`safe://bao/kv/ao/storage/ontap\-prod01#password`); the legacy forms `env:NAME`, `file:/path` and `vault:<connection>/<path>#<field>` are the same model (`safe://env/NAME`, `safe://plain/path`, `safe://<connection>/<path>#<field>`).
 .SH OPTIONS
 .TP
-\fB\-\-config\-dir\fR \fI<DIR>\fR
+\fB\-\-config\-dir\fR \fI<CONFIG_DIR>\fR
 The configuration directory: backends.yaml and policy.yaml (default: $AO_HOME/config/safe)
 .RS
 May also be specified with the \fBAO_SAFE_CONFIG_DIR\fR environment variable. 

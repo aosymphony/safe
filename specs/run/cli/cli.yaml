@@ -28,7 +28,7 @@ parameters:
       The configuration directory: backends.yaml and
       policy.yaml (default: $AO_HOME/config/safe)
     type: path
-    value: DIR
+    value: CONFIG_DIR
     env: AO_SAFE_CONFIG_DIR
     global: true
 commands:
@@ -92,7 +92,7 @@ commands:
             help: |-
               An approver (four eyes); repeat for more
             type: string
-            value: ACCOUNT
+            value: APPROVER
             repeatable: true
           channel:
             help: |-

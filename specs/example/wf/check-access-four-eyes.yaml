@@ -17,7 +17,7 @@ description: |-
 runner: shell
 variables:
   REFERENCE: 'safe://bao/kek/acme/retention-10y'  # the reference (positional). A must
-  ACCOUNT: 'bob'                                  # --approver: the approver (four eyes): another account than the principal
+  APPROVER: 'bob'                                  # --approver: the approver (four eyes): another account than the principal
   ASSURANCE: 'aal3'                               # --assurance: the principal's assurance (aal1 · aal2 · aal3)
   BREAK_GLASS: 'false'                            # --break-glass: false; a later step takes the break-glass path
   CHANNEL: 'worker'                               # --channel: where the value would go — worker · cli · gui
@@ -45,7 +45,7 @@ tasks:
   depends_on: [a-scratch-estate]
   # alice at aal3, approved by bob, under CHG-1042: rule 1
   command: >-
-    aoex safe check access "${REFERENCE}" --approver "${ACCOUNT}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: alice rotate .* rule 1' "${WORK}/allowed.txt"
+    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: alice rotate .* rule 1' "${WORK}/allowed.txt"
 - name: every-missing-requirement-is-named
   depends_on: [allowed]
   # aal2, nobody approved, no ticket: three reasons in one answer
