@@ -30,9 +30,9 @@ fn nonempty(var: &str) -> Option<PathBuf> {
 
 impl Env {
     fn new(config_dir: Option<PathBuf>) -> Env {
-        let home = nonempty("AO_HOME");
-        let config_dir = config_dir.unwrap_or_else(|| home.clone().unwrap_or_else(|| PathBuf::from("/appl/ao")).join("config").join("safe"));
-        Env { config_dir, home, ao_data: nonempty("AO_DATA").unwrap_or_else(|| PathBuf::from("/dat/ao")) }
+        let home = fndn_prim::place::home_given(&|k| std::env::var(k).ok());
+        let config_dir = config_dir.unwrap_or_else(|| fndn_prim::place::ao_home(&|k| std::env::var(k).ok()).join("config").join("safe"));
+        Env { config_dir, home, ao_data: fndn_prim::place::Roots::now().data().to_path_buf() }
     }
 
     pub(crate) fn backends(&self) -> R<Backends> {
@@ -186,7 +186,7 @@ pub(crate) fn list_inventory(env: &Env, kind: Option<&str>, check: Option<&str>,
         eprintln!("aoex safe: {m}");
         return Ok(2);
     }
-    let home = env.home.clone().unwrap_or_else(|| PathBuf::from("/appl/ao"));
+    let home = env.home.clone().unwrap_or_else(|| fndn_prim::place::ao_home(&|k| std::env::var(k).ok()));
     let estate = crate::inventory::estate_store(&env.ao_data, std::env::var("AO_ESTATE_STORE").ok());
     let places = crate::inventory::Places { home, data: env.ao_data.clone(), estate, config_dir: env.config_dir.clone() };
     let (rows, notes) = crate::inventory::inventory(&places, &|k| std::env::var(k).ok());
