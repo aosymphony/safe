@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 # the fleet's one secret-name rule and reference grammar (fndn_prim::secret, whose semantics safe owns)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.37" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.38" }
 async-trait.workspace = true
 secrecy.workspace = true
 zeroize.workspace = true
@@ -20,6 +20,6 @@ libc.workspace = true
 fndn-crypto.workspace = true
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.37", features = ["fixtures"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.38", features = ["fixtures"] }
 pollster.workspace = true
 tempfile.workspace = true
