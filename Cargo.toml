@@ -22,16 +22,16 @@ safe-drv-bao = { path = "lib/drv-bao" }
 safe-lease = { path = "lib/lease" }
 # the OpenBao driver's HTTP client: TLS on AO's provider (fndn-tls: aws-lc-rs,
 # hybrid post-quantum key exchange first), as op/user's OIDC client
-fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.38" }
+fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.39" }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
 rustls-pki-types = "1"
 # the key plane's primitives are fndn's (AES-256-GCM, the envelope, the
 # stream format, the key-provider seam) — no second crypto stack
-fndn-crypto = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.38" }
+fndn-crypto = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.39" }
 # the legacy reference forms env: · file: · vault: follow prvd's rules
 # (safe-core `legacy`); a vault: read goes through the aoex-prvd binary —
 # safe (open) links no prvd crate
-command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.38", features = ["clap-bridge"] }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.39", features = ["clap-bridge"] }
 async-trait = "0.1"
 secrecy = "0.10"
 zeroize = "1"
