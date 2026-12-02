@@ -12,10 +12,10 @@ safe-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # the family audit is the fleet's hash-chained journal (locked, O(1) tail append)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.41", features = ["journal"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.42", features = ["journal"] }
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.41", features = ["fixtures"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.42", features = ["fixtures"] }
 # the differential test's copy of the append the journal replaced
 libc.workspace = true
 sha2.workspace = true
