@@ -99,6 +99,8 @@ For each `move`, in this order:
 - The step token is not handed on (the account's own check); inside the resolver (`AO_SAFE_RESOLVING`) no `safe://` reference is followed again.
 - A KEY is LOADED ONCE PER PROCESS (a service at its start, a command at its first check): a verification never waits on the store; each process that loads one is a line of safe's audit.
 - A STORE THAT CANNOT ANSWER is a refusal: no other key (the checks fail closed), none created, ctpl does not start; the old file is read instead only where the reference file says `fallback: file`.
+- A store that did not answer is asked again after 30 seconds, and a changed reference file is read again: no service needs a restart for it.
+- `old_file_until: <epoch>` in the reference file: the key file beside it still verifies until then, and never signs (a node that changes over to a key of the store).
 - A ROTATION lists the old key in the reference file: `previous: [{ref: …, until: <epoch>}]` — the tokens it signed verify until `until`; a service key in the store is rotated there (`aoex user rotate service-account` refuses it).
 
 ## 6. vvft's platform credentials
