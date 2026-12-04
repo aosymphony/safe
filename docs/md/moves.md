@@ -99,6 +99,9 @@ For each `move`, in this order:
 - The step token is not handed on (the account's own check); inside the resolver (`AO_SAFE_RESOLVING`) no `safe://` reference is followed again.
 - A KEY is LOADED ONCE PER PROCESS (a service at its start, a command at its first check): a verification never waits on the store; each process that loads one is a line of safe's audit.
 - A STORE THAT CANNOT ANSWER is a refusal: no other key (the checks fail closed), none created, ctpl does not start; the old file is read instead only where the reference file says `fallback: file`.
+- A store that did not answer is asked again after 30 seconds, and a changed reference file is read again: no service needs a restart for it.
+- `memory: <file>` in the reference file: the node's copy in memory, read before the store is asked (op/ao `fleet/nodes/install/access-key.sh` fills it). It counts only as a key file would.
+- `old_file_until: <epoch>` in the reference file: the key file beside it still verifies until then, and never signs (a node that changes over to a key of the store).
 - A ROTATION lists the old key in the reference file: `previous: [{ref: …, until: <epoch>}]` — the tokens it signed verify until `until`; a service key in the store is rotated there (`aoex user rotate service-account` refuses it).
 
 ## 6. vvft's platform credentials
@@ -118,7 +121,7 @@ For each `move`, in this order:
 | kind | rotated by | after it |
 |---|---|---|
 | `session-key` | `aoex safe rotate secret safe://…/user/session#key --via bao-migrate` | the services of the node restarted (they loaded the old key at start); sessions of the old key verify for `--grace-seconds` |
-| `access-key` | `aoex safe rotate secret safe://…/user/access#key --via bao-migrate` | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
+| `access-key` | one node alone: `aoex safe rotate secret safe://…/user/access#key --via bao-migrate`; several nodes with one key: `access-key.sh next`, `learn`, `use` (op/ao `fleet/nodes/install`) | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
 | `ctpl-jwt-secret` | `aoex safe rotate secret safe://…/ctpl#jwt --via bao-migrate` | ao-ctpl restarted; ctpl checks with the current secret only — its sessions end |
 | `service-key` | `aoex user rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
 | `openbao-login` | the OpenBao kit: `openbao-init.sh approle --node <member> [--role …] --destroy-old --apply` on ao01, the wrap taken to the member by `openbao-node.sh approle --apply` | a node cannot mint its own secret id: a stolen one could otherwise renew itself past its revocation |
