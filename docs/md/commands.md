@@ -72,4 +72,4 @@ The command line never shows a value.
 
 The principal of `test ref`, `set secret`, `list secrets`, `show secret`, `revoke lease`, `rotate key`, `rotate secret` and `move secrets` is the operating-system account running the command, a person at assurance `aal1`.
 A pass (`renew leases`) decides each renewal for the principal and job recorded with the lease ([leases.md](leases.md) §5).
-The identity layer (idnt) provides the session's principal and assurance; safe takes it from there once idnt's `AoPrincipal` is linked (`safe_core::AoPrincipal` is the interim type).
+The identity layer (idpr) provides the session's principal and assurance; safe takes it from there once idpr's `AoPrincipal` is linked (`safe_core::AoPrincipal` is the interim type).

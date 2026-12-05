@@ -45,7 +45,7 @@ impl Env {
 }
 
 /// THE CALLER — INTERIM: the operating-system account running the command
-/// (a person, aal1). With the identity layer (idnt) the session's principal
+/// (a person, aal1). With the identity layer (idpr) the session's principal
 /// and its assurance take its place.
 pub(crate) fn caller() -> AoPrincipal {
     // SAFETY: geteuid has no failure and no state

@@ -2,7 +2,7 @@
 
 **Status:** Draft v0.1 · **Date:** 2026-11-21 · **Owner:** aomation GmbH
 **Audience:** Claude Code (implementation), AO maintainers
-**Related:** the idnt family (identity layer, `idnt-*` crates), the iris family (AO identity provider)
+**Related:** the idpr family (identity layer, `idpr-*` crates), the idra family (AO identity provider)
 
 ---
 
@@ -14,10 +14,10 @@ safe does four jobs:
 1. **Static credentials:** read credentials AO needs to reach systems (storage arrays, databases, hypervisors, S3, SSH).
 2. **Dynamic and PAM credentials:** obtain short-lived credentials per job, or check credentials out of a PAM vault and back in so the vault can rotate them.
 3. **Encryption keys:** protect backup and archive data with envelope encryption, so that key material never leaves the key manager in plain form, and support crypto-shredding.
-4. **AO's own secrets:** signing keys, database passwords, the iris SAML key, and similar.
+4. **AO's own secrets:** signing keys, database passwords, the idra SAML key, and similar.
 
 ```
-AO components (prot, migr, disc, wfen/wlen workers, iris, idnt)
+AO components (prot, migr, disc, wfen/wlen workers, idra, idpr)
         │  SecretRef / KeyRef  (never values in config)
         ▼
 safe
@@ -50,7 +50,7 @@ safe
 | PAM credential | CyberArk-managed Db2 instance owner | `checkout` → `checkin` (the vault rotates after check-in) | for the job |
 | Data encryption key (DEK) | per-backup AES-256-GCM key | `generate_dek` → `wrap`, later `unwrap` | for the encryption/decryption stream |
 | Key encryption key (KEK) | per tenant and retention class | never leaves the backend | — |
-| AO internal secret | AO PostgreSQL password, iris SAML signing key | `get` (or HSM signing via PKCS#11) | process lifetime, zeroised on rotation |
+| AO internal secret | AO PostgreSQL password, idra SAML signing key | `get` (or HSM signing via PKCS#11) | process lifetime, zeroised on rotation |
 
 ---
 
@@ -94,7 +94,7 @@ pub trait KeyBackend: Send + Sync {
 }
 
 pub struct AccessContext {
-    pub principal: AoPrincipal,     // from idnt (user or service principal)
+    pub principal: AoPrincipal,     // from idpr (user or service principal)
     pub job: Option<JobId>,         // wfen/wlen job or AO operation
     pub reason: String,             // shown in audit, e.g. "nightly backup ora-prod01"
     pub ticket: Option<String>,     // change or incident reference
@@ -148,7 +148,7 @@ Tenant root key          (HSM / KMIP / OpenBao Transit; never leaves the backend
 
 ### 5.3 Crypto-shredding
 - Destroying a KEK version makes every package wrapped under it unreadable. This is how AO implements deletion at the end of retention, in addition to deleting the data.
-- `destroy` requires: AAL3 (idnt), four-eyes approval, a ticket reference, and a check that no package under that KEK version is under **legal hold**. Packages on legal hold use the separate `legal-hold` KEK.
+- `destroy` requires: AAL3 (idpr), four-eyes approval, a ticket reference, and a check that no package under that KEK version is under **legal hold**. Packages on legal hold use the separate `legal-hold` KEK.
 - Before destroy, AO lists the affected packages and records the list in the audit trail.
 
 ### 5.4 Database backups in vendor format
@@ -162,7 +162,7 @@ AO needs one credential to reach the vault. It must not itself become a static s
 
 | Backend | How AO authenticates | Bootstrap material on the node |
 |---|---|---|
-| OpenBao / Vault | **TLS client certificate** auth (certificate issued by the FreeIPA CA via `ipa-getcert`, renewed by certmonger); or **JWT** auth with a client-credentials token from iris | the certificate key, in `/etc/pki` with certmonger, or the iris client secret protected by `systemd-creds` |
+| OpenBao / Vault | **TLS client certificate** auth (certificate issued by the FreeIPA CA via `ipa-getcert`, renewed by certmonger); or **JWT** auth with a client-credentials token from idra | the certificate key, in `/etc/pki` with certmonger, or the idra client secret protected by `systemd-creds` |
 | CyberArk CCP | Application ID + allowed machines and/or client certificate | client certificate (from the customer's PKI) |
 | Conjur | host identity with API key, or cert/JWT authenticator | `systemd-creds`-encrypted API key, or certificate |
 | KMIP | mutual TLS with a client certificate registered in the key manager | client certificate |
@@ -176,7 +176,7 @@ AO needs one credential to reach the vault. It must not itself become a static s
 ## 7. Access policy
 
 A request succeeds only if **both** layers allow it:
-1. **AO policy (`safe-policy`):** the principal (user or service principal from idnt) holds a permission for that reference, in the context of that job. Example rules:
+1. **AO policy (`safe-policy`):** the principal (user or service principal from idpr) holds a permission for that reference, in the context of that job. Example rules:
    ```toml
    [[safe.policy]]
    refs       = "safe://bao/database/creds/oracle-*"
@@ -208,7 +208,7 @@ Leases and checkouts that are not revoked or checked in at job end raise an aler
 
 ## 9. Management plane (manifest)
 
-Same modes as idnt: **manifest** (default for banks), **assisted**, **managed**.
+Same modes as idpr: **manifest** (default for banks), **assisted**, **managed**.
 
 The manifest describes what AO needs inside each backend:
 - OpenBao/Vault: mounts (KV, database, Transit), roles for dynamic credentials, policies per AO service principal, auth roles (cert or JWT).
@@ -225,7 +225,7 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 - TLS server certificates from the FreeIPA CA. Clients authenticate with FreeIPA-issued client certificates.
 - **Unsealing:** start with Shamir (3 of 5 key holders, held by different people). Move to auto-unseal through an HSM or KMS once one is available.
 - Raft snapshots are backed up **encrypted** by prot, but the unseal keys and recovery keys are stored separately and offline. Otherwise a restore would be impossible.
-- AO components use the `safe-drv-bao` driver. iris and idnt keep their own secrets (signing keys, client secrets) in OpenBao through safe.
+- AO components use the `safe-drv-bao` driver. idra and idpr keep their own secrets (signing keys, client secrets) in OpenBao through safe.
 
 ---
 
@@ -238,7 +238,7 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 
 ### Phase 1: OpenBao / Vault (≈ 3 weeks)
 - KV, dynamic database credentials (PostgreSQL, Oracle), Transit wrap/unwrap.
-- Cert auth with FreeIPA certificates; JWT auth with iris tokens.
+- Cert auth with FreeIPA certificates; JWT auth with idra tokens.
 - OpenBao cluster running on ao01–ao03.
 - A prot backup job uses a dynamic credential, which is revoked at job end.
 

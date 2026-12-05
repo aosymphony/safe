@@ -39,12 +39,12 @@ pub enum PrincipalKind {
     Service,
 }
 
-/// THE PRINCIPAL — INTERIM. The identity layer `idnt` (crate `idnt-core`)
+/// THE PRINCIPAL — INTERIM. The identity layer `idpr` (crate `idpr-core`)
 /// owns AO's principal type (`AoPrincipal`, with the assurance from the
 /// IdP's `acr`/`amr`); until safe links it, this local type carries what
 /// safe needs, in op/user's terms: an account name (a person) or a service
 /// account (`svc:<name>`, op/user's `SERVICE_PREFIX`), and the assurance
-/// of the session. INTEGRATION: replace by `idnt_core::AoPrincipal`.
+/// of the session. INTEGRATION: replace by `idpr_core::AoPrincipal`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct AoPrincipal {
     /// the account name (`anna`) or the service account's name (`ao-prot-worker`)

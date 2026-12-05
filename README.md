@@ -75,7 +75,7 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - the other vault drivers (CyberArk, Conjur, KMIP, PKCS#11: Phase 3) — `show capabilities` says so per backend;
 - the envelope encryption (`safe-envelope`, Phase 2) and with it key rotation, rewrap and crypto-shredding;
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
-- the principal from the identity layer idnt (the caller is the operating-system account until then).
+- the principal from the identity layer idpr (the caller is the operating-system account until then).
 
 ## Documents
 
