@@ -750,10 +750,11 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     let access: Vec<PathBuf> = present(tree.data.join("ao/access.key")).into_iter().collect();
     by_path(&mut out, "access-key", access, &|f| (name_of(f), format!("user/{}", name_of(f)), "key".into()));
     // vvft's platform credentials: each secret line of a <host>_<port>.env (PASSWORD, TOKEN) — the
-    // single node's ($AO_HOME/config/vvft/credentials) and the estate store's ($AO_DATA/cephfs/estate/vvft/credentials)
+    // single node's ($AO_HOME/config/vvft/credentials) and the estate store's (<estate store>/vvft/credentials)
+    let estate = crate::inventory::estate_store(&tree.data, std::env::var("AO_ESTATE_STORE").ok());
     if want("platform-credentials") {
         let k = kind("platform-credentials").expect("kind");
-        for dir in [tree.home.join("config/vvft/credentials"), tree.data.join("cephfs/estate/vvft/credentials")] {
+        for dir in std::iter::once(tree.home.join("config/vvft/credentials")).chain(estate.iter().map(|e| e.join("vvft/credentials"))) {
             for f in files_with(&dir, "env") {
                 let name = name_of(&f);
                 let Ok(text) = std::fs::read_to_string(&f) else { continue };
@@ -841,9 +842,8 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         let n = named.get(f).cloned().unwrap_or_else(|| name_of(f));
         (n.clone(), n, "password".into())
     });
-    // the estate's node key (the estate store: AO_ESTATE_STORE, else $AO_DATA/cephfs/estate)
-    let estate = std::env::var("AO_ESTATE_STORE").ok().filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| tree.data.join("cephfs/estate"));
-    let node_key: Vec<PathBuf> = present(estate.join("node.key")).into_iter().collect();
+    // the estate's node key (the estate store's)
+    let node_key: Vec<PathBuf> = estate.iter().flat_map(|e| present(e.join("node.key"))).collect();
     by_path(&mut out, "estate-node-key", node_key, &|_| ("node.key".into(), "estate".into(), "node-key".into()));
     // the node's arti read token (arti-node.sh token)
     let arti: Vec<PathBuf> = present(tree.home.join("config/arti/read-token")).into_iter().collect();
