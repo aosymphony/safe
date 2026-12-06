@@ -251,8 +251,8 @@ impl Places {
 
 /// THE ESTATE STORE as vvft finds it (op/vvft `estate::store`): the
 /// setting `AO_ESTATE_STORE` (`none` = no store), else the store this node
-/// was written into (`$AO_DATA/vvft/estate-store`), else
-/// `$AO_DATA/cephfs/estate` where that directory is there.
+/// was written into (`$AO_DATA/vvft/estate-store`), else the node's own tree
+/// `$AO_DATA/estate`, else `$AO_DATA/cephfs/estate` — the first that is there.
 pub(crate) fn estate_store(data: &Path, setting: Option<String>) -> Option<PathBuf> {
     let set = setting.map(|v| v.trim().to_string()).unwrap_or_default();
     if set == "none" {
@@ -264,8 +264,8 @@ pub(crate) fn estate_store(data: &Path, setting: Option<String>) -> Option<PathB
     if let Some(noted) = std::fs::read_to_string(data.join("vvft").join("estate-store")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
         return Some(PathBuf::from(noted));
     }
-    let derived = data.join("cephfs").join("estate");
-    derived.is_dir().then_some(derived)
+    // the node's own tree (`aoex ao serve store` keeps it), else a shared file system's
+    [data.join("estate"), data.join("cephfs").join("estate")].into_iter().find(|d| d.is_dir())
 }
 
 // ── stat, owner, mode ───────────────────────────────────────────────
