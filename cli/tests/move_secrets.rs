@@ -385,7 +385,7 @@ fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
     // the kinds safe does not rotate say how they are
     let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/service/wfen#key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("aoex user rotate service-account wfen"), "{}", text(&o));
+    assert!(text(&o).contains("aoex usrm rotate service-account wfen"), "{}", text(&o));
     let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/nothing#here"], "aoex-ok");
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(text(&o).contains("openbao-init.sh approle"), "{}", text(&o));

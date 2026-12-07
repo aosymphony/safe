@@ -18,9 +18,9 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data-root`) 
 | kind | found in | consumer | reference | what the consumer reads afterwards | verdict |
 |---|---|---|---|---|---|
 | `wfen-credential` | `$AO_HOME/config/wfen/credentials/<name>.yaml`, `ref: file:…` | wfen | `…/wfen/credentials/<name>#value` | `ref: safe://…` | move |
-| `connection-secret` | `$AO_HOME/config/[<family>/]connections/<type>/<name>.yaml`, `<field>_file:` or `<field>_ref: file:<path>` (ClouDNS's acme connection) | prvd-conn (and op/user for its identity-provider connections) | `…/connections/<type>/<name>#<field>` | `<field>_ref: safe://…` | move |
-| `idp-client-secret` | `identity.yaml` (`$AO_DATA/ao`, `$AO_HOME/config`), `client_secret_file:`, `admin_client_secret_file:` | op/user | `…/idp/<client>#client_secret` | `client_secret_ref: safe://…` | move |
-| `service-key` | `$AO_DATA/ao/service/<name>.key` | op/user (the engine taking its service session) | `…/service/<name>#key` | `service/<name>.key.ref` | move |
+| `connection-secret` | `$AO_HOME/config/[<family>/]connections/<type>/<name>.yaml`, `<field>_file:` or `<field>_ref: file:<path>` (ClouDNS's acme connection) | prvd-conn (and op/usrm for its identity-provider connections) | `…/connections/<type>/<name>#<field>` | `<field>_ref: safe://…` | move |
+| `idp-client-secret` | `identity.yaml` (`$AO_DATA/ao`, `$AO_HOME/config`), `client_secret_file:`, `admin_client_secret_file:` | op/usrm | `…/idp/<client>#client_secret` | `client_secret_ref: safe://…` | move |
+| `service-key` | `$AO_DATA/ao/service/<name>.key` | op/usrm (the engine taking its service session) | `…/service/<name>#key` | `service/<name>.key.ref` | move |
 | `session-key` | `$AO_DATA/ao/session.key` | every family's session check | `…/user/session#key` (base64) | `session.key.ref` — loaded at start | move |
 | `access-key` | `$AO_DATA/ao/access.key` | every family's step-token check | `…/user/access#key` (base64) | `access.key.ref` — loaded at each process's start | held unless named: `--kind access-key` (the cost below) |
 | `ctpl-jwt-secret` | `$AO_DATA/ctpl/jwt.secret` | ctpl | `…/ctpl#jwt` | `jwt.secret.ref` — loaded at start | move |
@@ -33,7 +33,7 @@ Every secret found below `$AO_HOME` and `$AO_DATA` (or `--home`, `--data-root`) 
 | `openbao-login` | `$AO_HOME/config/secrets/openbao/*-id` | safe's bao driver | — | — | stays: the store's own login must stand before the store can be read; rotated by the OpenBao kit |
 | `backup-key` | `$AO_HOME/config/secrets/openbao-backup.key` | openbao-snapshot.sh | — | — | stays: a restore needs it while the store is gone (kept offline too) |
 | `tls-key` | `$AO_DATA/ao/tls/client-ca.key`, `$AO_DATA/<family>/fgui/tls/*.key` | the TLS stack | — | — | stays: moves to FreeIPA/certmonger, not into a KV store |
-| `break-glass` | `$AO_DATA/ao/break-glass*` | op/user's break-glass login | — | — | stays: it must work while the store is down |
+| `break-glass` | `$AO_DATA/ao/break-glass*` | op/usrm's break-glass login | — | — | stays: it must work while the store is down |
 
 - A kind is `move` when its consumer reads `safe://` references of the store's kind: the table in `cli/src/moves.rs` (`KINDS`) changes with that family's change.
 - `env:` credentials have no file and are not listed.
@@ -47,7 +47,7 @@ For each `move`, in this order:
 
 1. AO's policy: `store` on the reference as `--via` spells it (`safe://bao-migrate/kv/ao/…`), `probe` on the destination's (`safe://bao/kv/ao/…`); a refusal leaves the item as it was (exit 3).
 2. The source file read as its consumer reads it (mode 0600 or stricter, one trailing newline dropped).
-3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version); ANOTHER value at the reference — another node's secret of the same name, an older one — is not overwritten and the item fails, unless `--replace` (a secret changed in its file on purpose, as `aoex user rotate service-account` does). A node with secrets of its own moves them to its own path: `--to safe://bao/kv/ao/nodes/<node>`.
+3. Stored through `--via`, unless the store holds that value already (a rerun writes no new version); ANOTHER value at the reference — another node's secret of the same name, an older one — is not overwritten and the item fails, unless `--replace` (a secret changed in its file on purpose, as `aoex usrm rotate service-account` does). A node with secrets of its own moves them to its own path: `--to safe://bao/kv/ao/nodes/<node>`.
 4. Read back through the destination's own login — the daemons' login — and compared in memory. The write goes to the store's active member and a node's login asks its own member first: a standby applies the write a moment later, so a missing or older answer is asked again for up to eight seconds before the item fails.
 5. The one configuration line rewritten (the file written beside and renamed, its mode kept), or the key's reference file written (0600, never over one that is there); a line that changed since the plan is not touched.
 6. The consumer asked (`--confirm-by consumer`, the default) — it reads the reference as it does in service, through safe's resolver; a failure puts the line back (removes the reference file):
@@ -56,9 +56,9 @@ For each `move`, in this order:
    |---|---|---|
    | wfen-credential | `aoex wfen test credential <name>` | exit 0 |
    | connection-secret | `aoex prvd [--family F] check connection <type>/<name>`; an ACME connection (`acme/<name>`, cert's): safe's resolver as cert | exit 0; the resolver's value has the file's fingerprint |
-   | idp-client-secret | `aoex user check identity --provider <name>` (the identity provider is asked) | exit 0 |
-   | service-key | `aoex user check service-account --service-account <name>` | exit 0: the store's key matches the account's record |
-   | session-key, access-key | `aoex user check keys --output json` | the key it loaded has the file's fingerprint |
+   | idp-client-secret | `aoex usrm check identity --provider <name>` (the identity provider is asked) | exit 0 |
+   | service-key | `aoex usrm check service-account --service-account <name>` | exit 0: the store's key matches the account's record |
+   | session-key, access-key | `aoex usrm check keys --output json` | the key it loaded has the file's fingerprint |
    | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
    | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
    | ai-key, docs-secret, estate-node-key, arti-read-token, provider-credential | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref <reference> --family fgui` · `--family docs` · `--family vvft` · the provider file's family: `vvft`, `prot`; none has a command of its own) | what it hands over has the value's fingerprint |
@@ -102,7 +102,7 @@ For each `move`, in this order:
 - A store that did not answer is asked again after 30 seconds, and a changed reference file is read again: no service needs a restart for it.
 - `memory: <file>` in the reference file: the node's copy in memory, read before the store is asked (op/ao `fleet/nodes/install/access-key.sh` fills it). It counts only as a key file would.
 - `old_file_until: <epoch>` in the reference file: the key file beside it still verifies until then, and never signs (a node that changes over to a key of the store).
-- A ROTATION lists the old key in the reference file: `previous: [{ref: …, until: <epoch>}]` — the tokens it signed verify until `until`; a service key in the store is rotated there (`aoex user rotate service-account` refuses it).
+- A ROTATION lists the old key in the reference file: `previous: [{ref: …, until: <epoch>}]` — the tokens it signed verify until `until`; a service key in the store is rotated there (`aoex usrm rotate service-account` refuses it).
 
 ## 6. vvft's platform credentials
 
@@ -123,16 +123,16 @@ For each `move`, in this order:
 | `session-key` | `aoex safe rotate secret safe://…/user/session#key --via bao-migrate` | the services of the node restarted (they loaded the old key at start); sessions of the old key verify for `--grace-seconds` |
 | `access-key` | one node alone: `aoex safe rotate secret safe://…/user/access#key --via bao-migrate`; several nodes with one key: `access-key.sh next`, `learn`, `use` (op/ao `fleet/nodes/install`) | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
 | `ctpl-jwt-secret` | `aoex safe rotate secret safe://…/ctpl#jwt --via bao-migrate` | ao-ctpl restarted; ctpl checks with the current secret only — its sessions end |
-| `service-key` | `aoex user rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
+| `service-key` | `aoex usrm rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
 | `openbao-login` | the OpenBao kit: `openbao-init.sh approle --node <member> [--role …] --destroy-old --apply` on ao01, the wrap taken to the member by `openbao-node.sh approle --apply` | a node cannot mint its own secret id: a stolen one could otherwise renew itself past its revocation |
-| `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend bao-migrate` (stdin), then `aoex user check identity` | — |
+| `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend bao-migrate` (stdin), then `aoex usrm check identity` | — |
 | `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | the other system first, then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
 | `estate-node-key` | a new key (32 random bytes as hex): `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the GUI daemons of every node restarted; between the first and the last restart the nodes' calls are refused |
 | `arti-read-token` | `arti-node.sh token --rotate` (the new token issued, the old revoked), then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | vvft reads it at its next fetch; the dnf files from the kit's dnf step |
 
 - The new key: 32 random bytes — base64 for the session and access keys, hex for ctpl's secret — stored through `--via` at a NEW path, the old path with `-<UTC stamp>` (`…/user/session-20261127T101500Z#key`), and read back with the daemons' login.
 - The reference file is rewritten (0600, beside and renamed): `ref:` the new reference, the old one first under `previous:` with `until:` now + `--grace-seconds` (default 86400), the previous keys still in their time after it; expired ones are dropped. The old value stays in the store under its path.
-- The consumer is asked (`aoex user check keys`, `aoex ctpl check jwt-secret`): a new process loads the new key by its fingerprint; a failure puts the reference file back (the new value stays unused at its path).
+- The consumer is asked (`aoex usrm check keys`, `aoex ctpl check jwt-secret`): a new process loads the new key by its fingerprint; a failure puts the reference file back (the new value stays unused at its path).
 - Refused while the old key file is still there (`move secrets --remove-old` first) or the reference file names it as its fallback: the file would hold the old key beside the new one, and `--back` would put the old one back.
 - Each node has its own `$AO_DATA` and its own reference files: a rotation is per node; a node whose secrets moved to `--to …/nodes/<node>` rotates its own path.
 - Any other kind is refused (exit 2) with its way from the table; a reference nothing names is exit 1.

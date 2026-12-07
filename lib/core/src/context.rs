@@ -42,8 +42,8 @@ pub enum PrincipalKind {
 /// THE PRINCIPAL — INTERIM. The identity layer `idpr` (crate `idpr-core`)
 /// owns AO's principal type (`AoPrincipal`, with the assurance from the
 /// IdP's `acr`/`amr`); until safe links it, this local type carries what
-/// safe needs, in op/user's terms: an account name (a person) or a service
-/// account (`svc:<name>`, op/user's `SERVICE_PREFIX`), and the assurance
+/// safe needs, in op/usrm's terms: an account name (a person) or a service
+/// account (`svc:<name>`, op/usrm's `SERVICE_PREFIX`), and the assurance
 /// of the session. INTEGRATION: replace by `idpr_core::AoPrincipal`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct AoPrincipal {
@@ -53,7 +53,7 @@ pub struct AoPrincipal {
     pub assurance: Assurance,
 }
 
-/// op/user's prefix of a service account's principal (`svc:wfen`).
+/// op/usrm's prefix of a service account's principal (`svc:wfen`).
 pub const SERVICE_PREFIX: &str = "svc:";
 
 impl AoPrincipal {
@@ -62,7 +62,7 @@ impl AoPrincipal {
     }
 
     pub fn service(name: &str) -> AoPrincipal {
-        // a service account authenticates by its key file: aal1 (op/user:
+        // a service account authenticates by its key file: aal1 (op/usrm:
         // "exempt from MFA because the key is a local credential")
         AoPrincipal { name: name.to_string(), kind: PrincipalKind::Service, assurance: Assurance::Aal1 }
     }

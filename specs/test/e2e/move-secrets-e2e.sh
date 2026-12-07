@@ -7,8 +7,8 @@
 #   wfen-credential    a credential's ref:          (a stand-in `aoex wfen test credential`)
 #   connection-secret  a connection's <field>_ref:   aoex prvd [--family F] check connection
 #   idp-client-secret  identity.yaml client_secret_ref: (no identity provider here: --confirm-by store)
-#   service-key        service/<name>.key.ref        aoex user check service-account
-#   session-key        session.key.ref, access.key.ref  aoex user check keys (the fingerprints)
+#   service-key        service/<name>.key.ref        aoex usrm check service-account
+#   session-key        session.key.ref, access.key.ref  aoex usrm check keys (the fingerprints)
 #   ctpl-jwt-secret    ctpl/jwt.secret.ref           aoex ctpl check jwt-secret (where ctpl is installed)
 #   ai-key             keys.env <VAR>_ref=           safe's resolver for fgui (the daemon reads it so, per use)
 #   docs-secret        confluence.env, api-key.txt.ref  safe's resolver for docs (the wiki sync reads it so)
@@ -21,7 +21,7 @@
 # removes the old files, --back puts every file back byte for byte; the
 # session key moved again is ROTATED (`aoex safe rotate secret`: a new key at
 # a new path, the old one under previous:, the consumer loads the new one) and
-# a service key's rotation is refused with op/user's way; no value is in any
+# a service key's rotation is refused with op/usrm's way; no value is in any
 # output, journal or audit line.
 #
 # The store: `stand-in` — specs/example/fixtures/openbao-stand-in.py on the
@@ -32,7 +32,7 @@
 #
 # Environment: WORK (a scratch directory, made empty), REPO (this checkout;
 # default: the script's), `aoex` on PATH (the dispatcher and the families
-# user, prvd, safe; ctpl optional).
+# usrm, prvd, safe; ctpl optional).
 set -euo pipefail
 
 STORE="${1:-stand-in}"
@@ -45,7 +45,7 @@ fail() { echo "move secrets e2e: FAILED: $*" >&2; exit 1; }
 say() { echo "move secrets e2e: $*"; }
 
 command -v aoex >/dev/null || skip "no aoex on PATH"
-for f in user prvd safe; do
+for f in usrm prvd safe; do
   out=$(aoex "$f" --help 2>&1) || skip "aoex $f is not installed here: ${out:0:120}"
 done
 HAVE_CTPL=0
@@ -163,7 +163,7 @@ if [ "$HAVE_CTPL" = 1 ]; then KINDS+=(--kind ctpl-jwt-secret); N=11; else say "c
 mv_() { AO_AOEX_BIN="$WORK/bin/consumers" aoex safe move secrets --via bao-migrate "$@"; }
 
 # the consumers before: the keys' fingerprints from the files
-out=$(aoex user check keys --output json) || fail "check keys before: $out"
+out=$(aoex usrm check keys --output json) || fail "check keys before: $out"
 printf '%s\n' "$out" > "$WORK/out/keys.before.json"
 
 # ── 1. the plan ─────────────────────────────────────────────────────────
@@ -213,7 +213,7 @@ grep -qF "$((2 - HAVE_CTPL)) to move, 1 held, 4 stay outside, $((N + 1)) moved a
 say "moved: $((N + 1)) items, each read back by its consumer through safe's resolver"
 
 # ── 4. the consumers on their own, from the store ───────────────────────
-keys=$(aoex user check keys --output json) || fail "check keys: $keys"
+keys=$(aoex usrm check keys --output json) || fail "check keys: $keys"
 python3 - "$WORK/out/keys.before.json" "$keys" <<'PY' || fail "check keys: another key than the file's"
 import json, sys
 before = {k["key"]: k for k in json.load(open(sys.argv[1]))["keys"]}
@@ -222,7 +222,7 @@ for k in ("session", "access"):
     assert now[k]["fingerprint"] == before[k]["fingerprint"], (k, now[k], before[k])
     assert now[k]["from"].startswith("safe://bao/kv/ao/user/"), now[k]
 PY
-out=$(aoex user check service-account --service-account wfen) || fail "check service-account: $out"
+out=$(aoex usrm check service-account --service-account wfen) || fail "check service-account: $out"
 grep -qF 'safe://bao/kv/ao/service/wfen#key' <<<"$out" || fail "the service key is not the store's: $out"
 out=$(aoex prvd check connection ssh/h1 --output json) || fail "check connection ssh/h1: $out"
 grep -q '"ok": *true' <<<"$out" || fail "ssh/h1: $out"
@@ -235,16 +235,16 @@ say "the consumers on their own: the keys by their fingerprints, the service key
 
 # ── 5. a store that cannot answer: a refusal, no other key ──────────────
 down
-rc=0; out=$(aoex user check keys 2>&1) || rc=$?
+rc=0; out=$(aoex usrm check keys 2>&1) || rc=$?
 test "$rc" = 1 || fail "check keys with the store down: exit $rc"
 grep -q 'REFUSED' <<<"$out" || fail "check keys with the store down says no refusal: $out"
 grep -qF "$(python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(open(sys.argv[1]))["keys"] if k["key"]=="session"][0])' "$WORK/out/keys.before.json")" <<<"$out" && fail "a key was had with the store down"
-rc=0; out=$(aoex user check service-account --service-account wfen 2>&1) || rc=$?
+rc=0; out=$(aoex usrm check service-account --service-account wfen 2>&1) || rc=$?
 test "$rc" != 0 && grep -q 'no other key' <<<"$out" || fail "the service key with the store down: exit $rc: $out"
 # the file as the named fallback
 cp "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref"
 echo 'fallback: file' >> "$AO_DATA/ao/session.key.ref"
-out=$(aoex user check keys --output json 2>"$WORK/out/fallback.err") || true
+out=$(aoex usrm check keys --output json 2>"$WORK/out/fallback.err") || true
 grep -q '"key": *"session"' <<<"$out" && python3 - "$WORK/out/keys.before.json" "$out" <<'PY' || fail "the fallback file: $out $(cat "$WORK/out/fallback.err")"
 import json, sys
 before = {k["key"]: k for k in json.load(open(sys.argv[1]))["keys"]}
@@ -259,17 +259,17 @@ say "the store down: the consumers refuse (no other key, none created); the file
 # ── 6. the second pass and the way back ─────────────────────────────────
 mv_ --remove-old --kind service-key > "$WORK/out/remove1.txt" 2>&1 || fail "remove-old service-key: $(tail -3 "$WORK/out/remove1.txt")"
 test ! -e "$AO_DATA/ao/service/wfen.key" && test -e "$AO_DATA/ao/session.key" || fail "--remove-old --kind service-key removed another kind"
-out=$(aoex user check service-account --service-account wfen) || fail "the service key from the store alone: $out"
+out=$(aoex usrm check service-account --service-account wfen) || fail "the service key from the store alone: $out"
 mv_ --remove-old > "$WORK/out/remove.txt" 2>&1 || fail "remove-old: $(tail -3 "$WORK/out/remove.txt")"
 for f in appl/config/secrets/db-loader appl/config/secrets/h1 appl/config/secrets/h2 appl/config/secrets/keycloak/ao-fleet data/ao/session.key data/ao/access.key appl/config/docs/wikijs/api-key.txt; do
   test ! -e "$WORK/$f" || fail "$f is not removed"
 done
-keys=$(aoex user check keys --output json) || fail "check keys from the store alone: $keys"
+keys=$(aoex usrm check keys --output json) || fail "check keys from the store alone: $keys"
 say "--remove-old: the old files gone (one kind first), the consumers read the store alone"
 mv_ --back > "$WORK/out/back.txt" 2>&1 || fail "back: $(tail -5 "$WORK/out/back.txt")"
 snapshot | cmp -s - "$WORK/out/before.sum" || { snapshot | diff "$WORK/out/before.sum" - >&2 || true; fail "back: not every file as it was"; }
 test "$(stat -c %a "$AO_DATA/ao/session.key")" = 600 || fail "the session key is not 0600 again"
-out=$(aoex user check keys --output json) || fail "check keys after back: $out"
+out=$(aoex usrm check keys --output json) || fail "check keys after back: $out"
 grep -qF "\"from\": \"$AO_DATA/ao/session.key\"" <<<"$out" || fail "after back the session key is not the file's: $out"
 say "--back: every line and file as it was, byte for byte; the consumers read the files again"
 
@@ -278,7 +278,7 @@ mv_ --kind session-key > "$WORK/out/move-session.txt" 2>&1 || fail "the session 
 rc=0; AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate > "$WORK/out/rotate-early.txt" 2>&1 || rc=$?
 test "$rc" = 2 && grep -q 'remove-old' "$WORK/out/rotate-early.txt" || fail "a rotation beside the old key file: exit $rc: $(cat "$WORK/out/rotate-early.txt")"
 mv_ --remove-old --kind session-key > "$WORK/out/remove-session.txt" 2>&1 || fail "remove-old session-key: $(tail -3 "$WORK/out/remove-session.txt")"
-fp_before=$(aoex user check keys --output json | python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(sys.stdin)["keys"] if k["key"]=="session"][0])')
+fp_before=$(aoex usrm check keys --output json | python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(sys.stdin)["keys"] if k["key"]=="session"][0])')
 cp "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before"
 AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"
 grep -q 'would rotate' "$WORK/out/rotate-dry.txt" && cmp -s "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before" || fail "the rotation's dry run: $(cat "$WORK/out/rotate-dry.txt")"
@@ -287,15 +287,15 @@ grep -q 'the consumer loads the new key' "$WORK/out/rotate.txt" || fail "rotate:
 grep -qE '^ref: safe://bao/kv/ao/user/session-[0-9]{8}T[0-9]{6}Z#key$' "$AO_DATA/ao/session.key.ref" && grep -qx '  - ref: safe://bao/kv/ao/user/session#key' "$AO_DATA/ao/session.key.ref" \
   && grep -qx 'encoding: base64' "$AO_DATA/ao/session.key.ref" || fail "the rotated reference file: $(cat "$AO_DATA/ao/session.key.ref")"
 test "$(stat -c %a "$AO_DATA/ao/session.key.ref")" = 600 || fail "the rotated reference file is not 0600"
-keys=$(aoex user check keys --output json) || fail "check keys after the rotation: $keys"
+keys=$(aoex usrm check keys --output json) || fail "check keys after the rotation: $keys"
 fp_after=$(python3 -c 'import json,sys; print([k["fingerprint"] for k in json.loads(sys.argv[1])["keys"] if k["key"]=="session"][0])' "$keys")
 test -n "$fp_after" && test "$fp_after" != "$fp_before" || fail "the consumer loads the old key after the rotation"
 rc=0; aoex safe rotate secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
 test "$rc" = 1 || fail "a reference nothing names (the service key moved back): exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
 mv_ --kind service-key > "$WORK/out/move-svc2.txt" 2>&1 || fail "the service key again: $(tail -3 "$WORK/out/move-svc2.txt")"
 rc=0; aoex safe rotate secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
-test "$rc" = 2 && grep -q 'aoex user rotate service-account wfen' "$WORK/out/rotate-svc.txt" || fail "a service key's rotation: exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
-say "rotate: the session key at a new path, the old one under previous:, the consumer loads the new one; a service key is op/user's"
+test "$rc" = 2 && grep -q 'aoex usrm rotate service-account wfen' "$WORK/out/rotate-svc.txt" || fail "a service key's rotation: exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
+say "rotate: the session key at a new path, the old one under previous:, the consumer loads the new one; a service key is op/usrm's"
 
 # ── 8. no value anywhere ────────────────────────────────────────────────
 for v in "${VALUES[@]}"; do

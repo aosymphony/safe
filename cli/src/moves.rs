@@ -74,7 +74,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "idp-client-secret",
-        consumer: "op/user (identity.yaml client_secret_ref / admin_client_secret_ref: safe://…)",
+        consumer: "op/usrm (identity.yaml client_secret_ref / admin_client_secret_ref: safe://…)",
         reads: READS_SAFE,
         note: "",
         stays: false,
@@ -82,7 +82,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "service-key",
-        consumer: "op/user (the engine acting as AO_WFEN_ENGINE_SERVICE_ACCOUNT: service/<name>.key.ref)",
+        consumer: "op/usrm (the engine acting as AO_WFEN_ENGINE_SERVICE_ACCOUNT: service/<name>.key.ref)",
         reads: READS_SAFE,
         note: "",
         stays: false,
@@ -186,7 +186,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "break-glass",
-        consumer: "op/user's break-glass login",
+        consumer: "op/usrm's break-glass login",
         reads: &[],
         note: "break-glass must work while the store is down — it stays offline and outside it (secrets-today §4.2)",
         stays: true,
@@ -1069,9 +1069,9 @@ fn vvft_platform_of(item: &Item, tree: &Tree) -> Result<String, String> {
 /// |---|---|---|
 /// | wfen-credential | `aoex wfen test credential <name>` | exit 0 |
 /// | connection-secret | `aoex prvd [--family F] check connection <type>/<name>` | exit 0 |
-/// | idp-client-secret | `aoex user check identity --provider <name>` | exit 0 |
-/// | service-key | `aoex user check service-account --service-account <name>` | exit 0 |
-/// | session-key | `aoex user check keys --output json` | the key's fingerprint is the file's |
+/// | idp-client-secret | `aoex usrm check identity --provider <name>` | exit 0 |
+/// | service-key | `aoex usrm check service-account --service-account <name>` | exit 0 |
+/// | session-key | `aoex usrm check keys --output json` | the key's fingerprint is the file's |
 /// | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the fingerprint is the file's |
 /// | platform-credentials | `aoex vvft verify platform --target <the platform list platforms names with the file>` | exit 0 (vvft resolved the reference and reached the platform) |
 pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
@@ -1097,9 +1097,9 @@ pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(),
             a.extend(["check".into(), "connection".into(), name.into()]);
             a
         }
-        "idp-client-secret" => vec!["user".into(), "check".into(), "identity".into(), "--provider".into(), name.into()],
-        "service-key" => vec!["user".into(), "check".into(), "service-account".into(), "--service-account".into(), name.into()],
-        "session-key" | "access-key" => vec!["user".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
+        "idp-client-secret" => vec!["usrm".into(), "check".into(), "identity".into(), "--provider".into(), name.into()],
+        "service-key" => vec!["usrm".into(), "check".into(), "service-account".into(), "--service-account".into(), name.into()],
+        "session-key" | "access-key" => vec!["usrm".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
         "ctpl-jwt-secret" => vec!["ctpl".into(), "check".into(), "jwt-secret".into(), "--output".into(), "json".into()],
         "platform-credentials" => vec!["vvft".into(), "verify".into(), "platform".into(), "--target".into(), vvft_platform_of(item, tree)?],
         k => return Err(format!("no consumer check for {k}")),
@@ -1193,7 +1193,7 @@ fn read_source(kind: &str, p: &Path) -> Result<Secret, String> {
 
 /// The bytes a removed file is written again with, as its family writes
 /// it: a binary key decoded; a service account's key and ctpl's secret as
-/// they are (op/user and ctpl write no newline); a secret file a person
+/// they are (op/usrm and ctpl write no newline); a secret file a person
 /// wrote with its newline.
 fn file_bytes(kind: &str, stored: &Secret) -> Result<Zeroizing<Vec<u8>>, String> {
     if binary(kind) {
