@@ -36,27 +36,27 @@ tasks:
 - name: a-scratch-estate
   # one rule: anyone may probe (never get) the EXAMPLE_* variables
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'policy:' '  - refs: "safe://env/EXAMPLE_*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'policy:' '  - refs: "safe://env/EXAMPLE_*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: test-ref
   depends_on: [a-scratch-estate]
   # the value comes from the environment of this one command and goes nowhere
   command: >-
-    set -e; v="$(openssl rand -hex 12)"; EXAMPLE_DB_PASS="$v" aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" | tee "${WORK}/test.txt";
-    grep -q '^reference  *safe://env/EXAMPLE_DB_PASS' "${WORK}/test.txt"; grep -q '^result  *readable' "${WORK}/test.txt";
+    set -e; v="$(openssl rand -hex 12)"; EXAMPLE_DB_PASS="$v" aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    aoex util check text --file "${WORK}/test.txt" --matches '^reference  *safe://env/EXAMPLE_DB_PASS'; aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable';
     ! grep -rq "$v" "${WORK}/test.txt" "${AO_DATA}"
 - name: as-json
   depends_on: [test-ref]
   command: >-
-    EXAMPLE_DB_PASS=x aoex safe test ref "${REFERENCE}" --json true | tee "${WORK}/test.json"; grep -q '"kind": "env"' "${WORK}/test.json"
+    EXAMPLE_DB_PASS=x aoex safe test ref "${REFERENCE}" --json true > "${WORK}/test.json" && aoex util show file --file "${WORK}/test.json"; aoex util check text --file "${WORK}/test.json" --contains '"kind": "env"'
 - name: not-set
   depends_on: [as-json]
   # the policy allows it, the backend has nothing: exit 1
   command: >-
-    rc=0; env -u EXAMPLE_DB_PASS aoex safe test ref "${REFERENCE}" > "${WORK}/unset.txt" || rc=$?; cat "${WORK}/unset.txt";
-    test "$rc" -eq 1 && grep -q '^result  *not-found' "${WORK}/unset.txt"
+    rc=0; env -u EXAMPLE_DB_PASS aoex safe test ref "${REFERENCE}" > "${WORK}/unset.txt" || rc=$?; aoex util show file --file "${WORK}/unset.txt";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/unset.txt" --matches '^result  *not-found'
 - name: no-rule-no-read
   depends_on: [not-set]
   # HOME_DIR_TOKEN is set, but no rule names it: refused before the backend is asked (exit 3)
   command: >-
-    rc=0; HOME_DIR_TOKEN=x aoex safe test ref env:HOME_DIR_TOKEN > "${WORK}/denied.txt" || rc=$?; cat "${WORK}/denied.txt";
-    test "$rc" -eq 3 && grep -q 'refused by policy: no rule allows' "${WORK}/denied.txt"
+    rc=0; HOME_DIR_TOKEN=x aoex safe test ref env:HOME_DIR_TOKEN > "${WORK}/denied.txt" || rc=$?; aoex util show file --file "${WORK}/denied.txt";
+    aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/denied.txt" --contains 'refused by policy: no rule allows'

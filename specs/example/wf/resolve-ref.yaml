@@ -32,7 +32,7 @@ tasks:
 - name: a-scratch-estate
   # a secret in the built-in plain store and a rule that allows `get` on it
   command: >-
-    set -e; unset AO_SAFE_RESOLVING; mkdir -p "${WORK}/store" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; chmod 700 "${WORK}/store";
+    set -e; unset AO_SAFE_RESOLVING; aoex util create directory --directory "${WORK}/store" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; chmod 700 "${WORK}/store";
     ( umask 077; openssl rand -hex 16 | tr -d "\n" > "${WORK}/store/session-key" );
     printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/store/*\"" '    operations: [get]' > "${AO_HOME}/config/safe/policy.yaml"
 - name: resolve-ref
@@ -40,12 +40,12 @@ tasks:
   command: >-
     set -e; unset AO_SAFE_RESOLVING;
     aoex safe resolve ref "${REFERENCE}" --family "${FAMILY}" --reason "${REASON}" > "${WORK}/value";
-    cmp -s "${WORK}/value" "${WORK}/store/session-key";
-    grep -q "resolved for ${FAMILY}" "${AO_DATA}/state/safe/audit.jsonl";
-    if grep -qF "$(cat "${WORK}/value")" "${AO_DATA}/state/safe/audit.jsonl"; then echo "the value is in the audit" >&2; exit 1; fi
+    aoex util check file --file "${WORK}/value" --same-as "${WORK}/store/session-key";
+    aoex util check text --file "${AO_DATA}/state/safe/audit.jsonl" --contains "resolved for ${FAMILY}";
+    if aoex util check text --file "${AO_DATA}/state/safe/audit.jsonl" --contains "$(aoex util show file --file "${WORK}/value")"; then echo "the value is in the audit" >&2; exit 1; fi
 - name: no-rule-no-value
   depends_on: [resolve-ref]
   command: >-
     set -e; unset AO_SAFE_RESOLVING;
-    rc=0; aoex safe resolve ref "safe://plain${WORK}/elsewhere" --family "${FAMILY}" > "${WORK}/refused.out" 2> "${WORK}/refused.err" || rc=$?; cat "${WORK}/refused.err";
-    test "$rc" -eq 3; test ! -s "${WORK}/refused.out"
+    rc=0; aoex safe resolve ref "safe://plain${WORK}/elsewhere" --family "${FAMILY}" > "${WORK}/refused.out" 2> "${WORK}/refused.err" || rc=$?; aoex util show file --file "${WORK}/refused.err";
+    aoex util check value --value "$rc" --eq 3; test ! -s "${WORK}/refused.out"

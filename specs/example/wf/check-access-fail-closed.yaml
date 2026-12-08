@@ -42,23 +42,23 @@ tasks:
 - name: a-scratch-estate
   # backends, but NO policy.yaml yet
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; ! test -e "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; aoex util check file --file "${AO_HOME}/config/safe/policy.yaml" --exists false
 - name: no-policy-no-access
   depends_on: [a-scratch-estate]
   # a missing policy is a policy without rules
   command: >-
-    rc=0; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; cat "${WORK}/nopolicy.txt";
-    test "$rc" -eq 3 && grep -q '^refused: .* no rule allows' "${WORK}/nopolicy.txt"
+    rc=0; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; aoex util show file --file "${WORK}/nopolicy.txt";
+    aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/nopolicy.txt" --matches '^refused: .* no rule allows'
 - name: a-policy-with-one-rule
   depends_on: [no-policy-no-access]
   # the discovery service may use (get, probe, lease, …) the storage credentials
   command: >-
-    printf '%s\n' 'policy:' '  - refs: "safe://bao/kv/ao/storage/*"' '    principals: ["svc:ao-disc"]' '    note: discovery reads the storage arrays' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
+    printf '%s\n' 'policy:' '  - refs: "safe://bao/kv/ao/storage/*"' '    principals: ["svc:ao-disc"]' '    note: discovery reads the storage arrays' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
 - name: what-the-rule-does-not-say
   depends_on: [a-policy-with-one-rule]
   # another reference, another principal, and the three operations a rule must name itself
   command: >-
-    set -e; refused() { rc=0; aoex safe check access "$4" --principal "$5" --operation "$6" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    set -e; refused() { rc=0; aoex safe check access "$4" --principal "$5" --operation "$6" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused another-reference 3 'no rule allows' safe://bao/kv/ao/fleet/signing-key svc:ao-disc probe;
     refused another-principal 3 'no rule allows' "${REFERENCE}" svc:ao-migr probe;
     refused store             3 'no rule allows' "${REFERENCE}" svc:ao-disc store;
@@ -68,6 +68,6 @@ tasks:
   depends_on: [what-the-rule-does-not-say]
   # exit 2: the request itself does not read
   command: >-
-    set -e; refused() { rc=0; aoex safe check access "$4" --operation "$5" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    set -e; refused() { rc=0; aoex safe check access "$4" --operation "$5" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused bad-reference 2 "the character ' ' in the path" 'safe://bao/kv/ao/my secret' probe;
     refused bad-operation 2 'one of get · probe · list · store'    "${REFERENCE}" teleport

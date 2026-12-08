@@ -35,12 +35,12 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' '    role_id: ao-safe' '    secret_id_file: /etc/credstore/ao/bao-secret-id' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; cat "${AO_HOME}/config/safe/backends.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' '    role_id: ao-safe' '    secret_id_file: /etc/credstore/ao/bao-secret-id' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; aoex util show file --file "${AO_HOME}/config/safe/backends.yaml"
 - name: show-capabilities
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe show capabilities "${BACKEND}" --json "${JSON}" | tee "${WORK}/caps.txt";
-    grep -q 'bao  (bao, configured)' "${WORK}/caps.txt" && grep -q 'secrets  get, lease, store, list, versions' "${WORK}/caps.txt" && grep -q 'not built yet — Phase 3' "${WORK}/caps.txt" && grep -q 'plain  (plain, built-in)' "${WORK}/caps.txt"
+    aoex safe show capabilities "${BACKEND}" --json "${JSON}" > "${WORK}/caps.txt" && aoex util show file --file "${WORK}/caps.txt";
+    aoex util check text --file "${WORK}/caps.txt" --contains 'bao  (bao, configured)' && aoex util check text --file "${WORK}/caps.txt" --contains 'secrets  get, lease, store, list, versions' && aoex util check text --file "${WORK}/caps.txt" --contains 'not built yet — Phase 3' && aoex util check text --file "${WORK}/caps.txt" --contains 'plain  (plain, built-in)'
 - name: one-backend-as-json
   depends_on: [show-capabilities]
   command: >-
@@ -50,12 +50,12 @@ tasks:
   depends_on: [one-backend-as-json]
   # a `token:` with a value (random, of this run) instead of token_file / token_env / a reference
   command: >-
-    cp "${AO_HOME}/config/safe/backends.yaml" "${WORK}/backends.good"; printf '    token: %s\n' "$(openssl rand -hex 12)" >> "${AO_HOME}/config/safe/backends.yaml";
-    rc=0; aoex safe show capabilities 2> "${WORK}/inline.err" || rc=$?; cat "${WORK}/inline.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
-    test "$rc" -eq 1 && grep -q '`token` holds a secret inline' "${WORK}/inline.err"
+    aoex util copy file --source "${AO_HOME}/config/safe/backends.yaml" --target "${WORK}/backends.good"; printf '    token: %s\n' "$(openssl rand -hex 12)" >> "${AO_HOME}/config/safe/backends.yaml";
+    rc=0; aoex safe show capabilities 2> "${WORK}/inline.err" || rc=$?; aoex util show file --file "${WORK}/inline.err"; aoex util copy file --source "${WORK}/backends.good" --target "${AO_HOME}/config/safe/backends.yaml";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/inline.err" --contains '`token` holds a secret inline'
 - name: a-built-in-id-cannot-be-configured
   depends_on: [an-inline-secret-refuses-the-file]
   command: >-
     printf '%s\n' 'backends:' '  env:' '    kind: file' > "${AO_HOME}/config/safe/backends.yaml";
-    rc=0; aoex safe show capabilities 2> "${WORK}/builtin.err" || rc=$?; cat "${WORK}/builtin.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
-    test "$rc" -eq 1 && grep -q '`env` is built in' "${WORK}/builtin.err"
+    rc=0; aoex safe show capabilities 2> "${WORK}/builtin.err" || rc=$?; aoex util show file --file "${WORK}/builtin.err"; aoex util copy file --source "${WORK}/backends.good" --target "${AO_HOME}/config/safe/backends.yaml";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/builtin.err" --contains '`env` is built in'

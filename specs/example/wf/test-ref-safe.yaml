@@ -37,26 +37,26 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://conjur/lab/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://conjur/lab/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: a-driver-not-built-yet
   depends_on: [a-scratch-estate]
   # allowed by its rule, but the conjur driver is Phase 3: unsupported, exit 2
   command: >-
-    rc=0; aoex safe test ref "safe://conjur/lab/ontap-lab01#password" > "${WORK}/conjur.txt" || rc=$?; cat "${WORK}/conjur.txt";
-    test "$rc" -eq 2 && grep -q '^result  *unsupported' "${WORK}/conjur.txt"
+    rc=0; aoex safe test ref "safe://conjur/lab/ontap-lab01#password" > "${WORK}/conjur.txt" || rc=$?; aoex util show file --file "${WORK}/conjur.txt";
+    aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/conjur.txt" --matches '^result  *unsupported'
 - name: an-unknown-backend
   depends_on: [a-driver-not-built-yet]
   command: >-
-    rc=0; aoex safe test ref "safe://cyberark/Safe-AO-Storage/ontap-lab01" 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err";
-    test "$rc" -eq 1 && grep -q 'no backend `cyberark`' "${WORK}/unknown.err"
+    rc=0; aoex safe test ref "safe://cyberark/Safe-AO-Storage/ontap-lab01" 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/unknown.err" --contains 'no backend `cyberark`'
 - name: store-a-development-secret
   depends_on: [an-unknown-backend]
   # a random value from stdin; a production build refuses the driver (exit 3) — as it must
   command: >-
-    if ! printf x | systemd-creds --user encrypt --name=probe - "${WORK}/probe.cred" 2>/dev/null; then echo "systemd-creds --user is not usable on this host — SKIP"; exit 77; fi; rc=0; openssl rand -hex 12 | aoex safe set secret "${REFERENCE}" --reason "${REASON}" > "${WORK}/set.txt" 2>&1 || rc=$?; cat "${WORK}/set.txt";
-    if test "$rc" -eq 3 && grep -q 'production build' "${WORK}/set.txt"; then touch "${WORK}/production-build"; exit 0; fi; test "$rc" -eq 0
+    if ! printf x | systemd-creds --user encrypt --name=probe - "${WORK}/probe.cred" 2>/dev/null; then echo "systemd-creds --user is not usable on this host — SKIP"; exit 77; fi; rc=0; openssl rand -hex 12 | aoex safe set secret "${REFERENCE}" --reason "${REASON}" > "${WORK}/set.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/set.txt";
+    if aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/set.txt" --contains 'production build'; then touch "${WORK}/production-build"; exit 0; fi; aoex util check value --value "$rc" --eq 0
 - name: test-ref
   depends_on: [store-a-development-secret]
   command: >-
-    if test -e "${WORK}/production-build"; then echo "a production build: the development driver stays closed"; exit 0; fi; aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" | tee "${WORK}/test.txt";
-    grep -q '^backend  *dev (file, configured)' "${WORK}/test.txt" && grep -q '^result  *readable' "${WORK}/test.txt"
+    if aoex util check file --file "${WORK}/production-build" --exists true; then echo "a production build: the development driver stays closed"; exit 0; fi; aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    grep -q '^backend  *dev (file, configured)' "${WORK}/test.txt" && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'

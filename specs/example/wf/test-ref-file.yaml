@@ -35,22 +35,22 @@ tasks:
 - name: a-scratch-estate
   # the secret file of this run, and a rule for the files under its directory
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; ( umask 077; openssl rand -hex 12 > "${WORK}/ontap-lab01.pw" );
-    printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/*\"" '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; ( umask 077; openssl rand -hex 12 > "${WORK}/ontap-lab01.pw" );
+    printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/*\"" '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: test-ref
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" | tee "${WORK}/test.txt";
-    grep -q '^backend  *plain (plain, built-in)' "${WORK}/test.txt" && grep -q '^result  *readable' "${WORK}/test.txt"
-    && ! grep -q "$(cat "${WORK}/ontap-lab01.pw")" "${WORK}/test.txt"
+    aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    grep -q '^backend  *plain (plain, built-in)' "${WORK}/test.txt" && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'
+    && aoex util check text --file "${WORK}/test.txt" --contains "$(aoex util show file --file "${WORK}/ontap-lab01.pw")" --count 0
 - name: readable-by-others-is-refused
   depends_on: [test-ref]
   # chmod 644: the driver refuses to read it and says how to fix it
   command: >-
-    chmod 644 "${WORK}/ontap-lab01.pw"; rc=0; aoex safe test ref "${REFERENCE}" > "${WORK}/loose.txt" || rc=$?; cat "${WORK}/loose.txt"; chmod 600 "${WORK}/ontap-lab01.pw";
-    test "$rc" -eq 1 && grep -q 'mode 0644' "${WORK}/loose.txt" && grep -q 'chmod 600' "${WORK}/loose.txt"
+    chmod 644 "${WORK}/ontap-lab01.pw"; rc=0; aoex safe test ref "${REFERENCE}" > "${WORK}/loose.txt" || rc=$?; aoex util show file --file "${WORK}/loose.txt"; chmod 600 "${WORK}/ontap-lab01.pw";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/loose.txt" --contains 'mode 0644' && aoex util check text --file "${WORK}/loose.txt" --contains 'chmod 600'
 - name: a-relative-path
   depends_on: [readable-by-others-is-refused]
   command: >-
-    rc=0; aoex safe test ref file:secrets/ontap.pw 2> "${WORK}/relative.err" || rc=$?; cat "${WORK}/relative.err";
-    test "$rc" -eq 2 && grep -q 'the path is absolute' "${WORK}/relative.err"
+    rc=0; aoex safe test ref file:secrets/ontap.pw 2> "${WORK}/relative.err" || rc=$?; aoex util show file --file "${WORK}/relative.err";
+    aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/relative.err" --contains 'the path is absolute'

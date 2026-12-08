@@ -28,16 +28,16 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
 - name: the-documents
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe docs --json "${JSON}" --name "${NAME}" | tee "${WORK}/docs.txt"; grep -q '^references ' "${WORK}/docs.txt"
+    aoex safe docs --json "${JSON}" --name "${NAME}" > "${WORK}/docs.txt" && aoex util show file --file "${WORK}/docs.txt"; aoex util check text --file "${WORK}/docs.txt" --matches '^references '
 - name: one-document
   depends_on: [the-documents]
   command: >-
-    aoex safe docs --name references | head -12 | tee "${WORK}/references.txt"; grep -q '# References' "${WORK}/references.txt"
+    aoex safe docs --name references | head -12 | tee "${WORK}/references.txt"; aoex util check text --file "${WORK}/references.txt" --contains '# References'
 - name: an-unknown-name
   depends_on: [one-document]
   command: >-
-    rc=0; aoex safe docs --name no-such-document 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err"; test "$rc" -eq 1
+    rc=0; aoex safe docs --name no-such-document 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err"; aoex util check value --value "$rc" --eq 1

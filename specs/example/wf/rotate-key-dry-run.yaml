@@ -36,26 +36,26 @@ tasks:
 - name: a-scratch-estate
   # a lab rule (a ticket) before the tenants' rule (aal3, four eyes, a ticket)
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' '    require: { ticket: true }' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' '    require: { ticket: true }' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: rotate-key-dry-run
   depends_on: [a-scratch-estate]
   # allowed by rule 1; what it would do; exit 2 because the driver is not built
   command: >-
-    rc=0; aoex safe rotate key "${KEY}" --dry-run "${DRY_RUN_FLAG}" --reason "${REASON}" --ticket "${TICKET}" > "${WORK}/dry.txt" 2>&1 || rc=$?; cat "${WORK}/dry.txt";
-    test "$rc" -eq 2 && grep -q 'allowed by rule 1' "${WORK}/dry.txt" && grep -q 'create a new version of the KEK' "${WORK}/dry.txt"
+    rc=0; aoex safe rotate key "${KEY}" --dry-run "${DRY_RUN_FLAG}" --reason "${REASON}" --ticket "${TICKET}" > "${WORK}/dry.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/dry.txt";
+    aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/dry.txt" --contains 'allowed by rule 1' && aoex util check text --file "${WORK}/dry.txt" --contains 'create a new version of the KEK'
 - name: a-tenant-key-would-be-refused
   depends_on: [rotate-key-dry-run]
   # the command line is aal1 and alone: the dry run says the run would be refused (exit 3)
   command: >-
-    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --dry-run true --ticket "${TICKET}" > "${WORK}/acme.txt" 2>&1 || rc=$?; cat "${WORK}/acme.txt";
-    test "$rc" -eq 3 && grep -q 'DRY RUN: the run would be refused' "${WORK}/acme.txt" && grep -q 'requires assurance aal3' "${WORK}/acme.txt"
+    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --dry-run true --ticket "${TICKET}" > "${WORK}/acme.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/acme.txt";
+    aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/acme.txt" --contains 'DRY RUN: the run would be refused' && aoex util check text --file "${WORK}/acme.txt" --contains 'requires assurance aal3'
 - name: the-real-run-is-not-built-yet
   depends_on: [a-tenant-key-would-be-refused]
   # without --dry-run: Phase 2, exit 2, nothing rotated
   command: >-
-    rc=0; aoex safe rotate key "${KEY}" --ticket "${TICKET}" 2> "${WORK}/real.err" || rc=$?; cat "${WORK}/real.err";
-    test "$rc" -eq 2 && grep -q 'Phase 2' "${WORK}/real.err"
+    rc=0; aoex safe rotate key "${KEY}" --ticket "${TICKET}" 2> "${WORK}/real.err" || rc=$?; aoex util show file --file "${WORK}/real.err";
+    aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/real.err" --contains 'Phase 2'
 - name: all-of-it-is-in-the-audit
   depends_on: [the-real-run-is-not-built-yet]
   command: >-
-    aoex safe list events "safe://bao/kek/*" | tee "${WORK}/events.txt"; test "$(wc -l < "${WORK}/events.txt")" -eq 3
+    aoex safe list events "safe://bao/kek/*" > "${WORK}/events.txt" && aoex util show file --file "${WORK}/events.txt"; aoex util check value --value "$(wc -l < "${WORK}/events.txt")" --eq 3

@@ -44,17 +44,17 @@ tasks:
 - name: a-scratch-estate
   # the estate's policy.yaml: one rule
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: allowed
   depends_on: [a-scratch-estate]
   # the worker, a backup job, a lease: rule 1
   command: >-
-    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: svc:ao-prot-worker lease .* rule 1' "${WORK}/allowed.txt"
+    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: svc:ao-prot-worker lease .* rule 1'
 - name: refused-with-the-reason
   depends_on: [allowed]
   # each request differs from the allowed one in one thing
   command: >-
-    set -e; refused() { rc=0; aoex safe check access "${REFERENCE}" "${@:4}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    set -e; refused() { rc=0; aoex safe check access "${REFERENCE}" "${@:4}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused another-job        3 'the job is migr.copy'       --operation lease --principal svc:ao-prot-worker --job-kind migr.copy;
     refused no-job             3 'the request names no job'   --operation lease --principal svc:ao-prot-worker;
     refused a-person           3 'no rule allows alice lease' --operation lease --principal alice --job-kind prot.backup;
@@ -69,9 +69,9 @@ tasks:
 - name: as-json
   depends_on: [never-to-a-terminal]
   command: >-
-    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --json true | tee "${WORK}/allowed.json"; grep -q '"verdict": "allowed"' "${WORK}/allowed.json"
+    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --json true > "${WORK}/allowed.json" && aoex util show file --file "${WORK}/allowed.json"; aoex util check text --file "${WORK}/allowed.json" --contains '"verdict": "allowed"'
 - name: nothing-was-read-nothing-audited
   depends_on: [as-json]
   # check access is a question to the policy only
   command: >-
-    ! test -e "${AO_DATA}/state/safe/audit.jsonl" && echo "no audit line: no access happened"
+    aoex util check file --file "${AO_DATA}/state/safe/audit.jsonl" --exists false && echo "no audit line: no access happened"
