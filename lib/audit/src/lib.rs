@@ -8,7 +8,7 @@
 //! 1. THE FAMILY'S AUDIT: `$AO_DATA/state/safe/audit.jsonl` (0600 in a 0700
 //!    directory), one JSON line per event, each carrying the SHA-256 of
 //!    the line before (`prev`) — the hash chain of cfgs' setting changes
-//!    (`$AO_DATA/state/cfgs/audit.jsonl`) and op/user's login audit; a
+//!    (`$AO_DATA/state/cfgs/audit.jsonl`) and op/usrm's login audit; a
 //!    removed or edited line breaks it ([`verify`]). The file is the fleet's
 //!    hash-chained journal (`fndn_prim::journal`, `Chain::SAFE`): an append
 //!    takes an exclusive `flock` on the file and reads only its tail (O(1)

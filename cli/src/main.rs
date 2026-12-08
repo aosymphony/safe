@@ -360,7 +360,7 @@ pub enum RotateCmd {
     /// secrets --remove-old`) and the reference file must not name it as its
     /// fallback. The services that loaded the old key keep it until
     /// restarted (said). Any other kind is refused with the way it is
-    /// rotated: a service key by `aoex user rotate service-account` and a
+    /// rotated: a service key by `aoex usrm rotate service-account` and a
     /// move again; a credential of another system (identity provider,
     /// connection, platform, AI provider, wiki) at that system, then `set
     /// secret`; the store's own login by the OpenBao kit. Needs AO's policy
@@ -635,7 +635,7 @@ pub enum MoveCmd {
     /// daemons log in) and compares, rewrites the one configuration line (or
     /// writes the key's reference file), and asks the consumer to read it
     /// through safe's resolver (`aoex wfen test credential`, `aoex prvd check
-    /// connection`, `aoex user check identity | service-account | keys`,
+    /// connection`, `aoex usrm check identity | service-account | keys`,
     /// `aoex ctpl check jwt-secret`; a failure puts it back). The old file
     /// STAYS; the run is a journal ($AO_DATA/state/safe/moves/).
     /// `--remove-old` is the second pass after the verification: an old file
@@ -689,7 +689,7 @@ pub enum MoveCmd {
         back: bool,
         /// true = a value the store already holds at a reference is
         /// replaced by the file's (a new version): only for a secret changed
-        /// in its file on purpose (a service key rotated by op/user). Without
+        /// in its file on purpose (a service key rotated by op/usrm). Without
         /// it another value there — another node's secret of the same name —
         /// is not overwritten and the item fails.
         #[arg(long = "replace", value_name = "REPLACE", num_args = 0..=1, default_missing_value = "true",

@@ -17,7 +17,7 @@ The fleet already has `reqwest`, `tokio` and `ureq`; the drivers add as little a
 **Built on: the fleet's own `ureq`, with TLS on `fndn-tls`** — no client crate.
 
 - `safe-drv-bao` calls OpenBao's HTTP API directly: KV v2, the database secrets engine, `sys/leases`, AppRole and token logins are about a dozen plain JSON requests.
-- A client crate would bring a second HTTP stack (`reqwest`, an async runtime in a command that has none) and its own TLS configuration; AO's TLS provider (`fndn-tls`: aws-lc-rs, the hybrid post-quantum key exchange first) is set once, on `ureq`, as in op/user's OIDC client.
+- A client crate would bring a second HTTP stack (`reqwest`, an async runtime in a command that has none) and its own TLS configuration; AO's TLS provider (`fndn-tls`: aws-lc-rs, the hybrid post-quantum key exchange first) is set once, on `ureq`, as in op/usrm's OIDC client.
 - The driver controls what an error may carry (OpenBao's `errors` texts, never an answer's data) and overwrites parsed answers in memory; a client crate's error and response types would decide that instead.
 - OpenBao keeps the Vault API; the driver is proven against an OpenBao 2.7 container ([drivers.md](drivers.md) §3.6).
 - `vaultrs` (the earlier recommendation) and `openbao` stay the candidates if Transit, PKI or the certificate login need more of the API than is worth writing by hand.

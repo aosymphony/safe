@@ -6,14 +6,14 @@ Read from the code and the install scripts, never from a secret file.
 
 | secret | where | written by | read by |
 |---|---|---|---|
-| the session key (HMAC of AO's session tokens) | `$AO_DATA/ao/session.key` (0600) | op/user `load_or_create_key` (`user/lib/src/lib.rs`) | every family's session check |
+| the session key (HMAC of AO's session tokens) | `$AO_DATA/ao/session.key` (0600) | op/usrm `load_or_create_key` (`user/lib/src/lib.rs`) | every family's session check |
 | the access key (step tokens `AO_ACCESS_TOKEN`) | `$AO_DATA/ao/access.key` (32 bytes, 0600) | clap `command_spec::access_token` | every family's step-token check |
-| service account keys (`wfen`, `review`, family-local `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, written beside and renamed) | op/user `write_service_key` (`aoex user create service-account`) | the engine acting as `AO_WFEN_ENGINE_SERVICE_ACCOUNT` |
+| service account keys (`wfen`, `review`, family-local `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, written beside and renamed) | op/usrm `write_service_key` (`aoex usrm create service-account`) | the engine acting as `AO_WFEN_ENGINE_SERVICE_ACCOUNT` |
 | the estate's client CA key | `$AO_DATA/ao/tls/client-ca.key` (0600) | cert's local CA issuer `cert-localca` (called by the fgui daemon) | cert-localca, issuing the fgui daemon's client certificates |
 | the fgui daemon's TLS key | `$AO_DATA/<fam>/fgui/tls/self.key` (`AO_FGUI_TLS=self`), or the file `AO_FGUI_TLS_KEY` names (`AO_FGUI_TLS=file`) | the fgui daemon | the fgui daemon |
 | the estate's node key | `<estate store>/node.key` (0600; the store is `$AO_DATA/cephfs/estate` or `AO_ESTATE_STORE`) | vvft `add node` | the GUI daemons (a node's signed call to a peer) |
 | ctpl's JWT secret | `$AO_DATA/ctpl/jwt.secret` (0600), `CTPL_JWT_SECRET_FILE`, or `CTPL_JWT_SECRET` | ctpl | ctpl |
-| identity provider client secrets | `$AO_HOME/config/secrets/keycloak/<client>` (0600 in 0700), named in `identity.yaml` as `client_secret_file`, `admin_client_secret_file` | `keycloak-node.sh` | op/user's OIDC and Keycloak providers |
+| identity provider client secrets | `$AO_HOME/config/secrets/keycloak/<client>` (0600 in 0700), named in `identity.yaml` as `client_secret_file`, `admin_client_secret_file` | `keycloak-node.sh` | op/usrm's OIDC and Keycloak providers |
 | the families' credential files | `$AO_HOME/config/ao/access.env`, `config/ai/keys.env`, `config/wfen/api-keys.json`, `config/ntfr/smtp.secret`, `config/disc/<name>.pass`, `config/vcft/credentials/`, `config/vvft/credentials/` (the estate store's `vvft/credentials/` with a store) … — the `kind: secret` entries of op/ao `specs/install/node-secrets.yaml` (0600) | the operator, the family | the family |
 | environment files | `$AO_HOME/config/ao.env`, `wfen.env`, `wlen.env`, `fgui.env` — settings, no secret (op/ao `specs/install/node-secrets.yaml`: `kind: config`, 0644) | the installer, cfgs | the `aoex` dispatcher, the services |
 

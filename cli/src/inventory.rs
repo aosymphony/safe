@@ -97,15 +97,15 @@ const fn root_held(mut x: Entry) -> Entry {
 /// reads is added here.
 pub(crate) const CATALOGUE: &[Entry] = &[
     // §1 AO's own keys
-    req(e("session-key", "ao-key", "user", Root::Data, "ao/session.key")),
+    req(e("session-key", "ao-key", "usrm", Root::Data, "ao/session.key")),
     req(e("access-key", "ao-key", "clap", Root::Data, "ao/access.key")),
     e("ctpl-jwt-secret", "ao-key", "ctpl", Root::Data, "ctpl/jwt.secret"),
     e("estate-node-key", "ao-key", "vvft", Root::Estate, "node.key"),
-    private(e("service-key", "service-key", "user", Root::Data, "ao/service/<name>.key")),
+    private(e("service-key", "service-key", "usrm", Root::Data, "ao/service/<name>.key")),
     e("client-ca-key", "tls-key", "cert", Root::Data, "ao/tls/client-ca.key"),
     e("fgui-tls-key", "tls-key", "fgui", Root::Data, "<family>/fgui/tls/self.key"),
-    private(e("idp-client-secret", "idp-client", "user", Root::Home, "config/secrets/keycloak/<client>")),
-    private(e("idp-secret", "idp-client", "user", Root::Home, "config/secrets/<name>")),
+    private(e("idp-client-secret", "idp-client", "usrm", Root::Home, "config/secrets/keycloak/<client>")),
+    private(e("idp-secret", "idp-client", "usrm", Root::Home, "config/secrets/<name>")),
     // the families' platform credentials (node-secrets.yaml, kind secret)
     e("access-env", "platform-credential", "ao", Root::Home, "config/ao/access.env"),
     mode(e("licence", "platform-credential", "sdlc", Root::Home, "config/ao/licence.toml"), 0o640),
@@ -132,8 +132,8 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     // safe's development store (backend kind file)
     e("safe-dev-store", "safe-store", "safe", Root::Data, "state/safe/file/<backend>/<name>"),
     // §3 the node services — root's
-    root_held(e("keycloak-node", "node-service", "user", Root::Abs, "/root/keycloak")),
-    root_held(e("keycloak-cluster", "node-service", "user", Root::Abs, "/root/kc-cluster")),
+    root_held(e("keycloak-node", "node-service", "usrm", Root::Abs, "/root/keycloak")),
+    root_held(e("keycloak-cluster", "node-service", "usrm", Root::Abs, "/root/kc-cluster")),
     root_held(e("apps-db", "node-service", "docs", Root::Abs, "/root/apps-db")),
     root_held(e("pomerium-credstore", "node-service", "fgui", Root::Abs, "/etc/credstore/pomerium")),
     root_held(e("rustfs-access-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/access-key")),
@@ -750,7 +750,7 @@ fn reference_rows(cx: &mut Ctx) -> Vec<Row> {
         let mut fields = Vec::new();
         reference_fields(&doc, "", &mut fields);
         for (key, form, value) in fields {
-            let mut r = cx.reference_row(format!("identity.{key}"), "idp-client", "user", &value, form, &config);
+            let mut r = cx.reference_row(format!("identity.{key}"), "idp-client", "usrm", &value, form, &config);
             r.where_ = format!("{} {key} → {value}", identity.display());
             rows.push(r);
         }
@@ -918,7 +918,7 @@ mod tests {
     #[test]
     fn the_node_catalogue_adds_the_secrets_the_built_in_list_misses() {
         let n = fndn_prim::fleet::NodeSecrets::parse(
-            "entries:\n- {id: keycloak-connection, family: user, path: config/connections/keycloak/<name>.yaml, kind: secret, mode: '0600'}\n- {id: wfen-credentials, family: wfen, path: config/wfen/credentials/<name>.yaml, kind: secret, mode: '0600'}\n- {id: access-env, family: ao, path: config/ao/access.env, kind: secret, mode: '0600'}\n- {id: ao-env, family: ao, path: config/ao.env, kind: config, mode: '0644'}\n",
+            "entries:\n- {id: keycloak-connection, family: usrm, path: config/connections/keycloak/<name>.yaml, kind: secret, mode: '0600'}\n- {id: wfen-credentials, family: wfen, path: config/wfen/credentials/<name>.yaml, kind: secret, mode: '0600'}\n- {id: access-env, family: ao, path: config/ao/access.env, kind: secret, mode: '0600'}\n- {id: ao-env, family: ao, path: config/ao.env, kind: config, mode: '0644'}\n",
         )
         .unwrap();
         let ids: Vec<&str> = node_entries(&n).iter().map(|e| e.id).collect();

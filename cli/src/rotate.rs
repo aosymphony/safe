@@ -17,13 +17,13 @@
 //!    reference, the old one under `previous:` with `until:` now +
 //!    `--grace-seconds` — the tokens it signed verify until then; previous
 //!    keys whose time is up are dropped;
-//! 4. the consumer asked (`aoex user check keys`, `aoex ctpl check
+//! 4. the consumer asked (`aoex usrm check keys`, `aoex ctpl check
 //!    jwt-secret`): a new process loads the new key by its fingerprint; a
 //!    failure puts the reference file back.
 //!
 //! The services that loaded the old key at their start keep it until they
 //! are restarted (the output says which). Every other kind is refused with
-//! the way it IS rotated: a service key by op/user (into its file, then
+//! the way it IS rotated: a service key by op/usrm (into its file, then
 //! moved again), a credential of another system (identity provider,
 //! connection, platform, AI provider, wiki) at that system first, then its
 //! new value stored; the store's own login by the OpenBao kit.
@@ -69,10 +69,10 @@ fn restart_note(kind: &str) -> &'static str {
 fn not_ours(kind: &str, item: &Item) -> String {
     match kind {
         "service-key" => format!(
-            "a service key is op/user's: `aoex user rotate service-account {}` writes the new key into its file and takes the reference file away (the engine reads the file meanwhile), then `aoex safe move secrets --kind service-key --via <writer> --replace` moves it again",
+            "a service key is op/usrm's: `aoex usrm rotate service-account {}` writes the new key into its file and takes the reference file away (the engine reads the file meanwhile), then `aoex safe move secrets --kind service-key --via <writer> --replace` moves it again",
             item.name
         ),
-        "idp-client-secret" => "an identity provider's client secret is made by the identity provider: a new secret for the client there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend <writer>` with the new value on stdin, then `aoex user check identity`".into(),
+        "idp-client-secret" => "an identity provider's client secret is made by the identity provider: a new secret for the client there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend <writer>` with the new value on stdin, then `aoex usrm check identity`".into(),
         "estate-node-key" => "the estate's node key signs the nodes' calls to each other: a new key (32 random bytes as hex) by `aoex safe set secret <reference> --backend <writer>` on stdin, then the GUI daemons of EVERY node restarted (each loaded the old key at its start) — between the first and the last restart the nodes' calls are refused".into(),
         "arti-read-token" => "arti's node read token: `arti-node.sh token --rotate` issues the new one and revokes the old, then `aoex safe set secret <reference> --backend <writer>` with it on stdin (the dnf repository files take it from the kit's dnf step)".into(),
         "connection-secret" | "platform-credentials" | "wfen-credential" | "ai-key" | "docs-secret" | "provider-credential" => {
