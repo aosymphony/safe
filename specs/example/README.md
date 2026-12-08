@@ -11,9 +11,9 @@ What ships under `specs/example`: one runnable workflow per example (`wf/`) and 
 ## Run them
 
 ```sh
-scripts/aoex.sh safe example --list                      # the examples by name
-scripts/aoex.sh safe example all                         # every example, as a smoke test
-scripts/aoex.sh safe example check-access-fail-closed
+aoex sdlc run example --family safe --list true                      # the examples by name
+aoex sdlc run example --family safe                         # every example, as a smoke test
+aoex sdlc run example --family safe --name check-access-fail-closed
 ```
 
 ## References, one per form — group `execute`

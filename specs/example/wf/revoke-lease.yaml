@@ -71,7 +71,7 @@ tasks:
 - name: a-dry-run-first
   depends_on: [three-jobs-hold-leases]
   command: >-
-    set -e; aoex safe revoke lease "$(cut -c1-8 "${WORK}/short")" --dry-run true 2>&1 | tee "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed — would revoke'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 3 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
+    set -e; aoex safe revoke lease "$(cut -c1-8 "${WORK}/short")" --dry-run true > "${WORK}/dry.txt" 2>&1 && aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed — would revoke'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 3 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
 - name: revoke-lease
   depends_on: [a-dry-run-first]
   # by its short name: the account is gone at OpenBao; the job's login stays until the job goes

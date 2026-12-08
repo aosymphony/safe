@@ -67,4 +67,4 @@ tasks:
 - name: a-backend-without-references
   depends_on: [one-backend-as-json]
   command: >-
-    aoex safe render manifest --backend kmip 2>&1 | tee "${WORK}/kmip.txt"; aoex util check text --file "${WORK}/kmip.txt" --contains 'names no reference of backend kmip'
+    aoex safe render manifest --backend kmip > "${WORK}/kmip.txt" 2>&1 && aoex util show file --file "${WORK}/kmip.txt"; aoex util check text --file "${WORK}/kmip.txt" --contains 'names no reference of backend kmip'

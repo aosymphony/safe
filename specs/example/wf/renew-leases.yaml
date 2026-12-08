@@ -72,7 +72,7 @@ tasks:
   depends_on: [renew-leases]
   # --before-seconds 3600 makes both due: the dry run names them, the pass renews the credential and the login
   command: >-
-    set -e; aoex safe renew leases --before-seconds 3600 --dry-run true 2>&1 | tee "${WORK}/dry.txt"; aoex util check value --value "$(grep -c 'would be renewed' "${WORK}/dry.txt")" --eq 2; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
+    set -e; aoex safe renew leases --before-seconds 3600 --dry-run true > "${WORK}/dry.txt" 2>&1 && aoex util show file --file "${WORK}/dry.txt"; aoex util check value --value "$(grep -c 'would be renewed' "${WORK}/dry.txt")" --eq 2; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
     python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["renewed"] == 0' "${WORK}/bao/state.json";
     aoex safe renew leases --before-seconds 3600 > "${WORK}/renew.txt" && aoex util show file --file "${WORK}/renew.txt"; aoex util check text --file "${WORK}/renew.txt" --matches '^renewed 2, revoked 0'; python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["renewed"] == 2' "${WORK}/bao/state.json";
     aoex safe list leases --json true | python3 -c 'import json,sys; l=json.load(sys.stdin)["leases"]; print([(x["kind"], x["renewals"], x["seconds_left"]) for x in l]); assert all(x["renewals"] == 1 for x in l)'
