@@ -48,9 +48,9 @@ fp() { { printf 'ao-key-fingerprint\000'; cat; } | sha256sum | cut -c1-16; }
 case "$1 $2 $3" in
   "wfen test credential") res "$(sed -n 's/^ref: //p' "$AO_HOME/config/wfen/credentials/$4.yaml")" >/dev/null ;;
   "prvd check connection") res "$(sed -n 's/^[a-z_]*_ref: //p' "$AO_HOME/config/connections/$4.yaml")" >/dev/null ;;
-  "user check identity") res "$(sed -n 's/^ *client_secret_ref: //p' "$AO_DATA/ao/identity.yaml")" >/dev/null ;;
-  "user check service-account") res "$(refof "$AO_DATA/ao/service/$5.key.ref")" >/dev/null ;;
-  "user check keys")
+  "usrm check identity") res "$(sed -n 's/^ *client_secret_ref: //p' "$AO_DATA/ao/identity.yaml")" >/dev/null ;;
+  "usrm check service-account") res "$(refof "$AO_DATA/ao/service/$5.key.ref")" >/dev/null ;;
+  "usrm check keys")
     s=$(res "$(refof "$AO_DATA/ao/session.key.ref")" | base64 -d | fp)
     a=$( [ -f "$AO_DATA/ao/access.key.ref" ] && res "$(refof "$AO_DATA/ao/access.key.ref")" | base64 -d | fp)
     printf '{"keys":[{"key":"session","fingerprint":"%s"},{"key":"access","fingerprint":"%s"}]}
