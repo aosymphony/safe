@@ -39,20 +39,30 @@ tasks:
   # the login of the stand-in and the three secrets it holds are random values of this run
   command: >-
     set -e; aoex util create directory --directory "${WORK}/bao" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; };
-    ( umask 077; openssl rand -hex 8 > "${WORK}/bao/role-id"; openssl rand -hex 16 > "${WORK}/bao/secret-id";
-    printf '{"ao/app/db": {"username": "svc-ao", "password": "%s"}, "ao/app/api": {"token": "%s"}, "ao/net/sw1": {"community": "%s"}}\n' "$(openssl rand -hex 12)" "$(openssl rand -hex 12)" "$(openssl rand -hex 12)" > "${WORK}/bao/kv.json" );
-    printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/*"' '    operations: [probe, renew, revoke]' '  - refs: "safe://bao/auth/*"' '    operations: [revoke]' '    note: an operator may end a login AO holds' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    ( umask 077; aoex util create token --bytes 8 > "${WORK}/bao/role-id"; aoex util create token --bytes 16 > "${WORK}/bao/secret-id";
+    aoex util write file --file "${WORK}/bao/kv.json" --text "{\"ao/app/db\": {\"username\": \"svc-ao\", \"password\": \"$(aoex util create token --bytes 12)\"}, \"ao/app/api\": {\"token\": \"$(aoex util create token --bytes 12)\"}, \"ao/net/sw1\": {\"community\": \"$(aoex util create token --bytes 12)\"}}" );
+    aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/database/creds/*"
+          operations: [probe, renew, revoke]
+        - refs: "safe://bao/auth/*"
+          operations: [revoke]
+          note: an operator may end a login AO holds'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: the-stand-in-openbao
   depends_on: [a-scratch-estate]
   # backends.yaml names the address and WHERE the AppRole's ids are — never a value; the stand-in ends by itself after 300 s
   command: >-
     set -e; { setsid python3 "${FIXTURES}/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 --lease-ttl 60 >/dev/null 2>&1 < /dev/null & };
-    for i in $(seq 50); do test -s "${WORK}/bao/url" && break; sleep 0.2; done; test -s "${WORK}/bao/url";
-    printf '%s\n' 'backends:' '  bao:' '    kind: bao' "    address: $(aoex util show file --file "${WORK}/bao/url")" "    role_id_file: ${WORK}/bao/role-id" "    secret_id_file: ${WORK}/bao/secret-id" > "${AO_HOME}/config/safe/backends.yaml"; aoex util show file --file "${AO_HOME}/config/safe/backends.yaml"
+    aoex util wait --file "${WORK}/bao/pid" --timeout 10s;
+    aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text "backends:
+        bao:
+          kind: bao
+          address: $(aoex util show file --file "${WORK}/bao/url")
+          role_id_file: ${WORK}/bao/role-id
+          secret_id_file: ${WORK}/bao/secret-id"; aoex util show file --file "${AO_HOME}/config/safe/backends.yaml"
 - name: a-lease-held-by-a-consumer
   depends_on: [the-stand-in-openbao]
   command: >-
-    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-4711 | aoex util check text --file - --matches '^(lease|result)'; python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print("stand-in: accounts", s["accounts"], "tokens", s["tokens"]); sys.exit(0 if (s["accounts"], s["tokens"]) == (int(sys.argv[2]), int(sys.argv[3])) else 1)' "${WORK}/bao/state.json" 1 1
+    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-4711 | aoex util check text --file - --matches '^(lease|result)'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 1 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 1
 - name: renew-leases
   depends_on: [a-lease-held-by-a-consumer]
   # 60 s to live, just taken: nothing is due
@@ -70,12 +80,12 @@ tasks:
   depends_on: [a-dry-run-then-the-renewal]
   # --revoke-ended false: the alert is raised (ONE event per lease, however often the pass runs) and left to an operator — exit 1
   command: >-
-    set -e; kill "$(cat "${WORK}/consumer.pid")"; for i in $(seq 30); do test "$(ps -o stat= -p "$(cat "${WORK}/consumer.pid")" 2>/dev/null | cut -c1)" = "" && break; test "$(ps -o stat= -p "$(cat "${WORK}/consumer.pid")" | cut -c1)" = Z && break; sleep 0.1; done; for n in 1 2; do rc=0; aoex safe renew leases --revoke-ended false > "${WORK}/alert.txt" 2>&1 || rc=$?; test "$rc" -eq 1; done; aoex util show file --file "${WORK}/alert.txt"; aoex util check text --file "${WORK}/alert.txt" --contains 'left unrevoked: the consumer';
-    aoex safe list events | grep ' unrevoked ' | tee "${WORK}/alerts.txt"; aoex util check value --value "$(wc -l < "${WORK}/alerts.txt")" --eq 2; python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print("stand-in: accounts", s["accounts"], "tokens", s["tokens"]); sys.exit(0 if (s["accounts"], s["tokens"]) == (int(sys.argv[2]), int(sys.argv[3])) else 1)' "${WORK}/bao/state.json" 1 1
+    set -e; kill "$(aoex util show file --file "${WORK}/consumer.pid")"; for i in $(seq 30); do test "$(ps -o stat= -p "$(aoex util show file --file "${WORK}/consumer.pid")" 2>/dev/null | cut -c1)" = "" && break; test "$(ps -o stat= -p "$(aoex util show file --file "${WORK}/consumer.pid")" | cut -c1)" = Z && break; sleep 0.1; done; for n in 1 2; do rc=0; aoex safe renew leases --revoke-ended false > "${WORK}/alert.txt" 2>&1 || rc=$?; test "$rc" -eq 1; done; aoex util show file --file "${WORK}/alert.txt"; aoex util check text --file "${WORK}/alert.txt" --contains 'left unrevoked: the consumer';
+    aoex safe list events | grep ' unrevoked ' | tee "${WORK}/alerts.txt"; aoex util check value --value "$(wc -l < "${WORK}/alerts.txt")" --eq 2; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 1 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 1
 - name: the-pass-revokes-what-was-left
   depends_on: [the-consumer-ends-the-alert-stands]
   command: >-
-    set -e; aoex safe renew leases > "${WORK}/revoke.txt" && aoex util show file --file "${WORK}/revoke.txt"; aoex util check text --file "${WORK}/revoke.txt" --matches '^renewed 0, revoked 2, unrevoked found 2'; python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print("stand-in: accounts", s["accounts"], "tokens", s["tokens"]); sys.exit(0 if (s["accounts"], s["tokens"]) == (int(sys.argv[2]), int(sys.argv[3])) else 1)' "${WORK}/bao/state.json" 0 0; aoex safe list leases | aoex util check text --file - --matches '^no open lease'
+    set -e; aoex safe renew leases > "${WORK}/revoke.txt" && aoex util show file --file "${WORK}/revoke.txt"; aoex util check text --file "${WORK}/revoke.txt" --matches '^renewed 0, revoked 2, unrevoked found 2'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 0 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 0; aoex safe list leases | aoex util check text --file - --matches '^no open lease'
 - name: stop-the-stand-in
   depends_on: [the-pass-revokes-what-was-left]
   command: >-

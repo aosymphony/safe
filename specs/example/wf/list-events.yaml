@@ -34,7 +34,19 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://env/EXAMPLE_*"' '    operations: [probe]' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://env/EXAMPLE_*"
+          operations: [probe]
+        - refs: "safe://dev/*"
+          operations: [probe, store]
+          note: development secrets
+        - refs: "safe://bao/kek/lab/*"
+          operations: [rotate]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: five-accesses
   depends_on: [a-scratch-estate]
   # each ends differently; the exit codes are not the point here

@@ -35,8 +35,10 @@ tasks:
 - name: a-scratch-estate
   # the secret file of this run, and a rule for the files under its directory
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; ( umask 077; openssl rand -hex 12 > "${WORK}/ontap-lab01.pw" );
-    printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/*\"" '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; ( umask 077; aoex util create token --bytes 12 > "${WORK}/ontap-lab01.pw" );
+    aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text "policy:
+        - refs: \"safe://plain${WORK}/*\"
+          operations: [probe]"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: test-ref
   depends_on: [a-scratch-estate]
   command: >-

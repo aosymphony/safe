@@ -40,7 +40,20 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' '  - refs: "safe://bao/kv/ao/*"' '    principals: ["svc:ao-*"]' '    break_glass: true' '    note: break-glass access to AO own secrets' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/kek/*"
+          operations: [rotate]
+          require: { assurance: aal3, approval: dual, ticket: true }
+          note: a key-encryption key rotates under four eyes
+        - refs: "safe://bao/kv/ao/*"
+          principals: ["svc:ao-*"]
+          break_glass: true
+          note: break-glass access to AO own secrets'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: allowed
   depends_on: [a-scratch-estate]
   # alice at aal3, approved by bob, under CHG-1042: rule 1

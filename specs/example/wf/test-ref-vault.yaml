@@ -36,21 +36,26 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util create directory --directory "${AO_CONNECTIONS_DIR}/vault" && aoex util create directory --directory "${WORK}/vault"; printf '%s\n' 'policy:' '  - refs: "safe://lab/ao/storage/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util create directory --directory "${AO_CONNECTIONS_DIR}/vault" && aoex util create directory --directory "${WORK}/vault"; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://lab/ao/storage/*"
+          operations: [probe]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: the-stand-in-vault
   depends_on: [a-scratch-estate]
   # its token and its one secret are random values of this run; it ends by itself after 300 s
   command: >-
-    set -e; ( umask 077; openssl rand -hex 16 > "${WORK}/vault/token";
-    printf '{"ao/storage/ontap-lab01": {"username": "svc-ao", "password": "%s"}}\n' "$(openssl rand -hex 12)" > "${WORK}/vault/kv.json" );
+    set -e; ( umask 077; aoex util create token --bytes 16 > "${WORK}/vault/token";
+    printf '{"ao/storage/ontap-lab01": {"username": "svc-ao", "password": "%s"}}\n' "$(aoex util create token --bytes 12)" > "${WORK}/vault/kv.json" );
     { setsid python3 "${FIXTURES}/vault-stand-in.py" serve "${WORK}/vault" --mount secret --ttl 300 >/dev/null 2>&1 < /dev/null & };
-    for i in $(seq 50); do test -s "${WORK}/vault/url" && break; sleep 0.2; done; test -s "${WORK}/vault/url"; echo "vault: $(aoex util show file --file "${WORK}/vault/url")"
+    aoex util wait --file "${WORK}/vault/pid" --timeout 10s; echo "vault: $(aoex util show file --file "${WORK}/vault/url")"
 - name: the-vault-connection
   depends_on: [the-stand-in-vault]
   # prvd's connection file: the address and WHERE the token is — never the token
   command: >-
-    set -e; printf '%s\n' "address: $(aoex util show file --file "${WORK}/vault/url")" 'kv_mount: secret' 'auth: token' "token_file: ${WORK}/vault/token"
-    > "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; aoex util show file --file "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; aoex safe show capabilities lab
+    set -e; aoex util write file --file "${AO_CONNECTIONS_DIR}/vault/lab.yaml" --text "
+      address: $(aoex util show file --file "${WORK}/vault/url")
+      kv_mount: secret
+      auth: token
+      token_file: ${WORK}/vault/token"; aoex util show file --file "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; aoex safe show capabilities lab
 - name: test-ref
   depends_on: [the-vault-connection]
   command: >-

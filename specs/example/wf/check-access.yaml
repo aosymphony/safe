@@ -44,7 +44,16 @@ tasks:
 - name: a-scratch-estate
   # the estate's policy.yaml: one rule
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/database/creds/oracle-*"
+          principals: ["svc:ao-prot-worker"]
+          require: { job_kind: ["prot.backup", "prot.restore"] }
+          note: the backup worker leases its database credential'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: allowed
   depends_on: [a-scratch-estate]
   # the worker, a backup job, a lease: rule 1

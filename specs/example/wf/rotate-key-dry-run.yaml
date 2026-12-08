@@ -36,7 +36,19 @@ tasks:
 - name: a-scratch-estate
   # a lab rule (a ticket) before the tenants' rule (aal3, four eyes, a ticket)
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' '    require: { ticket: true }' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/kek/lab/*"
+          operations: [rotate]
+          require: { ticket: true }
+        - refs: "safe://bao/kek/*"
+          operations: [rotate]
+          require: { assurance: aal3, approval: dual, ticket: true }
+          note: a key-encryption key rotates under four eyes'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: rotate-key-dry-run
   depends_on: [a-scratch-estate]
   # allowed by rule 1; what it would do; exit 2 because the driver is not built

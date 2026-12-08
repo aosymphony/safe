@@ -42,7 +42,12 @@ tasks:
 - name: a-scratch-estate
   # backends, but NO policy.yaml yet
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; aoex util check file --file "${AO_HOME}/config/safe/policy.yaml" --exists false
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util check file --file "${AO_HOME}/config/safe/policy.yaml" --exists false
 - name: no-policy-no-access
   depends_on: [a-scratch-estate]
   # a missing policy is a policy without rules
@@ -53,7 +58,10 @@ tasks:
   depends_on: [no-policy-no-access]
   # the discovery service may use (get, probe, lease, …) the storage credentials
   command: >-
-    printf '%s\n' 'policy:' '  - refs: "safe://bao/kv/ao/storage/*"' '    principals: ["svc:ao-disc"]' '    note: discovery reads the storage arrays' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
+    aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/kv/ao/storage/*"
+          principals: ["svc:ao-disc"]
+          note: discovery reads the storage arrays'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
 - name: what-the-rule-does-not-say
   depends_on: [a-policy-with-one-rule]
   # another reference, another principal, and the three operations a rule must name itself

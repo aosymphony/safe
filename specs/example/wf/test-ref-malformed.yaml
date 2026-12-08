@@ -48,7 +48,7 @@ tasks:
   depends_on: [each-is-refused-with-its-reason]
   # someone pastes the secret instead of its reference: the answer names only its length
   command: >-
-    v="$(openssl rand -hex 12)"; rc=0; aoex safe test ref "$v" > "${WORK}/pasted.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/pasted.txt";
+    v="$(aoex util create token --bytes 12)"; rc=0; aoex safe test ref "$v" > "${WORK}/pasted.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/pasted.txt";
     aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/pasted.txt" --contains '<24 characters, not shown>' && aoex util check text --file "${WORK}/pasted.txt" --contains "$v" --count 0
 - name: a-key-reference-has-no-field
   depends_on: [a-pasted-value-is-not-echoed]

@@ -33,8 +33,10 @@ tasks:
   # a secret in the built-in plain store and a rule that allows `get` on it
   command: >-
     set -e; unset AO_SAFE_RESOLVING; aoex util create directory --directory "${WORK}/store" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; chmod 700 "${WORK}/store";
-    ( umask 077; openssl rand -hex 16 | tr -d "\n" > "${WORK}/store/session-key" );
-    printf '%s\n' 'policy:' "  - refs: \"safe://plain${WORK}/store/*\"" '    operations: [get]' > "${AO_HOME}/config/safe/policy.yaml"
+    ( umask 077; aoex util create token --bytes 16 | tr -d "\n" > "${WORK}/store/session-key" );
+    aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text "policy:
+        - refs: \"safe://plain${WORK}/store/*\"
+          operations: [get]"
 - name: resolve-ref
   depends_on: [a-scratch-estate]
   command: >-

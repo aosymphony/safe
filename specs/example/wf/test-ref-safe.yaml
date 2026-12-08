@@ -37,7 +37,16 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://conjur/lab/*"' '    operations: [probe]' > "${AO_HOME}/config/safe/policy.yaml"; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        conjur:
+          kind: conjur'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://dev/*"
+          operations: [probe, store]
+          note: development secrets
+        - refs: "safe://conjur/lab/*"
+          operations: [probe]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: a-driver-not-built-yet
   depends_on: [a-scratch-estate]
   # allowed by its rule, but the conjur driver is Phase 3: unsupported, exit 2
@@ -53,7 +62,7 @@ tasks:
   depends_on: [an-unknown-backend]
   # a random value from stdin; a production build refuses the driver (exit 3) — as it must
   command: >-
-    if ! printf x | systemd-creds --user encrypt --name=probe - "${WORK}/probe.cred" 2>/dev/null; then echo "systemd-creds --user is not usable on this host — SKIP"; exit 77; fi; rc=0; openssl rand -hex 12 | aoex safe set secret "${REFERENCE}" --reason "${REASON}" > "${WORK}/set.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/set.txt";
+    if ! printf x | systemd-creds --user encrypt --name=probe - "${WORK}/probe.cred" 2>/dev/null; then echo "systemd-creds --user is not usable on this host — SKIP"; exit 77; fi; rc=0; aoex util create token --bytes 12 | aoex safe set secret "${REFERENCE}" --reason "${REASON}" > "${WORK}/set.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/set.txt";
     if aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/set.txt" --contains 'production build'; then touch "${WORK}/production-build"; exit 0; fi; aoex util check value --value "$rc" --eq 0
 - name: test-ref
   depends_on: [store-a-development-secret]

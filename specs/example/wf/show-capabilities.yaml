@@ -35,7 +35,16 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' '    role_id: ao-safe' '    secret_id_file: /etc/credstore/ao/bao-secret-id' '  conjur:' '    kind: conjur' > "${AO_HOME}/config/safe/backends.yaml"; aoex util show file --file "${AO_HOME}/config/safe/backends.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200
+          role_id: ao-safe
+          secret_id_file: /etc/credstore/ao/bao-secret-id
+        conjur:
+          kind: conjur'; aoex util show file --file "${AO_HOME}/config/safe/backends.yaml"
 - name: show-capabilities
   depends_on: [a-scratch-estate]
   command: >-
@@ -50,12 +59,14 @@ tasks:
   depends_on: [one-backend-as-json]
   # a `token:` with a value (random, of this run) instead of token_file / token_env / a reference
   command: >-
-    aoex util copy file --source "${AO_HOME}/config/safe/backends.yaml" --target "${WORK}/backends.good"; printf '    token: %s\n' "$(openssl rand -hex 12)" >> "${AO_HOME}/config/safe/backends.yaml";
+    aoex util copy file --source "${AO_HOME}/config/safe/backends.yaml" --target "${WORK}/backends.good"; printf '    token: %s\n' "$(aoex util create token --bytes 12)" >> "${AO_HOME}/config/safe/backends.yaml";
     rc=0; aoex safe show capabilities 2> "${WORK}/inline.err" || rc=$?; aoex util show file --file "${WORK}/inline.err"; aoex util copy file --source "${WORK}/backends.good" --target "${AO_HOME}/config/safe/backends.yaml";
     aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/inline.err" --contains '`token` holds a secret inline'
 - name: a-built-in-id-cannot-be-configured
   depends_on: [an-inline-secret-refuses-the-file]
   command: >-
-    printf '%s\n' 'backends:' '  env:' '    kind: file' > "${AO_HOME}/config/safe/backends.yaml";
+    aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        env:
+          kind: file';
     rc=0; aoex safe show capabilities 2> "${WORK}/builtin.err" || rc=$?; aoex util show file --file "${WORK}/builtin.err"; aoex util copy file --source "${WORK}/backends.good" --target "${AO_HOME}/config/safe/backends.yaml";
     aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/builtin.err" --contains '`env` is built in'
