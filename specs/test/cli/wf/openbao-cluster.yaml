@@ -3,7 +3,7 @@
 # AO'S CENTRAL SECRET STORE ON THREE NODES, AND AO'S SECRETS MOVED INTO IT —
 # op/ao's node kit rehearsed end to end (fleet/nodes/install/openbao/
 # openbao-rehearsal.sh): three stand-in nodes in rootless podman (UBI 10 with
-# systemd) take the EPEL package through openbao-node.sh, are initialised
+# systemd) take the package the kit pins through openbao-node.sh, are initialised
 # (Shamir 3 of 5, the root token revoked) and unsealed by "holders", each takes
 # its AppRole login; then through the command line: `aoex safe move secrets`
 # moves a scratch AO tree's wfen credential (dry run, the move through the
@@ -12,18 +12,20 @@
 # to the other members), restarted, unsealed; a Raft snapshot saved and restored
 # with a root token from three shares. A LIVE scenario (about 10 minutes): it
 # runs only with AO_SAFE_LIVE=1, where podman can build the image (UBI 10 and
-# EPEL reachable) and op/ao lies beside this checkout, and SKIPs (77) elsewhere
+# EPEL reachable), OpenBao's release can be downloaded (github.com) and op/ao
+# lies beside this checkout, and SKIPs (77) elsewhere
 # (the release gate leaves it off, like every live scenario). The shares and tokens exist only inside
 # the containers, which are removed at its end.
 name: openbao-cluster
 description: |-
-  Scenario: OpenBao on three podman nodes with the node kit (EPEL package, Raft, Shamir 3 of 5, AppRole logins) and move secrets against it — dry run, move, consumer check, remove-old, back; a member stopped and rejoined; snapshot save and restore.
+  Scenario: OpenBao on three podman nodes with the node kit (OpenBao's own RPM as the kit pins and proves it, Raft, Shamir 3 of 5, AppRole logins) and move secrets against it — dry run, move, consumer check, remove-old, back; a member stopped and rejoined; snapshot save and restore.
 runner: shell
 kinds: [integration]
 audience: live
 needs:
   - "podman (rootless, systemd in containers)"
   - "registry.access.redhat.com/ubi10/ubi and EPEL reachable (the image is built once)"
+  - "github.com reachable (OpenBao's release, downloaded and proven once by the kit's fetch)"
   - "op/ao beside this checkout (fleet/nodes/install)"
   - "AO_SAFE_LIVE=1"
 variables:

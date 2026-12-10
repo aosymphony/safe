@@ -221,9 +221,10 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 
 ## 10. Deployment on ao01–ao03 (own environment)
 
-- **OpenBao** as a three-node cluster with integrated Raft storage on local disks. Installed from EPEL on RHEL 10, using Ansible, so all nodes are identical.
-- TLS server certificates from the FreeIPA CA. Clients authenticate with FreeIPA-issued client certificates.
-- **Unsealing:** start with Shamir (3 of 5 key holders, held by different people). Move to auto-unseal through an HSM or KMS once one is available.
+- **OpenBao** as a three-node cluster with integrated Raft storage on local disks, installed by op/ao's node kit (`fleet/nodes/install/openbao-node.sh`, `docs/md/openbao.md`) so all nodes are identical.
+- The package is OpenBao's own RPM of the GitHub release, its version pinned, downloaded and proven by the kit (`checksums.txt` signed by OpenBao's release key, the sha256s pinned); dnf's own updates exclude it (`openbao*` in `excludepkgs` of dnf.conf), so dnf-automatic and EPEL cannot replace it.
+- TLS server certificates from the estate's node CA; AO's daemons log in with one AppRole per node.
+- **Unsealing:** Shamir 3 of 5 key holders, held by different people; with one HSM per node (Nitrokey HSM 2) the members unseal themselves through the `pkcs11` seal, which runs in OpenBao's PKCS#11 KMS plugin (installed and pinned by its sha256 by the kit), and the shares become recovery shares (op/ao `docs/md/openbao-hsm.md`).
 - Raft snapshots are backed up **encrypted** by prot, but the unseal keys and recovery keys are stored separately and offline. Otherwise a restore would be impossible.
 - AO components use the `safe-drv-bao` driver. idra and idpr keep their own secrets (signing keys, client secrets) in OpenBao through safe.
 
