@@ -30,7 +30,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
 - name: a-policy
   depends_on: [a-scratch-estate]
   command: >-
@@ -38,17 +38,17 @@ tasks:
 - name: get-all
   depends_on: [a-policy]
   command: >-
-    aoex safe get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" | tee "${WORK}/all.txt"; grep -q '^worker-lease@1' "${WORK}/all.txt"
+    aoex safe get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt"; aoex util check text --file "${WORK}/all.txt" --matches '^worker-lease@1'
 - name: get-one-by-name
   depends_on: [get-all]
   command: >-
-    aoex safe get policy --name worker-lease | tee "${WORK}/one.txt"; grep -q -- '--operation  *lease' "${WORK}/one.txt"
+    aoex safe get policy --name worker-lease > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; aoex util check text --file "${WORK}/one.txt" --matches '--operation  *lease'
 - name: as-json
   depends_on: [get-one-by-name]
   command: >-
-    aoex safe get policy --command "check access" --json true | tee "${WORK}/cmd.json"; grep -q '"name":"worker-lease"' "${WORK}/cmd.json"
+    aoex safe get policy --command "check access" --json true > "${WORK}/cmd.json" && aoex util show file --file "${WORK}/cmd.json"; aoex util check text --file "${WORK}/cmd.json" --contains '"name":"worker-lease"'
 - name: an-unknown-name
   depends_on: [as-json]
   command: >-
-    rc=0; aoex safe get policy --name nightly 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err";
-    test "$rc" -eq 1 && grep -q 'no policy `nightly`' "${WORK}/unknown.err"
+    rc=0; aoex safe get policy --name nightly 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/unknown.err" --contains 'no policy `nightly`'

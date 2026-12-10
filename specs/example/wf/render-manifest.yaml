@@ -32,12 +32,32 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/database/creds/oracle-*"' '    principals: ["svc:ao-prot-worker"]' '    require: { job_kind: ["prot.backup", "prot.restore"] }' '    note: the backup worker leases its database credential' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' '  - refs: "safe://bao/kv/ao/*"' '    principals: ["svc:ao-*"]' '    break_glass: true' '    note: break-glass access to AO own secrets' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/database/creds/oracle-*"
+          principals: ["svc:ao-prot-worker"]
+          require: { job_kind: ["prot.backup", "prot.restore"] }
+          note: the backup worker leases its database credential
+        - refs: "safe://bao/kek/*"
+          operations: [rotate]
+          require: { assurance: aal3, approval: dual, ticket: true }
+          note: a key-encryption key rotates under four eyes
+        - refs: "safe://bao/kv/ao/*"
+          principals: ["svc:ao-*"]
+          break_glass: true
+          note: break-glass access to AO own secrets
+        - refs: "safe://dev/*"
+          operations: [probe, store]
+          note: development secrets'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: render-manifest
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe render manifest --backend "${BACKEND}" --json "${JSON}" | tee "${WORK}/manifest.yaml";
-    grep -q 'openbao_policies' "${WORK}/manifest.yaml" && grep -q 'ao-prot-worker' "${WORK}/manifest.yaml" && grep -q 'paths: database/creds/oracle-\*' "${WORK}/manifest.yaml"
+    aoex safe render manifest --backend "${BACKEND}" --json "${JSON}" > "${WORK}/manifest.yaml" && aoex util show file --file "${WORK}/manifest.yaml";
+    aoex util check text --file "${WORK}/manifest.yaml" --contains 'openbao_policies' && aoex util check text --file "${WORK}/manifest.yaml" --contains 'ao-prot-worker' && grep -q 'paths: database/creds/oracle-\*' "${WORK}/manifest.yaml"
 - name: one-backend-as-json
   depends_on: [render-manifest]
   # what the OpenBao team gets: the policies per principal
@@ -47,4 +67,4 @@ tasks:
 - name: a-backend-without-references
   depends_on: [one-backend-as-json]
   command: >-
-    aoex safe render manifest --backend kmip 2>&1 | tee "${WORK}/kmip.txt"; grep -q 'names no reference of backend kmip' "${WORK}/kmip.txt"
+    aoex safe render manifest --backend kmip > "${WORK}/kmip.txt" 2>&1 && aoex util show file --file "${WORK}/kmip.txt"; aoex util check text --file "${WORK}/kmip.txt" --contains 'names no reference of backend kmip'

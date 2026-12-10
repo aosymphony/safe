@@ -26,11 +26,11 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
 - name: info
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe info --json "${JSON}" | tee "${WORK}/info.txt"; grep -q 'test ref  *built' "${WORK}/info.txt"
+    aoex safe info --json "${JSON}" > "${WORK}/info.txt" && aoex util show file --file "${WORK}/info.txt"; aoex util check text --file "${WORK}/info.txt" --matches 'test ref  *built'
 - name: as-json
   depends_on: [info]
   command: >-

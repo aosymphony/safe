@@ -34,7 +34,19 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://env/EXAMPLE_*"' '    operations: [probe]' '  - refs: "safe://dev/*"' '    operations: [probe, store]' '    note: development secrets' '  - refs: "safe://bao/kek/lab/*"' '    operations: [rotate]' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://env/EXAMPLE_*"
+          operations: [probe]
+        - refs: "safe://dev/*"
+          operations: [probe, store]
+          note: development secrets
+        - refs: "safe://bao/kek/lab/*"
+          operations: [rotate]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: five-accesses
   depends_on: [a-scratch-estate]
   # each ends differently; the exit codes are not the point here
@@ -43,19 +55,19 @@ tasks:
     aoex safe test ref env:EXAMPLE_NOT_SET > /dev/null;
     aoex safe test ref safe://bao/kv/ao/storage/ontap-prod01#password > /dev/null;
     aoex safe set secret safe://dev/app/db#password --dry-run true > /dev/null 2>&1;
-    aoex safe rotate key safe://bao/kek/lab/scratch > /dev/null 2>&1; test "$(wc -l < "${AO_DATA}/state/safe/audit.jsonl")" -eq 5
+    aoex safe rotate key safe://bao/kek/lab/scratch > /dev/null 2>&1; aoex util check value --value "$(wc -l < "${AO_DATA}/state/safe/audit.jsonl")" --eq 5
 - name: list-events
   depends_on: [five-accesses]
   # time, result, operation, principal, reference, detail
   command: >-
-    aoex safe list events "${PATTERN}" --json "${JSON}" --since "${SINCE}" | tee "${WORK}/all.txt";
-    test "$(wc -l < "${WORK}/all.txt")" -eq 5 && grep -q ' denied  *probe ' "${WORK}/all.txt" && grep -q ' dry-run  *store ' "${WORK}/all.txt"
+    aoex safe list events "${PATTERN}" --json "${JSON}" --since "${SINCE}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt";
+    aoex util check value --value "$(wc -l < "${WORK}/all.txt")" --eq 5 && aoex util check text --file "${WORK}/all.txt" --matches ' denied  *probe ' && aoex util check text --file "${WORK}/all.txt" --matches ' dry-run  *store '
 - name: by-pattern-and-date
   depends_on: [list-events]
   # the env: events only; then nothing from tomorrow on
   command: >-
-    set -e; aoex safe list events "safe://env/*" | tee "${WORK}/env.txt"; test "$(wc -l < "${WORK}/env.txt")" -eq 2;
-    aoex safe list events --since "$(date -d tomorrow +%F)" | tee "${WORK}/future.txt"; grep -q '^no events' "${WORK}/future.txt"
+    set -e; aoex safe list events "safe://env/*" > "${WORK}/env.txt" && aoex util show file --file "${WORK}/env.txt"; aoex util check value --value "$(wc -l < "${WORK}/env.txt")" --eq 2;
+    aoex safe list events --since "$(date -d tomorrow +%F)" > "${WORK}/future.txt" && aoex util show file --file "${WORK}/future.txt"; aoex util check text --file "${WORK}/future.txt" --matches '^no events'
 - name: as-json
   depends_on: [by-pattern-and-date]
   # each event with `prev`, the hash of the line before; `chain_breaks` is empty
@@ -67,5 +79,5 @@ tasks:
   depends_on: [as-json]
   # line 3 is cut out: the chain no longer closes, and the command says where
   command: >-
-    sed -i '3d' "${AO_DATA}/state/safe/audit.jsonl"; rc=0; aoex safe list events > "${WORK}/broken.txt" 2> "${WORK}/broken.err" || rc=$?; cat "${WORK}/broken.err";
-    test "$rc" -eq 1 && grep -q "hash chain is broken at line(s) 3" "${WORK}/broken.err"
+    sed -i '3d' "${AO_DATA}/state/safe/audit.jsonl"; rc=0; aoex safe list events > "${WORK}/broken.txt" 2> "${WORK}/broken.err" || rc=$?; aoex util show file --file "${WORK}/broken.err";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/broken.err" --contains "hash chain is broken at line(s) 3"

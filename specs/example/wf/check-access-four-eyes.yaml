@@ -40,30 +40,43 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; printf '%s\n' 'backends:' '  dev:' '    kind: file' '  bao:' '    kind: bao' '    address: https://bao.example.net:8200' > "${AO_HOME}/config/safe/backends.yaml"; printf '%s\n' 'policy:' '  - refs: "safe://bao/kek/*"' '    operations: [rotate]' '    require: { assurance: aal3, approval: dual, ticket: true }' '    note: a key-encryption key rotates under four eyes' '  - refs: "safe://bao/kv/ao/*"' '    principals: ["svc:ao-*"]' '    break_glass: true' '    note: break-glass access to AO own secrets' > "${AO_HOME}/config/safe/policy.yaml"; cat "${AO_HOME}/config/safe/policy.yaml"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }; aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text 'backends:
+        dev:
+          kind: file
+        bao:
+          kind: bao
+          address: https://bao.example.net:8200'; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/kek/*"
+          operations: [rotate]
+          require: { assurance: aal3, approval: dual, ticket: true }
+          note: a key-encryption key rotates under four eyes
+        - refs: "safe://bao/kv/ao/*"
+          principals: ["svc:ao-*"]
+          break_glass: true
+          note: break-glass access to AO own secrets'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
 - name: allowed
   depends_on: [a-scratch-estate]
   # alice at aal3, approved by bob, under CHG-1042: rule 1
   command: >-
-    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" | tee "${WORK}/allowed.txt"; grep -q '^allowed: alice rotate .* rule 1' "${WORK}/allowed.txt"
+    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: alice rotate .* rule 1'
 - name: every-missing-requirement-is-named
   depends_on: [allowed]
   # aal2, nobody approved, no ticket: three reasons in one answer
   command: >-
-    rc=0; aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance aal2 > "${WORK}/missing.txt" || rc=$?; cat "${WORK}/missing.txt";
-    test "$rc" -eq 3 && grep -q 'requires assurance aal3 (the principal has aal2)' "${WORK}/missing.txt" && grep -q 'four-eyes approval' "${WORK}/missing.txt"
-    && grep -q 'a ticket reference (none given)' "${WORK}/missing.txt"
+    rc=0; aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance aal2 > "${WORK}/missing.txt" || rc=$?; aoex util show file --file "${WORK}/missing.txt";
+    aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/missing.txt" --contains 'requires assurance aal3 (the principal has aal2)' && aoex util check text --file "${WORK}/missing.txt" --contains 'four-eyes approval'
+    && aoex util check text --file "${WORK}/missing.txt" --contains 'a ticket reference (none given)'
 - name: approving-yourself-is-no-approval
   depends_on: [every-missing-requirement-is-named]
   # the approver must be another account
   command: >-
     rc=0; aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --approver "${PRINCIPAL}" --ticket "${TICKET}"
-    > "${WORK}/self.txt" || rc=$?; cat "${WORK}/self.txt"; test "$rc" -eq 3 && grep -q 'four-eyes approval by another account' "${WORK}/self.txt"
+    > "${WORK}/self.txt" || rc=$?; aoex util show file --file "${WORK}/self.txt"; aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/self.txt" --contains 'four-eyes approval by another account'
 - name: break-glass
   depends_on: [approving-yourself-is-no-approval]
   # the normal path is refused; the break-glass path is allowed and flagged for review
   command: >-
     set -e; rc=0; aoex safe check access safe://bao/kv/ao/fleet/signing-key --operation probe --principal svc:ao-wfen > "${WORK}/normal.txt" || rc=$?;
-    cat "${WORK}/normal.txt"; test "$rc" -eq 3;
-    aoex safe check access safe://bao/kv/ao/fleet/signing-key --operation probe --principal svc:ao-wfen --break-glass true --ticket INC-0077 | tee "${WORK}/bg.txt";
-    grep -q 'break-glass: reviewed afterwards' "${WORK}/bg.txt"
+    aoex util show file --file "${WORK}/normal.txt"; aoex util check value --value "$rc" --eq 3;
+    aoex safe check access safe://bao/kv/ao/fleet/signing-key --operation probe --principal svc:ao-wfen --break-glass true --ticket INC-0077 > "${WORK}/bg.txt" && aoex util show file --file "${WORK}/bg.txt";
+    aoex util check text --file "${WORK}/bg.txt" --contains 'break-glass: reviewed afterwards'

@@ -34,11 +34,11 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe"; test "${AO_SAFE_CONFIG_DIR}" = "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; }
 - name: each-is-refused-with-its-reason
   depends_on: [a-scratch-estate]
   command: >-
-    set -e; refused() { rc=0; aoex safe test ref "$4" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(tail -1 "${WORK}/$1.txt")"; test "$rc" -eq "$2" && grep -q "$3" "${WORK}/$1.txt"; };
+    set -e; refused() { rc=0; aoex safe test ref "$4" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused a-space        2 "the character ' ' in the path" 'safe://dev/app/my db#password';
     refused dot-dot        2 'a `.` or `..` path segment'    'safe://dev/app/../other#password';
     refused two-fields     2 'more than one `#`'             'safe://dev/app/db#password#old';
@@ -48,11 +48,11 @@ tasks:
   depends_on: [each-is-refused-with-its-reason]
   # someone pastes the secret instead of its reference: the answer names only its length
   command: >-
-    v="$(openssl rand -hex 12)"; rc=0; aoex safe test ref "$v" > "${WORK}/pasted.txt" 2>&1 || rc=$?; cat "${WORK}/pasted.txt";
-    test "$rc" -eq 2 && grep -q '<24 characters, not shown>' "${WORK}/pasted.txt" && ! grep -q "$v" "${WORK}/pasted.txt"
+    v="$(aoex util create token --bytes 12)"; rc=0; aoex safe test ref "$v" > "${WORK}/pasted.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/pasted.txt";
+    aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/pasted.txt" --contains '<24 characters, not shown>' && aoex util check text --file "${WORK}/pasted.txt" --contains "$v" --count 0
 - name: a-key-reference-has-no-field
   depends_on: [a-pasted-value-is-not-echoed]
   # the keys plane takes safe://<backend>/<path> only
   command: >-
-    rc=0; aoex safe rotate key 'safe://bao/kek/acme/retention-10y#v1' --dry-run true 2> "${WORK}/key.err" || rc=$?; cat "${WORK}/key.err";
-    test "$rc" -eq 2 && grep -q 'a key reference has no #field' "${WORK}/key.err"
+    rc=0; aoex safe rotate key 'safe://bao/kek/acme/retention-10y#v1' --dry-run true 2> "${WORK}/key.err" || rc=$?; aoex util show file --file "${WORK}/key.err";
+    aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/key.err" --contains 'a key reference has no #field'
