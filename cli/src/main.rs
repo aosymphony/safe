@@ -122,10 +122,10 @@ pub enum Top {
         cmd: MoveCmd,
     },
     /// Resolve: ref — read one reference for a family that consumes it (its
-    /// own key or secret), the value onto a pipe — never a terminal. A STEP
-    /// (`STEPS`), not a command: no card, not in --help — a run of it as a
-    /// card would put the value into the engine's step output.
-    #[command(hide = true)]
+    /// own key or secret), the value onto a pipe — never a terminal. A MICRO
+    /// COMMAND (`MICRO`): no card — a run of it as a card would put the value
+    /// into the engine's step output; called directly by the services
+    /// holding the right (role ao-service).
     Resolve {
         #[command(subcommand)]
         cmd: ResolveCmd,
@@ -727,7 +727,7 @@ pub enum ResolveCmd {
     /// stdout, as stored, no newline added. Refused when stdout is a
     /// terminal. Exit 0, 1 the store failed or has no such secret, 2 usage,
     /// 3 refused by policy.
-    #[command(name = "ref", hide = true)]
+    #[command(name = "ref")]
     Ref {
         /// The reference (safe://<backend>/<path>#<field>, or a legacy form).
         #[arg(value_name = "REFERENCE")]
@@ -743,11 +743,11 @@ pub enum ResolveCmd {
     },
 }
 
-/// THE STEPS (ao-ao docs/md/steps.md): compiled subcommands that are no
-/// commands of their own — kept in the spec as `step: true`, never given a
-/// card. `resolve ref` hands a value to the program that started it; as a
+/// THE MICRO COMMANDS (ao-ao docs/md/steps.md): kept in the spec as
+/// `micro: true`, never given a card; listed and called directly only with
+/// the right `micro-commands`. `resolve ref` hands a value to the program that started it; as a
 /// card its value would land in the engine's step output.
-pub(crate) const STEPS: &[&str] = &["resolve", "resolve ref"];
+pub(crate) const MICRO: &[&str] = &["resolve", "resolve ref"];
 
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
@@ -757,6 +757,8 @@ const READS: &[&str] = &["docs", "resolve ref"];
 fn main() -> ExitCode {
     // the release this binary was built from: `--version`, `info`, the GUI
     command_spec::release_main!();
+    // THE MICRO COMMANDS (ao-ao docs/md/steps.md)
+    command_spec::micro::declare(MICRO);
     // the reads whose verb is no read run under the dry run's latch (READS)
     command_spec::dry_run::declare_reads(READS);
     // the fleet policy: set | get policy, --policy P | none, the default policy
@@ -766,6 +768,23 @@ fn main() -> ExitCode {
         Err(e) => {
             eprintln!("aoex safe: {e}");
             ExitCode::from(e.exit_code())
+        }
+    }
+}
+
+#[cfg(test)]
+mod no_hidden_commands {
+    /// NO HIDDEN COMMANDS (user 2026-12-14): `MICRO` is the only declaration.
+    #[test]
+    fn micro_is_the_only_declaration() {
+        use clap::CommandFactory;
+        let cmd = super::Cli::command();
+        assert_eq!(command_spec::micro::hidden_paths(&cmd), Vec::<String>::new());
+        for p in super::MICRO {
+            let mut c = &cmd;
+            for w in p.split_whitespace() {
+                c = c.find_subcommand(w).unwrap_or_else(|| panic!("micro command {p} exists"));
+            }
         }
     }
 }

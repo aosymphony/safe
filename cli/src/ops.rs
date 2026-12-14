@@ -123,7 +123,7 @@ pub fn run(cli: Cli) -> R<u8> {
         return gen_specs_cli(out).map(|_| 0);
     }
     if let Top::Info { json } = &cli.command {
-        crate::about::info("safe", &<Cli as clap::CommandFactory>::command(), *json);
+        crate::about::info("safe", &command_spec::micro::shaped(<Cli as clap::CommandFactory>::command()), *json);
         return Ok(0);
     }
     if let Top::Docs { name, json } = &cli.command {
@@ -690,7 +690,7 @@ fn list_events(env: &Env, pattern: Option<&str>, since: Option<&str>, json: bool
 fn gen_specs_cli(out: &Path) -> R<()> {
     use clap::CommandFactory;
     let cmd = command_spec::clap_bridge::with_policy(Cli::command(), "safe");
-    let spec = command_spec::clap_bridge::dump_with_steps(&cmd, "safe", "aoex-safe", crate::STEPS).map_err(|e| SafeError::Io { at: out.display().to_string(), message: e })?;
+    let spec = command_spec::clap_bridge::dump_with_micro(&cmd, "safe", "aoex-safe", crate::MICRO).map_err(|e| SafeError::Io { at: out.display().to_string(), message: e })?;
     let head = "\
 # `safe` — CLI surface spec: the valid commands at every level (a
 # level's children live under its `commands:` wrapper) and every
@@ -723,7 +723,9 @@ fn gen_man(out: &Path) -> R<()> {
         }
         Ok(())
     }
-    write(&command_spec::clap_bridge::with_policy(Cli::command(), "safe"), "aoex-safe", out).map_err(io)
+    // a micro command has no public page (ao-ao docs/md/steps.md)
+    let cmd = command_spec::micro::public(Cli::command(), &crate::MICRO.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+    write(&command_spec::clap_bridge::with_policy(cmd, "safe"), "aoex-safe", out).map_err(io)
 }
 
 #[cfg(test)]
