@@ -611,11 +611,11 @@ commands:
     about: |-
       Resolve: ref — read one reference for a family that consumes
       it (its own key or secret), the value onto a pipe — never a
-      terminal. A STEP (`STEPS`), not a command: no card, not in
-      --help — a run of it as a card would put the value into the
-      engine's step output
+      terminal. A MICRO COMMAND (`MICRO`): no card — a run of it as
+      a card would put the value into the engine's step output; called
+      directly by the services holding the right (role ao-service)
     compiled: true
-    step: true
+    micro: true
     commands:
       ref:
         about: |-
@@ -638,7 +638,7 @@ commands:
           newline added. Refused when stdout is a terminal. Exit 0, 1 the
           store failed or has no such secret, 2 usage, 3 refused by
           policy.
-        step: true
+        micro: true
         parameters:
           family:
             help: |-

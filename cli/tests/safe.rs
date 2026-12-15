@@ -250,13 +250,16 @@ fn a_broken_audit_chain_is_reported() {
 fn the_generators_write_spec_and_man() {
     let d = tempfile::tempdir().unwrap();
     let spec = d.path().join("cli.yaml");
-    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).args(["gen-specs-cli", "--out"]).arg(&spec).output().unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).env("AO_GENERATE", format!("specs-cli:{}", spec.display())).output().unwrap();
     assert!(o.status.success(), "{}", text(&o));
     let y = std::fs::read_to_string(&spec).unwrap();
     for verb in ["test", "check", "show", "render", "set", "rotate", "list", "policy"] {
         assert!(y.contains(&format!("{verb}:")), "{verb} missing");
     }
-    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).args(["gen-man", "--out"]).arg(d.path().join("man")).output().unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).env("AO_GENERATE", format!("man:{}", d.path().join("man").display())).output().unwrap();
     assert!(o.status.success(), "{}", text(&o));
     assert!(Path::new(&d.path().join("man/aoex-safe-test-ref.1")).is_file());
+    // build plumbing is no command: the tree has none of it
+    let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).arg("gen-man").output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
 }

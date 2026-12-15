@@ -15,7 +15,7 @@ path = "src/main.rs"
 # shared schema (fndn_prim::fleet::NodeSecrets — this family owns it)
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.61", features = ["fleet"] }
 # THE FLEET POLICY: set | get policy, --policy P | none, the default policy
-command-spec.workspace = true
+command-spec = { workspace = true, features = ["generate"] }
 safe-core.workspace = true
 safe-policy.workspace = true
 safe-audit.workspace = true
@@ -24,7 +24,6 @@ safe-drv-prvd.workspace = true
 safe-drv-bao.workspace = true
 safe-lease.workspace = true
 clap.workspace = true
-clap_mangen.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml.workspace = true
