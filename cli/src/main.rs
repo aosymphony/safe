@@ -145,18 +145,6 @@ pub enum Top {
         #[arg(long)]
         json: bool,
     },
-    /// Write the man pages (`aoex-safe.1`, `aoex-safe-<verb>.1`).
-    #[command(hide = true)]
-    GenMan {
-        #[arg(long, default_value = "cli/man")]
-        out: PathBuf,
-    },
-    /// Dump the full-fidelity CLI surface spec (`specs/run/cli/cli.yaml`).
-    #[command(hide = true, name = "gen-specs-cli")]
-    GenSpecsCli {
-        #[arg(long, default_value = "specs/run/cli/cli.yaml")]
-        out: PathBuf,
-    },
 }
 
 #[derive(Subcommand)]
@@ -754,7 +742,13 @@ pub(crate) const MICRO: &[&str] = &["resolve", "resolve ref"];
 /// run's latch they run — never reported as not run.
 const READS: &[&str] = &["docs", "resolve ref"];
 
+/// What the generator of the man pages and the CLI spec knows of safe (`AO_GENERATE`)
+const GENERATE: command_spec::generate::Family = command_spec::generate::Family::new("safe", "aoex-safe", MICRO);
+
 fn main() -> ExitCode {
+    if let Some(code) = command_spec::generate::answer(&GENERATE, <Cli as clap::CommandFactory>::command) {
+        return ExitCode::from(code);
+    }
     // the release this binary was built from: `--version`, `info`, the GUI
     command_spec::release_main!();
     // THE MICRO COMMANDS (ao-ao docs/md/steps.md)
