@@ -326,3 +326,48 @@ fn concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole() {
         panic!("one closing event per lease, found {closing}: {by:#?}");
     }
 }
+
+#[test]
+fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
+    let Some(b) = Bao::start() else { return };
+    let cfg = b.dir.path().join("cfg");
+    let more = |f: &str, s: &str| std::fs::write(cfg.join(f), format!("{}{s}", std::fs::read_to_string(cfg.join(f)).unwrap())).unwrap();
+    let url = std::fs::read_to_string(b.dir.path().join("bao/url")).unwrap();
+    more("backends.yaml", &format!("  lab:\n    kind: bao\n    production: false\n    address: {}\n    token_file: {}/bao/token\n", url.trim(), b.dir.path().display()));
+    more("policy.yaml", "  - refs: \"safe://lab/kek/**\"\n    operations: [create-key, rotate, list]\n  - refs: \"safe://baotok/kek/**\"\n    operations: [create-key, rotate, list]\n".replace("**", "*").as_str());
+    let k = "safe://lab/kek/acme/r10y";
+    let key = |b: &Bao| b.state()["keys"]["kek/acme/r10y"].clone();
+    let o = b.run(&["show", "key", k]);
+    assert_eq!(code(&o), 1, "{}", text(&o));
+    let o = b.run(&["create", "key", k, "--dry-run"]);
+    assert!(code(&o) == 0 && text(&o).contains("DRY RUN") && key(&b).is_null(), "{}", text(&o));
+    let o = b.run(&["create", "key", k]);
+    assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
+    let o = b.run(&["create", "key", k]);
+    assert!(code(&o) == 1 && text(&o).contains("exists already"), "{}", text(&o));
+
+    // the same key through a production backend: nobody else approved it
+    let o = b.run(&["rotate", "key", "safe://baotok/kek/acme/r10y"]);
+    assert!(code(&o) == 3 && text(&o).contains("four eyes") && text(&o).contains("aoex usrm request approval --for \"aoex safe rotate key"), "{}", text(&o));
+    let o = b.run(&["rotate", "key", "safe://baotok/kek/acme/r10y", "--changes-approval", "ap-1"]);
+    assert!(code(&o) == 3 && key(&b)["latest"] == 1, "{}", text(&o));
+
+    let o = b.run(&["rotate", "key", k, "--dry-run"]);
+    assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
+    let o = b.run(&["rotate", "key", k]);
+    assert!(code(&o) == 0 && key(&b) == serde_json::json!({"latest": 2, "oldest_usable": 1}), "{}", text(&o));
+    // the overlap runs (seven days unless said): nothing ended, exit 1
+    let o = b.run(&["end", "key", k]);
+    assert!(code(&o) == 1 && text(&o).contains("the overlap runs until") && key(&b)["oldest_usable"] == 1, "{}", text(&o));
+    // a second rotation within the overlap; then one without any
+    let o = b.run(&["rotate", "key", k, "--overlap-seconds", "0"]);
+    println!("{}", text(&o));
+    assert!(code(&o) == 0 && key(&b)["latest"] == 3, "{}", text(&o));
+    let o = b.run(&["show", "key", k]);
+    assert!(code(&o) == 0 && text(&o).contains("overlap"), "{}", text(&o));
+    println!("{}", text(&o));
+    let o = b.run(&["end", "key"]);
+    println!("{}", text(&o));
+    let all = format!("{}{}", b.everything(), b.audit());
+    assert!(!all.contains("vault:v"), "no wrapped key in a ledger or the audit");
+}

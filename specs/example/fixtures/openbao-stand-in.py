@@ -18,6 +18,11 @@ serves on 127.0.0.1 what safe's bao driver asks of OpenBao's HTTP API:
   tokens     PUT auth/token/renew-accessor|revoke-accessor, POST
              auth/token/revoke-self — a token revoked takes its leases with it,
              as OpenBao does
+  transit    mounts `kek` and `transit` and what lies below them: keys/<name>
+             (create, read, rotate, config), datakey, decrypt, rewrap — the
+             versions and their minimums, no cryptography. Every data key
+             given out stands in DIR/material (mode 0600), plain and wrapped:
+             what a test searches for where it must not be
   sealed     while DIR/sealed exists every request but sys/seal-status
              answers 503 "Vault is sealed"
 
@@ -27,6 +32,7 @@ and DIR/pid (to stop it: kill "$(cat DIR/pid)"); ends by itself after --ttl
 seconds (default 600). Logs no request, no value.
 """
 import argparse
+import base64
 import hmac
 import http.server
 import json
@@ -48,11 +54,12 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
     tokens = {}  # token -> {accessor, expires}
     leases = {}  # lease id -> {token, expires, user}
     revoked = {}  # lease id -> times revoked
+    keks = {}  # <mount>/<name> -> {made, dec, enc, kept, deks}
     n = [0]
 
     def state():
         tmp = d / ".state.tmp"
-        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0]}))
+        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0], "keys": {k: {"latest": len(v["made"]), "oldest_usable": v["dec"]} for k, v in keks.items()}}))
         tmp.replace(d / "state.json")
 
     def drop_token(tok):
@@ -152,6 +159,8 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
                 user = "v-%s-%s" % (role, secrets.token_hex(4))
                 leases[lid] = {"token": tok, "expires": time.time() + lease_ttl, "user": user}
                 return self.answer(200, {"lease_id": lid, "lease_duration": lease_ttl, "renewable": True, "data": {"username": user, "password": secrets.token_hex(12)}})
+            if path.startswith(("kek/", "transit/")):
+                return self.transit(method, path)
             if path.startswith("kv/data/"):
                 key = path[len("kv/data/"):]
                 if key.startswith("closed/"):
@@ -182,6 +191,49 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
                     return self.answer(404, {"errors": []})
                 return self.answer(200, {"data": {"current_version": len(kv[key]), "versions": {str(i + 1): {"created_time": v["created"], "deletion_time": "", "destroyed": False} for i, v in enumerate(kv[key])}}})
             return self.answer(404, {"errors": []})
+
+        def transit(self, method, path):
+            # the transit engine's versions and their minimums; a data key is
+            # random bytes kept beside the text that stands for its wrapping —
+            # no cryptography in here
+            p = path.split("/")
+            i = max(j for j, s in enumerate(p[:-1]) if s in ("keys", "datakey", "decrypt", "rewrap"))
+            mount, op, rest = "/".join(p[:i]), p[i], p[i + 1:]
+            name = "%s/%s" % (mount, rest[1] if op == "datakey" else rest[0])
+            act = rest[1] if op == "keys" and len(rest) > 1 else ""
+            k = keks.get(name)
+            if op == "keys" and not act and method == "POST":
+                keks.setdefault(name, {"made": [int(time.time())], "dec": 1, "enc": 0, "kept": 0, "deks": {}})
+                return self.answer(204)
+            if k is None:
+                return self.answer(404 if method == "GET" else 400, {"errors": [] if method == "GET" else ["encryption key not found"]})
+            latest = len(k["made"])
+
+            def wrap(raw):
+                c = "vault:v%d:%s" % (latest, secrets.token_hex(20))
+                k["deks"][c] = raw
+                with os.fdopen(os.open(d / "material", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a") as f:
+                    f.write("%s\n%s\n" % (raw, c))
+                return c
+
+            if op == "keys" and not act:
+                return self.answer(200, {"data": {"type": "aes256-gcm96", "exportable": False, "latest_version": latest, "min_decryption_version": k["dec"], "min_encryption_version": k["enc"], "min_available_version": k["kept"], "keys": {str(v + 1): at for v, at in enumerate(k["made"]) if v + 1 >= max(k["dec"], k["kept"])}}})
+            if act == "rotate":
+                k["made"].append(int(time.time()))
+                return self.answer(204)
+            b = self.body()
+            if act == "config":
+                k["dec"], k["enc"] = b.get("min_decryption_version", k["dec"]), b.get("min_encryption_version", k["enc"])
+                return self.answer(204)
+            if op == "datakey":
+                raw = base64.b64encode(secrets.token_bytes(32)).decode()
+                return self.answer(200, {"data": dict({"ciphertext": wrap(raw)}, **({"plaintext": raw} if rest[0] == "plaintext" else {}))})
+            c = b.get("ciphertext", "")
+            if c not in k["deks"]:
+                return self.answer(400, {"errors": ["invalid ciphertext: unable to decrypt"]})
+            if int(c.split(":")[1][1:]) < k["dec"]:
+                return self.answer(400, {"errors": ["ciphertext or signature version is disallowed by policy (too old)"]})
+            return self.answer(200, {"data": {"plaintext": k["deks"][c]} if op == "decrypt" else {"ciphertext": wrap(k["deks"][c])}})
 
         def do_GET(self):
             self.handle_one("GET")

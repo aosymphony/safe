@@ -1,0 +1,39 @@
+# AO workflow — scenario: openbao-keys-live
+#
+# THE KEYS PLANE AGAINST A REAL OPENBAO — the end-to-end script
+# specs/test/e2e/openbao-keys-e2e.sh as a scenario of the suite: an OpenBao in
+# a container on the loopback, its transit engine and the OpenBao policy that
+# `aoex safe render manifest` writes; an estate with accounts. create key,
+# rotate key (refused without the approval of another account, then rotated
+# with it, the approval used once), show key, end key (nothing before the
+# overlap is over; after it the old version unwraps nothing). No token and no
+# data key in any output.
+# A LIVE scenario: it runs where podman and the image are (the gate hosts) and
+# SKIPs (77) elsewhere — the script's own `skip: …`. The unseal keys and the
+# root token exist only in the script's run directory and are removed with it,
+# as is the container.
+name: openbao-keys-live
+description: |-
+  Scenario: key-encryption keys end to end against a real OpenBao in a container — create, show, rotate with an overlap under four eyes of real accounts, end; refused without an approval (specs/test/e2e/openbao-keys-e2e.sh).
+runner: shell
+kinds: [integration]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: the-life-of-a-key-end-to-end
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    KEYS_E2E_DIR="${SCRATCH}/keys" AO_SAFE_BIN="$(command -v aoex-safe)" AO_USRM_BIN="$(command -v aoex-usrm || true)"
+    bash "${REPO}/specs/test/e2e/openbao-keys-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-keys-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    aoex safe info > /dev/null;
+    grep -q '^openbao keys e2e: ok' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out

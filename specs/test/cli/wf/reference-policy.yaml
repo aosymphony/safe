@@ -8,7 +8,7 @@
 # manifest are shown, and a key rotation is a dry run only.
 name: reference-policy
 description: |-
-  Scenario: a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run.
+  Scenario: a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy.
 runner: shell
 variables:
   WORK: ''   # the scratch for captures. Required.
@@ -66,11 +66,11 @@ tasks:
     aoex safe render manifest --backend bao > "${WORK}/manifest.yaml";
     grep -q 'openbao_policies' "${WORK}/manifest.yaml";
     grep -q 'database/creds/oracle-\*' "${WORK}/manifest.yaml"
-- name: rotate-key-is-a-dry-run
+- name: rotate-key-asks-the-policy-first
   depends_on: [capabilities-and-manifest]
   command: >-
     unset AO_SAFE_CONFIG_DIR;
     rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y 2> "${WORK}/rot.err" || rc=$?;
-    test "$rc" -eq 2 && grep -q 'Phase 2' "${WORK}/rot.err" || exit 1;
+    test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/rot.err" || exit 1;
     rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --dry-run > "${WORK}/dry.out" 2> "${WORK}/dry.err" || rc=$?;
-    test "$rc" -eq 3 && grep -q 'DRY RUN: the run would be refused' "${WORK}/dry.err"
+    test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/dry.err"

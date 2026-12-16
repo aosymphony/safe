@@ -7,11 +7,12 @@
 //! |---|---|---|
 //! | `safe://<id>/<kv mount>/<path>#<field>` | a field of a KV v2 secret | get · probe · store · list · versions |
 //! | `safe://<id>/<database mount>/creds/<role>[#<field>]` | a DYNAMIC database account, made per request | lease · renew · revoke |
+//! | `safe://<id>/<transit mount>/<name>` | a key-encryption key ([`transit`]) | create · wrap · rotate · rewrap · end · destroy |
 //!
 //! The first segment of a reference's path is the mount; which mounts are
 //! KV v2 and which are database engines is the backend's setting
 //! (`kv_mounts`, default `kv` and `secret`; `database_mounts`, default
-//! `database`).
+//! `database`; `key_mounts`, default `transit` and `kek`).
 //!
 //! THE LOGIN: a token (`token_file` · `token_env` · `token_ref`) or AppRole
 //! (`role_id` or `role_id_file`, and `secret_id_file` · `secret_id_env` ·
@@ -41,6 +42,8 @@
 //!
 //! NO VALUE IN AN ERROR: an error names the reference, the HTTP status and
 //! OpenBao's own `errors` texts (cut) — never a response's data.
+
+pub mod transit;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -105,6 +108,8 @@ pub struct BaoConfig {
     pub auth: Auth,
     pub kv_mounts: Vec<String>,
     pub database_mounts: Vec<String>,
+    /// the transit engines (the keys plane); a mount below one counts too
+    pub key_mounts: Vec<String>,
     pub timeout_secs: u64,
 }
 
@@ -123,6 +128,11 @@ fn names(c: &BackendConfig, k: &str, default: &[&str]) -> Vec<String> {
         Some(serde_yaml::Value::String(s)) => s.split(',').map(|s| s.trim().trim_matches('/').to_string()).filter(|s| !s.is_empty()).collect(),
         _ => default.iter().map(|s| s.to_string()).collect(),
     }
+}
+
+/// The transit mounts of a backend's settings (`key_mounts`).
+pub fn key_mounts(c: &BackendConfig) -> Vec<String> {
+    names(c, "key_mounts", &["transit", "kek"])
 }
 
 /// `<base>_file`, `<base>_env`, `<base>_ref` (or `<base>` holding a
@@ -201,6 +211,7 @@ impl BaoConfig {
             auth,
             kv_mounts: names(c, "kv_mounts", &["kv", "secret"]),
             database_mounts: names(c, "database_mounts", &["database"]),
+            key_mounts: key_mounts(c),
             timeout_secs: text(c, "timeout").and_then(|t| t.parse().ok()).unwrap_or(15),
         })
     }

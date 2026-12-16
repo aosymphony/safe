@@ -1,0 +1,40 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-create-key 1  "aoex-safe-create-key " 
+.SH NAME
+aoex\-safe\-create\-key \- Create a key\-encryption key in its backend, which it never leaves
+.SH SYNOPSIS
+\fBaoex\-safe\-create\-key\fR [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
+.SH DESCRIPTION
+Create a key\-encryption key in its backend, which it never leaves.
+.PP
+A new AES\-256\-GCM key of OpenBao\*(Aqs transit engine: not exportable, no plaintext backup. An existing key is refused, never replaced. Data keys are wrapped under it; the key itself is never read, printed or written by AO. Needs a policy rule that names the operation create\-key (four eyes where the rule says `approval: dual`); recorded in the audit. Exit 0, 1 it exists already or the backend failed, 2 a backend without a keys plane, 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
+The approval of exactly this change by another account (`aoex usrm request approval \-\-for …` — the dry run prints the line); empty = none. Used once
+.TP
+\fB\-\-reason\fR \fI<REASON>\fR [default: ]
+Why — recorded in the audit; empty = no reason recorded
+.TP
+\fB\-\-ticket\fR \fI<TICKET>\fR
+A change reference (empty = none)
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the policy checked, the backend asked whether the name is free; nothing made
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+<\fIKEY_REFERENCE\fR>
+The key\*(Aqs reference: safe://<backend>/<transit mount>/<name>

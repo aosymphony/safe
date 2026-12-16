@@ -1,0 +1,22 @@
+[package]
+name = "safe-keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the life of a key-encryption key: the ledger of its rotations, the overlap in which the old version still unwraps, the files that hold data keys wrapped under it, and the end of the old version once they are wrapped anew"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+fndn-crypto.workspace = true
+async-trait.workspace = true
+pollster.workspace = true
+tempfile.workspace = true
+serde_yaml.workspace = true
+safe-drv-bao.workspace = true

@@ -31,7 +31,7 @@ aoex\-safe\-check(1)
 Check: access — would AO\*(Aqs policy allow this operation on this reference, for this principal, in this job?
 .TP
 aoex\-safe\-show(1)
-Show: capabilities — the backends of this estate, their kinds, what each can do and which drivers are built; secret — the versions of one secret (never a value)
+Show: capabilities — the backends of this estate, their kinds, what each can do and which drivers are built; secret — the versions of one secret; key — the versions of a key\-encryption key (never a value, never a key)
 .TP
 aoex\-safe\-render(1)
 Render: manifest — what AO needs inside each backend (paths, principals, operations), from the policy
@@ -40,7 +40,7 @@ aoex\-safe\-set(1)
 Set: secret — store a value read from stdin (the development driver only; a vault is written by its owners)
 .TP
 aoex\-safe\-rotate(1)
-Rotate: secret — a new key for a secret AO owns in the store (the session key, the access key, ctpl\*(Aqs secret); key — a new version of a key\-encryption key (dry run only: rotation runs with the envelope encryption)
+Rotate: secret — a new key for a secret AO owns in the store (the session key, the access key, ctpl\*(Aqs secret); key — a new version of a key\-encryption key, the old one unwrapping for an overlap
 .TP
 aoex\-safe\-list(1)
 List: events — the audit of every access, hash\-chained; leases — the dynamic credentials and login tokens AO holds, with their time left; secrets — the inventory of the secrets AO knows of, or the names below a path (never a value)
@@ -50,6 +50,12 @@ Renew: leases — one pass of the lease tracker: renew what a living consumer ho
 .TP
 aoex\-safe\-revoke(1)
 Revoke: lease — end a lease at its backend now
+.TP
+aoex\-safe\-create(1)
+Create: key — a key\-encryption key in its backend, which it never leaves
+.TP
+aoex\-safe\-end(1)
+End: key — the old versions of a rotated key whose overlap is over
 .TP
 aoex\-safe\-move(1)
 Move: secrets — AO\*(Aqs file secrets into the estate\*(Aqs secret store (OpenBao), the configuration naming each rewritten to the reference

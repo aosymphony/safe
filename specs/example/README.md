@@ -45,7 +45,7 @@ aoex sdlc run example --family safe --name check-access-fail-closed
 | `set-secret` | `set secret` | a development secret from stdin: dry run, store, encrypted at rest, refused stores |
 | `list-secrets` | `list secrets` | the names below a path of an OpenBao KV v2 store: folders and secrets, text and JSON, never a value; nothing there, refused, a backend that cannot list |
 | `show-secret` | `show secret` | the versions of a KV v2 secret; `set secret` writes a field as a new version and keeps the others; never a value |
-| `rotate-key-dry-run` | `rotate key` | a key rotation as a dry run: described, or refused by the policy; the real run not built yet (exit 2) |
+| `rotate-key` | `rotate key` | a key made (`create key`), rotated with an overlap, shown (`show key`), its old version ended (`end key`); the overlap that still runs (exit 1); a production backend refused without four eyes (exit 3) |
 | `list-leases` | `list leases` | the lease ledger: a held dynamic credential and its login as table, JSON, gauges and line protocol; the consumer ends — unrevoked, exit 1; revoked, closed |
 | `renew-leases` | `renew leases` | the tracker's pass: nothing due, a dry run, a renewal; the consumer ends — the alert once per lease, then the pass revokes |
 | `resolve-ref` | `resolve ref` | a family's secret through safe's resolver: the value onto a pipe as stored, audited for the family (never the value); a reference no rule allows refused (exit 3), nothing on stdout |

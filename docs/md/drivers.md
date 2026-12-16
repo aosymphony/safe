@@ -11,7 +11,7 @@ An operation the driver does not implement answers "not supported" (exit 2); it 
 | `env` | `safe-drv-prvd` | secrets: get | built (legacy `env:`) |
 | `plain` | `safe-drv-prvd` | secrets: get | built (legacy `file:`) |
 | `vault-kv` | `safe-drv-prvd` | secrets: get | built (legacy `vault:`, through `aoex-prvd secret read`) |
-| `bao` | `safe-drv-bao` | secrets: get, store, list, versions, lease (renew, revoke); keys: wrap, generate, rotate, destroy, versions | secrets plane built, proven against OpenBao 2.7; keys plane (Transit) not built |
+| `bao` | `safe-drv-bao` | secrets: get, store, list, versions, lease (renew, revoke); keys: wrap, generate, rotate, destroy, versions | both planes built, proven against OpenBao 2.7 |
 | `cyberark-ccp` | `safe-drv-cyberark-ccp` | secrets: get, checkout | Phase 3 |
 | `conjur` | `safe-drv-conjur` | secrets: get | Phase 3 |
 | `kmip` | `safe-drv-kmip` | keys: wrap, generate, rotate, destroy, versions | Phase 3 |
@@ -112,7 +112,6 @@ It is built in every build, development and production.
 
 ### 3.7 Not built
 
-- The keys plane: Transit wrap, unwrap, generate, rotate, destroy (`rotate key --dry-run` says so).
 - Certificate and JWT logins.
 - An OpenBao on the nodes: no node is installed or configured by safe; where OpenBao runs and who holds its unseal keys is the estate's decision.
 
@@ -129,9 +128,22 @@ It is built in every build, development and production.
 - A data key in memory is `safe_core::Dek`, a wrapper of fndn's `SymmetricKey` (zeroised on drop).
 - A wrapped data key is `safe_core::WrappedDek`: the KEK's reference and version plus fndn's `KeyEnvelope` — the record pkmg's encrypted packages (PKMG-1) already carry.
 - The envelope encryption of Phase 2 (`safe-envelope`) builds on fndn's segmented stream format; safe adds no second crypto stack.
-- No keys-plane driver is built yet; `aoex safe rotate key --dry-run` reports what a rotation would do and that the real run would be refused.
+- The driver `bao` serves the keys plane with OpenBao's transit engine (§6); no other keys-plane driver is built.
 
 ## 6. Process hardening
 
 `safe_core::hardening::harden_process()` sets `RLIMIT_CORE` to 0 and `PR_SET_DUMPABLE` to 0: no core file, no ptrace attach by the same user, `/proc/<pid>/mem` closed to others.
 A worker that will hold a value calls it first; children inherit both.
+
+## 6. The keys plane of OpenBao (transit)
+
+- A key-encryption key is `safe://<backend>/<transit mount>/<name>`; the mount is, or lies below, one of the backend's `key_mounts` (default `transit`, `kek`).
+- It is made as `aes256-gcm96`, not exportable and without a plaintext backup: it never leaves OpenBao.
+- OpenBao hands out data keys, in the clear (into a zeroising buffer) and wrapped; a wrapped data key names the version that wrapped it.
+- A rotation adds a version: new data keys are wrapped under it, every version from OpenBao's `min_decryption_version` on still unwraps.
+- The end of an old version raises `min_decryption_version`: it unwraps nothing any more, its material is kept by OpenBao.
+- The end is verified by asking OpenBao again.
+- Destroying the material of ended versions (`trim`) is in the driver; no command calls it.
+- `aoex safe render manifest` writes the OpenBao policy these operations need.
+- How a rotation is run: [key-rotation.md](key-rotation.md).
+- `specs/test/e2e/openbao-keys-e2e.sh` (the scenario `openbao-keys-live`) proves it against OpenBao 2.7.3 in a container, with the policy of AO's own manifest and real accounts for the four eyes.

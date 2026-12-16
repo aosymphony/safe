@@ -5,7 +5,7 @@ family: safe
 features:
 - id: secret-references
   what: Configuration holds references to secrets in the vault (OpenBao), never the secrets; secrets are set, rotated and their leases renewed or revoked.
-  commands: [set secret, rotate secret, rotate key, list secrets, revoke lease, test ref]
+  commands: [set secret, rotate secret, create key, rotate key, end key, list secrets, revoke lease, test ref]
   evidence:
   - specs/run/wf/atomic/rotate.secret.yaml
   - specs/run/wf/atomic/set.secret.yaml
@@ -18,3 +18,4 @@ features:
   tests:
   - "scenario:safe:reference-policy"
   - "scenario:safe:resolve-ref"
+  - "scenario:safe:key-rotation"

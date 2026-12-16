@@ -1,0 +1,89 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example rotate-key
+#
+# THE LIFE OF A KEY-ENCRYPTION KEY (KEK) in OpenBao's transit engine:
+# `aoex safe create key` makes it, `rotate key` gives it a new version, `show
+# key` tells both versions, `end key` ends the old one. Between the rotation
+# and the end lies THE OVERLAP (--overlap-seconds, seven days unless said):
+# data keys wrapped under the old version still unwrap, new ones are wrapped
+# under the new one. No command shows a key.
+# The backend `lab` says `production: false`: it rotates without a second
+# person. The backend `bao` says nothing, so it is a production system: the
+# same key is refused there (exit 3) until another account approved exactly
+# this rotation. The OpenBao here is a stand-in on 127.0.0.1
+# (fixtures/openbao-stand-in.py); the real one:
+# specs/test/e2e/openbao-keys-e2e.sh.
+
+name: rotate-key
+kind: atomic
+group: execute
+card: rotate key
+description: |-
+  A key-encryption key made, rotated with an overlap and its old version ended, against a stand-in OpenBao; a dry run, the overlap that still runs (exit 1) and the refusal of a production backend without four eyes (exit 3).
+runner: shell
+variables:
+  KEY: 'safe://lab/kek/acme/retention-10y'  # the KEK's reference (positional): backend lab, transit mount kek/acme, key retention-10y. A must
+  OVERLAP_SECONDS: '2'                      # --overlap-seconds: how long the old version still unwraps (seven days when left out)
+  CHANGES_APPROVAL: ''                      # --changes-approval: empty — a lab backend needs none
+  REASON: 'example: the yearly rotation'    # --reason: why — recorded in the audit
+  TICKET: 'CHG-1042'                        # --ticket: the change reference
+  WORK: ''                                  # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the same stand-in twice: as a lab and as a production system; the stand-in ends by itself after 300 s
+  command: >-
+    set -e; aoex util create directory --directory "${WORK}/bao" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; };
+    ( umask 077; aoex util create token --bytes 16 > "${WORK}/bao/token" );
+    { setsid python3 "${FIXTURES}/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    aoex util wait --file "${WORK}/bao/pid" --timeout 10s;
+    aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text "backends:
+        lab:
+          kind: bao
+          production: false
+          address: $(aoex util show file --file "${WORK}/bao/url")
+          token_file: ${WORK}/bao/token
+        bao:
+          kind: bao
+          address: $(aoex util show file --file "${WORK}/bao/url")
+          token_file: ${WORK}/bao/token"; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://*/kek/acme/*"
+          operations: [create-key, rotate]
+          require: { ticket: true }
+        - refs: "safe://*/kek/acme/*"
+          operations: [list]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+- name: create-key
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e; aoex safe create key "${KEY}" --ticket "${TICKET}"; aoex safe show key "${KEY}" > "${WORK}/made.txt"; aoex util show file --file "${WORK}/made.txt"; aoex util check text --file "${WORK}/made.txt" --contains 'never leaves its backend'
+- name: rotate-key
+  depends_on: [create-key]
+  # first what it would do, then the rotation; both versions unwrap now
+  command: >-
+    set -e; aoex safe rotate key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
+    aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 1;
+    aoex safe rotate key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}";
+    aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 2; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 1; aoex safe show key "${KEY}"
+- name: end-key-after-the-overlap
+  depends_on: [rotate-key]
+  command: >-
+    set -e; sleep "$((OVERLAP_SECONDS + 1))"; aoex safe end key "${KEY}" --ticket "${TICKET}" > "${WORK}/end.txt"; aoex util show file --file "${WORK}/end.txt"; aoex util check text --file "${WORK}/end.txt" --contains 'the versions before 2 ended'; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 2
+- name: the-overlap-runs-and-a-production-system-refuses
+  depends_on: [end-key-after-the-overlap]
+  # a second rotation with the overlap of seven days: end key ends nothing (exit 1); the same key on a production backend: exit 3
+  command: >-
+    set -e; aoex safe rotate key "${KEY}" --ticket "${TICKET}"; rc=0; aoex safe end key "${KEY}" --ticket "${TICKET}" > "${WORK}/early.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/early.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/early.txt" --contains 'the overlap runs until';
+    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --ticket "${TICKET}" > "${WORK}/prod.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/prod.txt"; aoex util check value --value "$rc" --eq 3; aoex util check text --file "${WORK}/prod.txt" --contains 'four eyes';
+    aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 3
+- name: all-of-it-is-in-the-audit
+  depends_on: [the-overlap-runs-and-a-production-system-refuses]
+  command: >-
+    aoex safe list events "safe://*/kek/*" > "${WORK}/events.txt" && aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'rotate'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true
