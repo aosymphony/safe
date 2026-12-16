@@ -13,7 +13,7 @@ use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
 use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, SignCmd, TestCmd, Top};
 
 pub(crate) type R<T> = Result<T, SafeError>;
 
@@ -159,7 +159,8 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Rotate { cmd: RotateCmd::Key { key, overlap_seconds, approval, reason, ticket, dry_run } } => {
             crate::keys::rotate_key(&env, overlap_seconds, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() })
         }
-        Top::Create { cmd: CreateCmd::Key { key, approval, reason, ticket, dry_run } } => crate::keys::create_key(&env, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() }),
+        Top::Create { cmd: CreateCmd::Key { key, algorithm, approval, reason, ticket, dry_run } } => crate::keys::create_key(&env, &algorithm, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() }),
+        Top::Sign { cmd: SignCmd::File { file, key, out, reason, dry_run } } => crate::envelope::sign_file(&env, &file, &key, out.as_deref(), &reason, dry_run || command_spec::dry_run::latched()),
         Top::Encrypt { cmd: EncryptCmd::File { file, key, out, reason, dry_run } } => crate::envelope::encrypt_file(&env, &file, &key, out.as_deref(), &reason, dry_run || command_spec::dry_run::latched()),
         Top::Decrypt { cmd: DecryptCmd::File { file, out, reason, dry_run } } => crate::envelope::decrypt_file(&env, &file, &out, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Show { cmd: ShowCmd::Key { key, json } } => crate::keys::show_key(&env, &key, json),
@@ -392,7 +393,7 @@ fn check_access(
 fn planned_caps(kind: &str) -> (SecretCaps, KeyCaps) {
     let s = |dynamic, pam| SecretCaps { get: true, dynamic, pam_checkout: pam, store: false, list: false, versions: false };
     let none = SecretCaps::default();
-    let k = |wrap, generate, rotate, destroy, versions| KeyCaps { wrap, generate, rotate, destroy, versions };
+    let k = |wrap, generate, rotate, destroy, versions| KeyCaps { wrap, generate, rotate, destroy, versions, sign: false };
     match kind {
         "cyberark-ccp" => (s(false, true), KeyCaps::default()),
         "conjur" => (s(false, false), KeyCaps::default()),
@@ -457,7 +458,7 @@ fn bao_capabilities(op: Operation) -> &'static [&'static str] {
         Operation::List => &["list", "read"],
         Operation::Store => &["create", "update"],
         Operation::Renew | Operation::Revoke | Operation::Checkin => &["update"],
-        Operation::GenerateDek | Operation::Unwrap | Operation::Rewrap | Operation::Rotate | Operation::CreateKey => &["update"],
+        Operation::GenerateDek | Operation::Unwrap | Operation::Rewrap | Operation::Rotate | Operation::CreateKey | Operation::Sign => &["update"],
         Operation::Destroy => &["delete"],
     }
 }
@@ -476,8 +477,36 @@ fn transit_paths(op: Operation, mount: &str, name: &str) -> Vec<(String, &'stati
         Operation::Rewrap => vec![(format!("{mount}/rewrap/{name}"), &["update"])],
         // the rotation, and the end of the old version once its data keys are wrapped anew
         Operation::Rotate => vec![key, (format!("{mount}/keys/{mid}/rotate"), &["update"]), (format!("{mount}/keys/{mid}/config"), &["update"]), (format!("{mount}/rewrap/{name}"), &["update"])],
+        // which algorithm the key has, then the signature
+        Operation::Sign => vec![key, (format!("{mount}/sign/{name}"), &["update"])],
         Operation::Destroy => vec![key, (format!("{mount}/keys/{mid}/config"), &["update"]), (format!("{mount}/keys/{mid}/trim"), &["update"])],
         _ => Vec::new(),
+    }
+}
+
+/// Does the OpenBao path pattern `wide` match every path `narrow` does? (`+`
+/// is one segment, a trailing `*` any rest.)
+fn bao_covers(wide: &str, narrow: &str) -> bool {
+    if let Some(head) = wide.strip_suffix('*') {
+        let (w, n): (Vec<&str>, Vec<&str>) = (head.split('/').collect(), narrow.split('/').collect());
+        let last = w.len() - 1;
+        return n.len() > last && w[..last].iter().zip(&n).all(|(w, n)| *w == "+" || w == n) && n[last].starts_with(w[last]);
+    }
+    let narrow = narrow.split('/').collect::<Vec<_>>();
+    !narrow.last().is_some_and(|n| n.ends_with('*')) && wide.split('/').count() == narrow.len() && wide.split('/').zip(narrow).all(|(w, n)| w == "+" || w == n)
+}
+
+/// OPENBAO JUDGES A REQUEST BY THE MOST SPECIFIC PATH ALONE: a narrow path
+/// takes away what a wider one of the same policy grants, where AO's rules
+/// add up. So every path carries what the wider ones beside it grant too.
+fn add_wider(paths: &mut std::collections::BTreeMap<String, Vec<&'static str>>) {
+    let all = paths.clone();
+    for (path, caps) in paths.iter_mut() {
+        for c in all.iter().filter(|(wide, _)| *wide != path && bao_covers(wide, path)).flat_map(|(_, c)| c) {
+            if !caps.contains(c) {
+                caps.push(c);
+            }
+        }
     }
 }
 
@@ -512,7 +541,7 @@ fn bao_path(path: &str) -> String {
 fn render_manifest(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
     let policy = env.policy()?;
     let backends = env.backends()?;
-    let default_ops: Vec<Operation> = Operation::ALL.iter().copied().filter(|o| !o.destructive()).collect();
+    let default_ops: Vec<Operation> = Operation::ALL.iter().copied().filter(|o| !o.named_only()).collect();
     let mut by_backend: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     let mut bao: BTreeMap<String, BTreeMap<String, BTreeMap<String, Vec<&str>>>> = BTreeMap::new();
     for (i, rule) in policy.policy.iter().enumerate() {
@@ -573,6 +602,9 @@ fn render_manifest(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
                 }
             }
         }
+    }
+    for paths in bao.values_mut().flat_map(|p| p.values_mut()) {
+        add_wider(paths);
     }
     let mut doc = serde_json::Map::new();
     for (backend, entries) in &by_backend {
@@ -790,6 +822,27 @@ mod command_tests {
         assert_eq!(render_manifest(&env, None, true).unwrap(), 0);
         assert_eq!(bao_path("database/creds/oracle-*"), bao_path("database/creds/oracle-*"));
         assert!(!bao_capabilities(Operation::Lease).is_empty(), "a lease is a vault capability");
+    }
+
+    // tests: render manifest
+    #[test]
+    fn a_narrow_path_keeps_what_a_wider_one_grants() {
+        for (wide, narrow, covers) in [
+            ("kek/keys/*", "kek/keys/web-*", true),
+            ("kek/keys/*", "kek/keys/+/rotate", true),
+            ("kek/keys/+/rotate", "kek/keys/web/rotate", true),
+            ("kek/+/web", "kek/keys/web", true),
+            ("kek/keys/web-*", "kek/keys/*", false),
+            ("kek/keys/+", "kek/keys/w*", false),
+            ("kek/keys/+/config", "kek/keys/web/rotate", false),
+            ("kek/keys/web", "kek/keys/web/rotate", false),
+        ] {
+            assert_eq!(bao_covers(wide, narrow), covers, "{wide} over {narrow}");
+        }
+        let mut p = BTreeMap::from([("kek/keys/*".to_string(), vec!["create", "update"]), ("kek/keys/web".to_string(), vec!["read"]), ("kek/sign/web".to_string(), vec!["update"])]);
+        add_wider(&mut p);
+        assert_eq!(p["kek/keys/web"], ["read", "create", "update"]);
+        assert_eq!((p["kek/keys/*"].len(), p["kek/sign/web"].len()), (2, 1));
     }
 
     // tests: list events

@@ -29,12 +29,13 @@ aoex safe create key <KEY_REFERENCE>                # a key-encryption key in Op
 aoex safe show key <KEY_REFERENCE>                  # its versions, which of them unwrap, its rotations — never a key
 aoex safe rotate key <KEY_REFERENCE>                # a new version; the old one unwraps until the overlap is over (four eyes)
 aoex safe end key [KEY_REFERENCE]                   # the old version ended after its overlap
+aoex safe sign file <FILE> --key <KEY_REFERENCE>    # its signature, made by a key that never leaves OpenBao
 aoex safe list events [PATTERN]                     # the audit, its hash chain checked
 ```
 
 ## Examples
 
-- `specs/example/wf/` holds 26 runnable examples: a reference tested in each form (`safe://`, `env:`, `file:`, `vault:`), an OpenBao backend (a KV v2 field, a dynamic credential, the names and versions of a store), the leases (listed, renewed, revoked), the access policy allowing and refusing (fail closed, four eyes, break-glass), the manifest, the capabilities, the development driver, a key made, rotated and its old version ended, a file encrypted and opened, the audit and its chain, the secret scanner.
+- `specs/example/wf/` holds 27 runnable examples: a reference tested in each form (`safe://`, `env:`, `file:`, `vault:`), an OpenBao backend (a KV v2 field, a dynamic credential, the names and versions of a store), the leases (listed, renewed, revoked), the access policy allowing and refusing (fail closed, four eyes, break-glass), the manifest, the capabilities, the development driver, a key made, rotated and its old version ended, a file encrypted and opened, a file signed, the audit and its chain, the secret scanner.
 - Each runs in its own sandbox with random values made for the run and a stand-in vault or OpenBao on `127.0.0.1`: `scripts/aoex.sh safe example all` (one: `scripts/aoex.sh safe example check-access-fail-closed`).
 - What each shows: [specs/example/README.md](specs/example/README.md).
 
@@ -47,7 +48,7 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 | `safe-audit` | the audit event into `$AO_DATA/state/safe/audit.jsonl` (hash-chained) and, inside a run, the run journal's audit |
 | `safe-drv-file` | the development driver: systemd-creds encrypted files, refused in production builds |
 | `safe-drv-prvd` | the legacy references through prvd's code |
-| `safe-drv-bao` | the OpenBao driver: KV v2 (read, write, list, versions) and dynamic database credentials over the HTTP API; token and AppRole login, namespaces, TLS against a named CA; key-encryption keys of the transit engine |
+| `safe-drv-bao` | the OpenBao driver: KV v2 (read, write, list, versions) and dynamic database credentials over the HTTP API; token and AppRole login, namespaces, TLS against a named CA; key-encryption keys and signing keys of the transit engine |
 | `safe-keys` | the life of a key-encryption key: the ledger of its rotations and of the files that hold its wrapped data keys, the overlap, the end |
 | `safe-lease` | the lease tracker: the ledger of leases with their consumers, the pass that renews and revokes, the alert of a lease left unrevoked, the gauges |
 | `aoex-safe` | the command |
@@ -64,12 +65,13 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - the OpenBao driver's secrets plane: KV v2 and dynamic database credentials, token and AppRole login, namespaces, TLS against a named CA — proven against OpenBao 2.7 in a container ([docs/md/drivers.md](docs/md/drivers.md) §3);
 - the OpenBao driver's keys plane on the transit engine, and the rotation of a key with an overlap: old and new version unwrap, then the old one ends; four eyes on a production backend ([docs/md/key-rotation.md](docs/md/key-rotation.md));
 - the envelope encryption of a file (`encrypt file`, `decrypt file`): a data key of its own, wrapped by a key that never leaves its backend, wrapped anew at a rotation without touching the data ([docs/md/envelope.md](docs/md/envelope.md));
+- signing keys that never leave OpenBao (`create key --key-algorithm`, `sign file`): the signer of `aoex cert`'s requests ([docs/md/signing-keys.md](docs/md/signing-keys.md));
 - the lease tracker: every lease recorded with its consumer, renewed while the consumer lives, revoked when it ended, the alert and the gauges ([docs/md/leases.md](docs/md/leases.md));
 - wfen resolves its `safe://` references through safe (the first consumer, [docs/md/references.md](docs/md/references.md) §3) and takes a step's dynamic credential through the lease tracker: revoked when the step ends ([docs/md/leases.md](docs/md/leases.md) §10);
 - the OpenBao driver names its node's member first and passes a sealed or unreachable one over for the next (`fallback_addresses`);
 - `move secrets`: AO's file secrets into the store with the configuration rewritten, each read back by its own consumer, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
 - `resolve ref` (a step, no card): safe's resolver for a family that reads its own secret from the store (prvd-conn's `_ref`, op/usrm's keys and client secrets, ctpl's JWT secret, the access key) — by AO's policy, audited, the value over a pipe;
-- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · encrypt file · decrypt file · move secrets · list events (and the step `resolve ref`);
+- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · encrypt file · decrypt file · sign file · move secrets · list events (and the step `resolve ref`);
 - the fleet gate `check-secret-values` (op/ao): no secret-looking value in a config file.
 
 **Not yet:**
@@ -93,11 +95,12 @@ aoex safe list events [PATTERN]                     # the audit, its hash chain 
 - [docs/md/drivers.md](docs/md/drivers.md) — the drivers (development, legacy, OpenBao)
 - [docs/md/key-rotation.md](docs/md/key-rotation.md) — the runbook of a key rotation: the overlap, the end, the way back
 - [docs/md/envelope.md](docs/md/envelope.md) — encrypting a file: the two files, who may, a rotation
+- [docs/md/signing-keys.md](docs/md/signing-keys.md) — keys that sign and never leave their backend
 - [docs/md/leases.md](docs/md/leases.md) — the lease tracker: ledger, consumers, the pass, the alert, the gauges
 - [docs/md/moves.md](docs/md/moves.md) — `move secrets`: AO's file secrets into the store, the plan, the run, the second pass, the way back
 - [docs/md/secrets-today.md](docs/md/secrets-today.md) — how AO keeps secrets today and how safe takes them over
 - [docs/md/crate-evaluation.md](docs/md/crate-evaluation.md) — OpenBao/Vault, KMIP and PKCS#11 crates
-- [docs/md/plans.md](docs/md/plans.md) — the work after this (the OpenBao cluster, cert's signer, envelope encryption, bank backends)
+- [docs/md/plans.md](docs/md/plans.md) — the work after this (the OpenBao cluster, envelope encryption of packages, bank backends)
 
 ## Diagrams
 

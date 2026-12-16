@@ -15,14 +15,11 @@ What is built is in the README's status; this is the work after it, by phase (de
 - A prot backup job takes a dynamic database credential and revokes it at job end (the tracker raises the alert when it does not).
 - The principal comes from idpr (`idpr-core`'s `AoPrincipal` replaces `safe_core::AoPrincipal`).
 
-## Phase 1: signing keys for cert
+## Phase 1: signing keys
 
-- cert defines the signer of a certificate request, `cert_csr::CsrSigner` (synchronous: the key's store reference, its algorithm, the raw public key, a DER signature over the whole request); it answers "not built yet" for a key store `safe:<backend>/<path>`.
-- safe implements that trait for its key references in an adapter crate `safe-cert` (in this repo), so neither family depends on the other's internals and there is no second signer trait.
-- The adapter needs an asymmetric operation in the keys plane: `KeyBackend::public_key` and `KeyBackend::sign` (an operation `sign` in the policy's vocabulary), served by Transit (`bao`), PKCS#11 (`pkcs11`) and KMIP (`kmip`).
-- Not in Phase 0: the keys-plane driver `bao` wraps data keys and does not sign, and the development driver holds secrets, not signing keys; the adapter comes with the first driver that signs.
-- cert writes key store references as `safe:<backend>/<path>` and reads `safe://…`; the canonical form is `safe://<backend>/<path>` ([references.md](references.md) §1), which cert writes once the adapter exists.
-- ACME account credentials are stored as safe secrets (`safe://bao/kv/ao/cert/acme/<account>#key`) and read by cert's worker through safe.
+- Built: OpenBao's transit engine signs ([signing-keys.md](signing-keys.md)), and `aoex cert` has its requests signed through the command; neither family links the other.
+- Signing keys in a PKCS#11 token and at a KMIP key manager, with those drivers.
+- ML-DSA keys, once OpenBao's transit engine has been proven to make them.
 
 ## Phase 2: envelope encryption
 

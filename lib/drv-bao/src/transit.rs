@@ -20,6 +20,10 @@
 //! version unwraps nothing, its key material still kept by OpenBao, so its
 //! operators can put it back. [`KeyBackend::destroy`] trims the material of
 //! ended versions — for good.
+//!
+//! A SIGNING KEY (`ec-p256`, `ed25519`, `rsa-3072` …) is made the same way,
+//! not exportable: OpenBao signs (`<mount>/sign/<name>`) and hands out the
+//! public key and the signature.
 
 use async_trait::async_trait;
 use base64::engine::general_purpose::STANDARD;
@@ -27,15 +31,45 @@ use base64::Engine;
 use serde_json::json;
 use zeroize::{Zeroize, Zeroizing};
 
-use safe_core::{AccessContext, Dek, KeyBackend, KeyCaps, KeyRef, KeyState, KeyVersion, Result, SafeError, WrappedDek};
+use safe_core::{AccessContext, Dek, KeyAlgorithm, KeyBackend, KeyCaps, KeyRef, KeyState, KeyVersion, Result, SafeError, WrappedDek};
 
 use crate::{valid_segment_path, Answer, BaoBackend};
 
 /// The provider's name in an envelope this driver wrapped.
 pub const PROVIDER: &str = "safe";
 
-/// The key type made here: AES-256-GCM with a 96-bit nonce.
-pub const KEY_TYPE: &str = "aes256-gcm96";
+/// OpenBao's name of a key type.
+fn key_type(a: KeyAlgorithm) -> &'static str {
+    match a {
+        // a 96-bit nonce
+        KeyAlgorithm::Aes256 => "aes256-gcm96",
+        KeyAlgorithm::EcP256 => "ecdsa-p256",
+        KeyAlgorithm::EcP384 => "ecdsa-p384",
+        a => a.as_str(),
+    }
+}
+
+/// A version's public key as PEM: OpenBao gives it so, but the bare 32 bytes
+/// (base64) of an Ed25519 key — put here behind its SubjectPublicKeyInfo head.
+fn public_pem(given: &str) -> Option<String> {
+    if given.trim_start().starts_with("-----BEGIN PUBLIC KEY-----") {
+        return Some(given.to_string());
+    }
+    let raw = STANDARD.decode(given.trim()).ok().filter(|r| r.len() == 32)?;
+    let mut der = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+    der.extend(raw);
+    Some(format!("-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----\n", STANDARD.encode(der)))
+}
+
+/// Seconds since the epoch of a time OpenBao writes (`2030-01-02T03:04:05.6Z`, UTC); 0 = not read.
+fn epoch(t: &str) -> u64 {
+    let n = |r: std::ops::Range<usize>| t.get(r).and_then(|s| s.parse::<i64>().ok());
+    let (Some(y), Some(m), Some(d), Some(h), Some(mi), Some(s)) = (n(0..4), n(5..7), n(8..10), n(11..13), n(14..16), n(17..19)) else { return 0 };
+    // days from the civil date (Gregorian, years starting in March)
+    let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let days = 365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + (153 * m + 2) / 5 + d - 1 - 719_468;
+    u64::try_from(days * 86_400 + h * 3600 + mi * 60 + s).unwrap_or(0)
+}
 
 /// The version in a transit ciphertext (`vault:v3:…`).
 fn version_of(ciphertext: &str) -> Option<KeyVersion> {
@@ -105,7 +139,7 @@ impl KeyBackend for BaoBackend {
         "bao"
     }
     fn capabilities(&self) -> KeyCaps {
-        KeyCaps { wrap: true, generate: true, rotate: true, destroy: true, versions: true }
+        KeyCaps { wrap: true, generate: true, rotate: true, destroy: true, versions: true, sign: true }
     }
 
     async fn generate_dek(&self, kek: &KeyRef, _ctx: &AccessContext) -> Result<(Dek, WrappedDek)> {
@@ -131,16 +165,39 @@ impl KeyBackend for BaoBackend {
     /// A new key, not exportable, without a plaintext backup and not
     /// deletable — OpenBao answers a create of an existing key as if it had
     /// made one, so it is looked for first.
-    async fn create(&self, kek: &KeyRef, ctx: &AccessContext) -> Result<KeyVersion> {
+    async fn create(&self, kek: &KeyRef, algorithm: KeyAlgorithm, ctx: &AccessContext) -> Result<KeyVersion> {
         let (mount, name) = self.key_target(kek)?;
         match self.state(kek, ctx).await {
             Ok(s) => return Err(self.err(format!("{} exists already (version {}) — nothing made", kek.canonical(), s.latest.0))),
             Err(SafeError::NotFound { .. }) => {}
             Err(e) => return Err(e),
         }
-        let body = json!({ "type": KEY_TYPE, "exportable": false, "allow_plaintext_backup": false }).to_string();
+        let body = json!({ "type": key_type(algorithm), "exportable": false, "allow_plaintext_backup": false }).to_string();
         self.key_call(kek, "POST", &format!("{mount}/keys/{name}"), Some(&body), &format!("create {}", kek.canonical()))?;
-        self.current_version(kek, ctx).await
+        let made = self.state(kek, ctx).await?;
+        if made.algorithm != key_type(algorithm) || made.exportable {
+            return Err(self.err(format!("{}: asked for {}, not exportable; OpenBao made {}{}", kek.canonical(), key_type(algorithm), made.algorithm, if made.exportable { ", exportable" } else { "" })));
+        }
+        Ok(made.latest)
+    }
+
+    async fn sign(&self, key: &KeyRef, message: &[u8], ctx: &AccessContext) -> Result<(KeyVersion, Vec<u8>)> {
+        let (mount, name) = self.key_target(key)?;
+        let s = self.state(key, ctx).await?;
+        let alg = KeyAlgorithm::parse(&s.algorithm).filter(|a| a.signs()).ok_or_else(|| self.err(format!("{} is no signing key ({})", key.canonical(), s.algorithm)))?;
+        let what = format!("sign with {}", key.canonical());
+        let body = json!({
+            "input": STANDARD.encode(message), "key_version": s.latest.0, "marshaling_algorithm": "asn1", "signature_algorithm": "pkcs1v15",
+            "hash_algorithm": if alg == KeyAlgorithm::EcP384 { "sha2-384" } else { "sha2-256" },
+        })
+        .to_string();
+        let a = self.key_call(key, "POST", &format!("{mount}/sign/{name}"), Some(&body), &what)?.ok_or_else(|| self.err(format!("{what}: an empty answer")))?;
+        let given = a.0["data"]["signature"].as_str().unwrap_or_default();
+        let bytes = given.splitn(3, ':').nth(2).and_then(|b| STANDARD.decode(b).ok()).filter(|b| !b.is_empty());
+        match (version_of(given), bytes) {
+            (Some(v), Some(b)) if v == s.latest => Ok((v, b)),
+            _ => Err(self.err(format!("{what}: the answer holds no signature of version {}", s.latest.0))),
+        }
     }
 
     async fn state(&self, kek: &KeyRef, _ctx: &AccessContext) -> Result<KeyState> {
@@ -149,10 +206,12 @@ impl KeyBackend for BaoBackend {
         let a = self.key_call(kek, "GET", &format!("{mount}/keys/{name}"), None, &what)?.ok_or_else(|| self.err(format!("{what}: an empty answer")))?;
         let d = &a.0["data"];
         let n = |k: &str| d[k].as_u64().and_then(|v| u32::try_from(v).ok());
-        let mut versions: Vec<(KeyVersion, u64)> = d["keys"].as_object().map(|m| m.iter().filter_map(|(v, made)| Some((KeyVersion(v.parse().ok()?), made.as_u64().unwrap_or(0)))).collect()).unwrap_or_default();
+        let mut versions: Vec<(KeyVersion, u64)> = d["keys"].as_object().map(|m| m.iter().filter_map(|(v, made)| Some((KeyVersion(v.parse().ok()?), made.as_u64().unwrap_or_else(|| epoch(made["creation_time"].as_str().unwrap_or_default()))))).collect()).unwrap_or_default();
         versions.sort();
+        let latest = n("latest_version").filter(|v| *v > 0).ok_or_else(|| self.err(format!("{what}: the answer names no version")))?;
         Ok(KeyState {
-            latest: KeyVersion(n("latest_version").filter(|v| *v > 0).ok_or_else(|| self.err(format!("{what}: the answer names no version")))?),
+            latest: KeyVersion(latest),
+            public_key: d["keys"][latest.to_string().as_str()]["public_key"].as_str().and_then(public_pem),
             oldest_usable: KeyVersion(n("min_decryption_version").unwrap_or(1).max(1)),
             oldest_kept: KeyVersion(n("min_available_version").unwrap_or(1).max(1)),
             algorithm: d["type"].as_str().unwrap_or_default().to_string(),

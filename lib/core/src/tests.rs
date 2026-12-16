@@ -104,7 +104,7 @@ impl KeyBackend for MemKeys {
         "memory"
     }
     fn capabilities(&self) -> KeyCaps {
-        KeyCaps { wrap: true, generate: true, rotate: true, destroy: true, versions: true }
+        KeyCaps { wrap: true, generate: true, rotate: true, destroy: true, versions: true, sign: false }
     }
     async fn generate_dek(&self, kek: &KeyRef, _ctx: &AccessContext) -> Result<(Dek, WrappedDek)> {
         let v = self.current(kek).max(1);
@@ -179,5 +179,10 @@ fn operations_parse_and_classify() {
     }
     assert_eq!(Operation::parse("generate_dek"), Some(Operation::GenerateDek));
     assert!(Operation::Get.releases_value() && !Operation::Probe.releases_value());
-    assert!(Operation::Destroy.destructive() && Operation::Rotate.destructive() && !Operation::Get.destructive());
+    assert!(Operation::Destroy.named_only() && Operation::Rotate.named_only() && Operation::Sign.named_only() && !Operation::Get.named_only());
+    assert!(Operation::Sign.keys_plane() && !Operation::Sign.releases_value());
+    for a in KeyAlgorithm::ALL {
+        assert_eq!(KeyAlgorithm::parse(a.as_str()), Some(*a));
+    }
+    assert!(KeyAlgorithm::parse("ecdsa-p256") == Some(KeyAlgorithm::EcP256) && KeyAlgorithm::parse("chacha20").is_none() && !KeyAlgorithm::Aes256.signs());
 }

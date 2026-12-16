@@ -143,7 +143,52 @@ pub struct Checkout {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct KeyVersion(pub u32);
 
-/// What a backend says of a KEK: its versions — metadata, never key material.
+/// What a key made in a backend is for: wrapping data keys, or signing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyAlgorithm {
+    /// AES-256-GCM: a key-encryption key
+    Aes256,
+    EcP256,
+    EcP384,
+    Ed25519,
+    Rsa2048,
+    Rsa3072,
+    Rsa4096,
+}
+
+impl KeyAlgorithm {
+    pub const ALL: &'static [KeyAlgorithm] = &[KeyAlgorithm::Aes256, KeyAlgorithm::EcP256, KeyAlgorithm::EcP384, KeyAlgorithm::Ed25519, KeyAlgorithm::Rsa2048, KeyAlgorithm::Rsa3072, KeyAlgorithm::Rsa4096];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            KeyAlgorithm::Aes256 => "aes-256",
+            KeyAlgorithm::EcP256 => "ec-p256",
+            KeyAlgorithm::EcP384 => "ec-p384",
+            KeyAlgorithm::Ed25519 => "ed25519",
+            KeyAlgorithm::Rsa2048 => "rsa-2048",
+            KeyAlgorithm::Rsa3072 => "rsa-3072",
+            KeyAlgorithm::Rsa4096 => "rsa-4096",
+        }
+    }
+
+    /// From its word, or from a backend's (`ecdsa-p256`, `aes256-gcm96`).
+    pub fn parse(s: &str) -> Option<KeyAlgorithm> {
+        let w = match s.trim() {
+            "aes256-gcm96" => "aes-256",
+            "ecdsa-p256" => "ec-p256",
+            "ecdsa-p384" => "ec-p384",
+            w => w,
+        };
+        KeyAlgorithm::ALL.iter().copied().find(|a| a.as_str() == w)
+    }
+
+    /// Does it sign (and wrap nothing)?
+    pub fn signs(self) -> bool {
+        self != KeyAlgorithm::Aes256
+    }
+}
+
+/// What a backend says of a key: its versions — metadata, never key material.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct KeyState {
     /// the version new data keys are wrapped under
@@ -152,12 +197,21 @@ pub struct KeyState {
     pub oldest_usable: KeyVersion,
     /// the oldest version whose key material still exists
     pub oldest_kept: KeyVersion,
-    /// the cipher (`aes256-gcm96`)
+    /// the cipher (`aes256-gcm96`), or a signing key's algorithm (`ecdsa-p256`)
     pub algorithm: String,
     /// may the backend hand the key out?
     pub exportable: bool,
     /// every kept version and when it was made (seconds since the epoch; 0 = not said)
     pub versions: Vec<(KeyVersion, u64)>,
+    /// a signing key's public key, its newest version (PEM, `PUBLIC KEY`)
+    pub public_key: Option<String>,
+}
+
+impl KeyState {
+    /// Does the key sign (and wrap nothing)?
+    pub fn signs(&self) -> bool {
+        KeyAlgorithm::parse(&self.algorithm).is_some_and(KeyAlgorithm::signs)
+    }
 }
 
 /// A data encryption key in the clear: fndn's `SymmetricKey` (zeroised on

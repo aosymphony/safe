@@ -144,6 +144,7 @@ A worker that will hold a value calls it first; children inherit both.
 - The end of an old version raises `min_decryption_version`: it unwraps nothing any more, its material is kept by OpenBao.
 - The end is verified by asking OpenBao again.
 - Destroying the material of ended versions (`trim`) is in the driver; no command calls it.
-- `aoex safe render manifest` writes the OpenBao policy these operations need.
+- `aoex safe render manifest` writes the OpenBao policy these operations need. OpenBao judges a request by the most specific path alone, so a narrow path in it carries what a wider one beside it grants.
+- A signing key is made the same way; OpenBao signs and gives the public key ([signing-keys.md](signing-keys.md)).
 - How a rotation is run: [key-rotation.md](key-rotation.md).
 - `specs/test/e2e/openbao-keys-e2e.sh` (the scenario `openbao-keys-live`) proves it against OpenBao 2.7.3 in a container, with the policy of AO's own manifest and real accounts for the four eyes.

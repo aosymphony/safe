@@ -20,7 +20,9 @@ serves on 127.0.0.1 what safe's bao driver asks of OpenBao's HTTP API:
              as OpenBao does
   transit    mounts `kek` and `transit` and what lies below them: keys/<name>
              (create, read, rotate, config), datakey, decrypt, rewrap — the
-             versions and their minimums, no cryptography. Every data key
+             versions and their minimums, no cryptography; sign of a key
+             of another type than aes256-gcm96, its private key in
+             DIR/signing (openssl makes it and signs). Every data key
              given out stands in DIR/material (mode 0600), plain and wrapped:
              what a test searches for where it must not be
   sealed     while DIR/sealed exists every request but sys/seal-status
@@ -39,6 +41,7 @@ import json
 import os
 import pathlib
 import secrets
+import subprocess
 import threading
 import time
 
@@ -197,13 +200,20 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
             # random bytes kept beside the text that stands for its wrapping —
             # no cryptography in here
             p = path.split("/")
-            i = max(j for j, s in enumerate(p[:-1]) if s in ("keys", "datakey", "decrypt", "rewrap"))
+            i = max(j for j, s in enumerate(p[:-1]) if s in ("keys", "datakey", "decrypt", "rewrap", "sign"))
             mount, op, rest = "/".join(p[:i]), p[i], p[i + 1:]
             name = "%s/%s" % (mount, rest[1] if op == "datakey" else rest[0])
             act = rest[1] if op == "keys" and len(rest) > 1 else ""
             k = keks.get(name)
             if op == "keys" and not act and method == "POST":
-                keks.setdefault(name, {"made": [int(time.time())], "dec": 1, "enc": 0, "kept": 0, "deks": {}})
+                kind = self.body().get("type", "aes256-gcm96")
+                if name not in keks:
+                    keks[name] = {"made": [int(time.time())], "dec": 1, "enc": 0, "kept": 0, "deks": {}, "type": kind}
+                    if kind != "aes256-gcm96":
+                        (d / "signing").mkdir(mode=0o700, exist_ok=True)
+                        how = {"ecdsa-p256": ["EC", "ec_paramgen_curve:P-256"], "ecdsa-p384": ["EC", "ec_paramgen_curve:P-384"], "ed25519": ["ED25519"]}.get(kind) or ["RSA", "rsa_keygen_bits:" + kind[4:]]
+                        keks[name]["key"] = str(d / "signing" / name.replace("/", "_"))
+                        subprocess.run(["openssl", "genpkey", "-algorithm", how[0], *(["-pkeyopt", how[1]] if how[1:] else []), "-out", keks[name]["key"]], check=True, capture_output=True)
                 return self.answer(204)
             if k is None:
                 return self.answer(404 if method == "GET" else 400, {"errors": [] if method == "GET" else ["encryption key not found"]})
@@ -216,6 +226,22 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
                     f.write("%s\n%s\n" % (raw, c))
                 return c
 
+            if op == "keys" and not act and k["type"] != "aes256-gcm96":
+                der = subprocess.run(["openssl", "pkey", "-in", k["key"], "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout
+                # as OpenBao: the bare 32 bytes of an Ed25519 key, the PEM of every other
+                pub = base64.b64encode(der[-32:]).decode() if k["type"] == "ed25519" else subprocess.run(["openssl", "pkey", "-in", k["key"], "-pubout"], check=True, capture_output=True, text=True).stdout
+                made = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(k["made"][0]))
+                return self.answer(200, {"data": {"type": k["type"], "exportable": False, "latest_version": latest, "min_decryption_version": k["dec"], "min_available_version": k["kept"], "keys": {"1": {"creation_time": made, "public_key": pub}}}})
+            if op == "sign":
+                b = self.body()
+                if k["type"] == "aes256-gcm96":
+                    return self.answer(400, {"errors": ["key type aes256-gcm96 does not support signing"]})
+                text = d / "signing" / ("text-" + secrets.token_hex(8))
+                text.write_bytes(base64.b64decode(b["input"]))
+                how = ["pkeyutl", "-sign", "-rawin", "-inkey", k["key"], "-in", str(text)] if k["type"] == "ed25519" else ["dgst", "-" + b.get("hash_algorithm", "sha2-256").replace("sha2-", "sha"), "-sign", k["key"], str(text)]
+                got = subprocess.run(["openssl", *how], check=True, capture_output=True).stdout
+                text.unlink()
+                return self.answer(200, {"data": {"signature": "vault:v1:" + base64.b64encode(got).decode()}})
             if op == "keys" and not act:
                 return self.answer(200, {"data": {"type": "aes256-gcm96", "exportable": False, "latest_version": latest, "min_decryption_version": k["dec"], "min_encryption_version": k["enc"], "min_available_version": k["kept"], "keys": {str(v + 1): at for v, at in enumerate(k["made"]) if v + 1 >= max(k["dec"], k["kept"])}}})
             if act == "rotate":

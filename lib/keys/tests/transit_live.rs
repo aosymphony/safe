@@ -8,7 +8,7 @@
 
 use fndn_crypto::stream::{DataKey, DecryptReader, EncryptWriter};
 use safe_core::config::BackendConfig;
-use safe_core::{AccessContext, AoPrincipal, Channel, KeyBackend, KeyRef, KeyVersion};
+use safe_core::{AccessContext, AoPrincipal, Channel, KeyBackend, KeyAlgorithm, KeyRef, KeyVersion};
 use safe_keys::{Asked, Ledger};
 use std::io::{Read, Write};
 
@@ -28,8 +28,8 @@ fn what_is_encrypted_stays_readable_and_the_old_version_ends() {
     go(Box::pin(async {
         assert!(matches!(b.state(&key, &ctx).await, Err(safe_core::SafeError::NotFound { .. })), "a key that is not there");
         assert!(b.generate_dek(&key, &ctx).await.is_err(), "no key, no data key (never made on the way)");
-        assert_eq!(b.create(&key, &ctx).await.unwrap(), KeyVersion(1));
-        assert!(b.create(&key, &ctx).await.unwrap_err().to_string().contains("exists already"));
+        assert_eq!(b.create(&key, KeyAlgorithm::Aes256, &ctx).await.unwrap(), KeyVersion(1));
+        assert!(b.create(&key, KeyAlgorithm::Aes256, &ctx).await.unwrap_err().to_string().contains("exists already"));
         let s = b.state(&key, &ctx).await.unwrap();
         assert!(!s.exportable && s.algorithm == "aes256-gcm96" && s.versions.len() == 1, "{s:?}");
 

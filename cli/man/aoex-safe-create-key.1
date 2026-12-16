@@ -2,14 +2,37 @@
 .el .ds Aq '
 .TH aoex-safe-create-key 1  "aoex-safe-create-key " 
 .SH NAME
-aoex\-safe\-create\-key \- Create a key\-encryption key in its backend, which it never leaves
+aoex\-safe\-create\-key \- Create a key in its backend, which it never leaves
 .SH SYNOPSIS
-\fBaoex\-safe\-create\-key\fR [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
+\fBaoex\-safe\-create\-key\fR [\fB\-\-key\-algorithm\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
 .SH DESCRIPTION
-Create a key\-encryption key in its backend, which it never leaves.
+Create a key in its backend, which it never leaves.
 .PP
-A new AES\-256\-GCM key of OpenBao\*(Aqs transit engine: not exportable, no plaintext backup. An existing key is refused, never replaced. Data keys are wrapped under it; the key itself is never read, printed or written by AO. Needs a policy rule that names the operation create\-key (four eyes where the rule says `approval: dual`); recorded in the audit. Exit 0, 1 it exists already or the backend failed, 2 a backend without a keys plane, 3 refused.
+A new key of OpenBao\*(Aqs transit engine: not exportable, no plaintext backup. An existing key is refused, never replaced. An aes\-256 key is a key\-encryption key: data keys are wrapped under it (`encrypt file`). A key of another algorithm signs (`sign file`, a certificate request of `aoex cert`); `show key` prints its public key. The key itself is never read, printed or written by AO. Needs a policy rule that names the operation create\-key (four eyes where the rule says `approval: dual`); recorded in the audit. Exit 0, 1 it exists already or the backend failed, 2 a backend without a keys plane, 3 refused.
 .SH OPTIONS
+.TP
+\fB\-\-key\-algorithm\fR \fI<KEY_ALGORITHM>\fR [default: aes\-256]
+What the key does: aes\-256 wraps data keys; ec\-p256 (alias ecdsa\-p256), ec\-p384, ed25519, rsa\-2048, rsa\-3072 and rsa\-4096 sign
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+aes\-256
+.IP \(bu 2
+ec\-p256
+.IP \(bu 2
+ec\-p384
+.IP \(bu 2
+ed25519
+.IP \(bu 2
+rsa\-2048
+.IP \(bu 2
+rsa\-3072
+.IP \(bu 2
+rsa\-4096
+.RE
 .TP
 \fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
 The approval of exactly this change by another account (`aoex usrm request approval \-\-for …` — the dry run prints the line); empty = none. Used once

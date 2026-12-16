@@ -71,6 +71,8 @@ policy:
     operations: [list, generate-dek]
   - refs: "safe://bao/kek/estate/retention-10y"
     operations: [unwrap]
+  - refs: "safe://bao/kek/estate/sign-*"
+    operations: [sign]
   - refs: "safe://lab/kek/estate/*"
     operations: [rotate, list, generate-dek]
 YAML
@@ -197,6 +199,25 @@ L=safe://lab/kek/estate/retention-10y
 want 0 "version 3 is in use" rotate key $L --overlap-seconds 0
 want 3 "no rule allows" create key safe://lab/kek/estate/x
 want 0 "generate-dek" show capabilities bao
+# a key that signs: every algorithm, each signature checked outside OpenBao with the public key it gives
+printf 'a text to sign\n' > "$F/text"; printf 'another text\n' > "$F/other"
+for a in ec-p256 ec-p384 ed25519 rsa-2048 rsa-3072 rsa-4096; do
+  S=safe://bao/kek/estate/sign-$a
+  want 0 "$a, not exportable" create key $S --key-algorithm $a --ticket CHG-5
+  want 0 '"signs": true' show key $S --json; jget "$D/out/last" public_key > "$F/$a.pem"
+  want 0 "with $S version 1" sign file "$F/text" --key $S --out "$F/$a.sig"
+  case $a in
+    ed25519) checks() { openssl pkeyutl -verify -rawin -pubin -inkey "$F/$a.pem" -in "$1" -sigfile "$F/$a.sig" > /dev/null 2>&1; } ;;
+    ec-p384) checks() { openssl dgst -sha384 -verify "$F/$a.pem" -signature "$F/$a.sig" "$1" > /dev/null 2>&1; } ;;
+    *) checks() { openssl dgst -sha256 -verify "$F/$a.pem" -signature "$F/$a.sig" "$1" > /dev/null 2>&1; } ;;
+  esac
+  checks "$F/text" || fail "$a: the signature does not check"
+  checks "$F/other" && fail "$a: the signature checks for another text"
+done
+want 3 "no rule allows" sign file "$F/text" --key $K --out "$F/none.sig"
+want 1 "nothing rotated" rotate key safe://bao/kek/estate/sign-ed25519 --ticket CHG-5
+ok "a signing key of every algorithm made, its signatures checked outside OpenBao; only a rule that names sign signs"
+
 # an estate without accounts has no second person
 ( export AO_USERS_FILE="$D/estate/nobody.toml"; AO_SESSION="" safe rotate key $K --ticket CHG-4 --changes-approval x ) > "$D/out/last" 2>&1; [ $? = 3 ] || fail "an estate without accounts rotated: $(cat "$D/out/last")"
 [ "$(latest)" = 3 ] || fail "rotated without accounts"

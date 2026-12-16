@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use crate::context::AccessContext;
 use crate::error::{Result, SafeError};
 use crate::reference::{KeyRef, SecretRef};
-use crate::secret::{Checkout, Dek, KeyState, KeyVersion, Lease, LeaseId, LeaseKind, LeaseTerm, Secret, SecretVersion, SessionLease, WrappedDek};
+use crate::secret::{Checkout, Dek, KeyAlgorithm, KeyState, KeyVersion, Lease, LeaseId, LeaseKind, LeaseTerm, Secret, SecretVersion, SessionLease, WrappedDek};
 
 /// Every operation of both planes — the words of the policy's `operations`
 /// and of the audit.
@@ -39,6 +39,8 @@ pub enum Operation {
     Rotate,
     Rewrap,
     Destroy,
+    /// sign with a key that never leaves its backend
+    Sign,
 }
 
 impl Operation {
@@ -58,6 +60,7 @@ impl Operation {
         Operation::Rotate,
         Operation::Rewrap,
         Operation::Destroy,
+        Operation::Sign,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -77,6 +80,7 @@ impl Operation {
             Operation::Rotate => "rotate",
             Operation::Rewrap => "rewrap",
             Operation::Destroy => "destroy",
+            Operation::Sign => "sign",
         }
     }
 
@@ -91,14 +95,16 @@ impl Operation {
         matches!(self, Operation::Get | Operation::Lease | Operation::Checkout | Operation::GenerateDek | Operation::Unwrap)
     }
 
-    /// Does it change or destroy key material — named explicitly in a rule, never by default?
-    pub fn destructive(self) -> bool {
-        matches!(self, Operation::CreateKey | Operation::Rotate | Operation::Destroy | Operation::Store)
+    /// Is it granted only by a rule that names it, never by default: it
+    /// makes, changes or destroys key material, writes a value, or signs in
+    /// the name of the key's owner?
+    pub fn named_only(self) -> bool {
+        matches!(self, Operation::CreateKey | Operation::Rotate | Operation::Destroy | Operation::Store | Operation::Sign)
     }
 
     /// The keys plane's operations.
     pub fn keys_plane(self) -> bool {
-        matches!(self, Operation::CreateKey | Operation::GenerateDek | Operation::Unwrap | Operation::Rotate | Operation::Rewrap | Operation::Destroy)
+        matches!(self, Operation::CreateKey | Operation::GenerateDek | Operation::Unwrap | Operation::Rotate | Operation::Rewrap | Operation::Destroy | Operation::Sign)
     }
 }
 
@@ -141,12 +147,13 @@ pub struct KeyCaps {
     pub rotate: bool,
     pub destroy: bool,
     pub versions: bool,
+    pub sign: bool,
 }
 
 impl KeyCaps {
     pub fn names(&self) -> Vec<&'static str> {
         let mut v = Vec::new();
-        for (on, n) in [(self.wrap, "wrap"), (self.generate, "generate-dek"), (self.rotate, "rotate"), (self.destroy, "destroy"), (self.versions, "versions")] {
+        for (on, n) in [(self.wrap, "wrap"), (self.generate, "generate-dek"), (self.rotate, "rotate"), (self.destroy, "destroy"), (self.versions, "versions"), (self.sign, "sign")] {
             if on {
                 v.push(n);
             }
@@ -266,9 +273,9 @@ pub trait KeyBackend: Send + Sync {
         let _ = kek;
         Err(SafeError::NotSupported { backend: self.id().to_string(), kind: self.kind().to_string(), operation: "versions".into(), detail: String::new() })
     }
-    /// Make a KEK: a new key of the backend that never leaves it. An existing
-    /// one is refused, never replaced.
-    async fn create(&self, _kek: &KeyRef, _ctx: &AccessContext) -> Result<KeyVersion> {
+    /// Make a key: a KEK, or a key that signs; it never leaves the backend.
+    /// An existing one is refused, never replaced.
+    async fn create(&self, _key: &KeyRef, _algorithm: KeyAlgorithm, _ctx: &AccessContext) -> Result<KeyVersion> {
         Err(unsupported(self.id(), self.kind(), Operation::CreateKey))
     }
     /// The versions of a KEK and which of them still unwrap — metadata only.
@@ -280,6 +287,12 @@ pub trait KeyBackend: Send + Sync {
     }
     async fn rewrap(&self, _w: &WrappedDek, _ctx: &AccessContext) -> Result<WrappedDek> {
         Err(unsupported(self.id(), self.kind(), Operation::Rewrap))
+    }
+    /// SIGN `message` with the newest version of a signing key; the signature
+    /// as X.509 carries it (ECDSA: DER, SHA-256 for P-256 and SHA-384 for
+    /// P-384; RSA: PKCS#1 v1.5 with SHA-256; Ed25519: the 64 bytes).
+    async fn sign(&self, _key: &KeyRef, _message: &[u8], _ctx: &AccessContext) -> Result<(KeyVersion, Vec<u8>)> {
+        Err(unsupported(self.id(), self.kind(), Operation::Sign))
     }
     /// END every version before `first`: they unwrap nothing any more and
     /// wrap nothing. Their key material stays in the backend (an operator of

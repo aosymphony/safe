@@ -19,3 +19,4 @@ openbao-live       journey       wf/openbao-live.yaml
 reference-policy   single        wf/reference-policy.yaml
 resolve-ref        single        wf/resolve-ref.yaml
 secrets-inventory  single        wf/secrets-inventory.yaml
+sign-file          journey-fake  wf/sign-file.yaml

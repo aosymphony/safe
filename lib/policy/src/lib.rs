@@ -130,7 +130,7 @@ pub fn glob(pattern: &str, text: &str) -> bool {
 impl Rule {
     fn operation_matches(&self, op: Operation) -> bool {
         if self.operations.is_empty() {
-            !op.destructive()
+            !op.named_only()
         } else {
             self.operations.contains(&op)
         }

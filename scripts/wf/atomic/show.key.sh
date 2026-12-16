@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # show key.sh — standalone shell form of ../../../specs/run/wf/atomic/show.key.yaml.
-# Show a key-encryption key: its versions and rotations — never the
-# key
+# Show a key: its versions and rotations, a signing key's public key —
+# never the key
 # 1 step(s).
 # Required (export as environment variables): KEY
 # Optional (--flag, or environment variable): --workflow, --workload,

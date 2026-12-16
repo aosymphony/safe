@@ -1,6 +1,7 @@
 //! THE KEYS PLANE on the command line: create key · show key · rotate key ·
-//! end key. A key-encryption key lives in its backend (OpenBao's transit
-//! engine); nothing here reads, prints or writes key material.
+//! end key. A key-encryption key or a signing key lives in its backend
+//! (OpenBao's transit engine); nothing here reads, prints or writes key
+//! material but a signing key's public half.
 
 use std::sync::Arc;
 
@@ -8,7 +9,7 @@ use serde_json::json;
 
 use safe_audit::Event;
 use safe_core::config::Resolved;
-use safe_core::{AccessContext, Channel, KeyBackend, KeyRef, KeyVersion, Operation, SafeError};
+use safe_core::{AccessContext, Channel, KeyAlgorithm, KeyBackend, KeyRef, KeyVersion, Operation, SafeError};
 use safe_keys::{Asked, Ledger, Stage};
 
 use crate::eyes::{production, Change};
@@ -88,11 +89,12 @@ fn versions(n: u64) -> String {
 
 // ── create key ──────────────────────────────────────────────────────
 
-pub(crate) fn create_key(env: &Env, a: Args) -> R<u8> {
+pub(crate) fn create_key(env: &Env, algorithm: &str, a: Args) -> R<u8> {
     let k = KeyRef::parse(a.key)?;
+    let alg = KeyAlgorithm::parse(algorithm).ok_or_else(|| SafeError::InvalidRef { reference: k.canonical(), why: format!("no key algorithm `{algorithm}`") })?;
     let b = env.backends()?.resolve(k.backend())?;
     let op = Operation::CreateKey;
-    let change = Change { command: ["create", "key"], facts: vec![("key".into(), k.canonical())] };
+    let change = Change { command: ["create", "key"], facts: vec![("key".into(), k.canonical()), ("algorithm".into(), alg.as_str().into())] };
     let p = match pass(env, &b, &k, op, &change, false, &a) {
         Ok(p) => p,
         Err(e) => return refused(env, &k, op, &a, e),
@@ -105,7 +107,7 @@ pub(crate) fn create_key(env: &Env, a: Args) -> R<u8> {
         return match pollster::block_on(d.state(&k, &p.ctx)) {
             Err(SafeError::NotFound { .. }) => {
                 audit(env, Event::of(k.reference(), op, &p.ctx).result("dry-run", &format!("rule {}", p.rule)))?;
-                println!("aoex safe: DRY RUN: nothing changed — create key {k}: a new key would be made in {} ({}), never exportable; allowed by rule {}", b.id, b.kind, p.rule);
+                println!("aoex safe: DRY RUN: nothing changed — create key {k}: a new {} key would be made in {} ({}), never exportable; allowed by rule {}", alg.as_str(), b.id, b.kind, p.rule);
                 if let Some(n) = p.needs {
                     println!("  four eyes {n}");
                 }
@@ -115,10 +117,10 @@ pub(crate) fn create_key(env: &Env, a: Args) -> R<u8> {
             Err(e) => refused(env, &k, op, &a, e),
         };
     }
-    match pollster::block_on(d.create(&k, &p.ctx)) {
+    match pollster::block_on(d.create(&k, alg, &p.ctx)) {
         Ok(v) => {
-            audit(env, Event::of(k.reference(), op, &p.ctx).result("ok", &format!("rule {} — version {}", p.rule, v.0)))?;
-            println!("created {k}: version {} in {} ({}), not exportable", v.0, b.id, b.kind);
+            audit(env, Event::of(k.reference(), op, &p.ctx).result("ok", &format!("rule {} — {} version {}", p.rule, alg.as_str(), v.0)))?;
+            println!("created {k}: version {} in {} ({}), {}, not exportable", v.0, b.id, b.kind, alg.as_str());
             Ok(0)
         }
         Err(e) => refused(env, &k, op, &a, e),
@@ -145,6 +147,8 @@ pub(crate) fn show_key(env: &Env, key: &str, json_out: bool) -> R<u8> {
     let word = |v: KeyVersion| {
         if v == s.latest {
             "in use"
+        } else if v >= s.oldest_usable && s.signs() {
+            "checks signatures"
         } else if v >= s.oldest_usable {
             "unwraps (overlap)"
         } else {
@@ -154,7 +158,7 @@ pub(crate) fn show_key(env: &Env, key: &str, json_out: bool) -> R<u8> {
     let holders = rec.as_ref().map(|r| r.holders.len()).unwrap_or(0);
     if json_out {
         print_json(&json!({
-            "key": k, "backend": b.id, "production": production(&b), "algorithm": s.algorithm, "exportable": s.exportable,
+            "key": k, "backend": b.id, "production": production(&b), "algorithm": s.algorithm, "signs": s.signs(), "public_key": s.public_key, "exportable": s.exportable,
             "latest": s.latest, "oldest_usable": s.oldest_usable, "oldest_kept": s.oldest_kept,
             "versions": s.versions.iter().map(|(v, made)| json!({"version": v, "made": made, "state": word(*v)})).collect::<Vec<_>>(),
             "rotations": rec.as_ref().map(|r| json!(r.rotations)).unwrap_or_else(|| json!([])),
@@ -168,7 +172,13 @@ pub(crate) fn show_key(env: &Env, key: &str, json_out: bool) -> R<u8> {
     for (v, made) in &s.versions {
         println!("  version {:<3} {}  {}", v.0, versions(*made), word(*v));
     }
-    println!("  holders     {holders} wrapped data key(s) known on this node");
+    if s.signs() {
+        for (i, l) in s.public_key.iter().flat_map(|p| p.trim_end().lines()).enumerate() {
+            println!("  {}{l}", if i == 0 { "public key  " } else { "            " });
+        }
+    } else {
+        println!("  holders     {holders} wrapped data key(s) known on this node");
+    }
     for r in rec.iter().flat_map(|r| r.rotations.iter()) {
         println!("  rotation    {} → {}  {}  {}, the old one unwraps until {}{}", r.from.0, r.to.0, versions(r.at), r.stage.as_str(), versions(r.overlap_until), if r.approval.is_empty() { String::new() } else { format!(" ({})", r.approval) });
     }
@@ -189,6 +199,10 @@ pub(crate) fn rotate_key(env: &Env, overlap: u64, a: Args) -> R<u8> {
         Ok(x) => x,
         Err(e) => return refused(env, &k, op, &a, e),
     };
+    if s.signs() {
+        // a signature and a certificate belong to one version: no overlap to run
+        return refused(env, &k, op, &a, SafeError::Backend { backend: b.id.clone(), message: format!("{k} is a signing key ({}): what it signed and its certificates name one key — create another key and move to it; nothing rotated", s.algorithm) });
+    }
     let change = Change { command: ["rotate", "key"], facts: vec![("key".into(), k.canonical()), ("from-version".into(), s.latest.0.to_string()), ("overlap-seconds".into(), overlap.to_string())] };
     let p = match pass(env, &b, &k, op, &change, true, &a) {
         Ok(p) => p,
