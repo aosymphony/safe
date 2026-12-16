@@ -37,6 +37,7 @@ Nothing here runs by itself: AO ships no schedule for a rotation or for its end.
 7. `aoex safe show key <KEY_REFERENCE>`: the old version is `ended`.
 
 - EACH NODE HAS ITS OWN LEDGER (`$AO_DATA/state/safe/keys/`): the node that rotated does not know what another node holds. Step 5 before step 6, else the other node's data keys unwrap nothing until the way back below.
+- ONE KEY, ONE REFERENCE: a key named through two backends has two entries in the ledger; its end under one name does not know the files noted under the other.
 - `aoex safe end key` without a reference does step 5 or 6 for every key of the node's ledger.
 
 ## 4. The way back

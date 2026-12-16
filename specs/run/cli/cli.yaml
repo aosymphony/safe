@@ -182,6 +182,54 @@ commands:
             mount>/<name>
           type: string
           required: true
+  decrypt:
+    about: 'Decrypt: file — an encrypted file back into a plain one'
+    compiled: true
+    commands:
+      file:
+        about: Decrypt a file that `encrypt file` made
+        about_long: |-
+          Decrypt a file that `encrypt file` made.
+
+          The wrapped data key is read from `<file>.key`, else from the
+          file's own header, and opened by its backend. The plain file
+          appears (mode 0600) only when the whole file was authenticated:
+          a changed or cut one leaves nothing. Runs as a step of a
+          workflow: the policy hands a data key to a worker executing a
+          job (job kind safe.decrypt-file), never to a command typed by
+          hand. Needs a rule for the operation unwrap; recorded in the
+          audit. Exit 0, 1 the file or the backend failed, 2 a backend
+          without a keys plane, 3 refused.
+        parameters:
+          out:
+            help: |-
+              The plain file; one that is there is never replaced
+            type: path
+            value: OUTPUT_FILE
+            required: true
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy and the key's version
+              checked; nothing opened, nothing written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: file
+          help: |-
+            The encrypted file
+          type: path
+          required: true
   docs:
     about: The documents of safe, or one of them
     parameters:
@@ -198,6 +246,64 @@ commands:
         possible_values:
         - 'true'
         - 'false'
+  encrypt:
+    about: |-
+      Encrypt: file — a file under a data key of its own, wrapped by
+      a key-encryption key that never leaves its backend
+    compiled: true
+    commands:
+      file:
+        about: Encrypt a file under a data key of its own
+        about_long: |-
+          Encrypt a file under a data key of its own.
+
+          The backend of `--key` makes the data key (AES-256-GCM) and
+          wraps it; the key-encryption key never leaves it. Two files come
+          out: the encrypted one and `<file>.key`, the wrapped data key,
+          which `end key` wraps anew after a rotation without touching the
+          data. Both belong together. The plain file stays; a file that is
+          there is never replaced. Runs as a step of a workflow: the
+          policy hands a data key to a worker executing a job (job kind
+          safe.encrypt-file), never to a command typed by hand. Needs a
+          rule for the operation generate-dek; recorded in the audit. Exit
+          0, 1 the file or the backend failed, 2 a backend without a keys
+          plane, 3 refused.
+        parameters:
+          key:
+            help: |-
+              The key-encryption key: safe://<backend>/<transit
+              mount>/<name>
+            type: string
+            value: KEY_REFERENCE
+            required: true
+          out:
+            help: |-
+              The encrypted file (empty = the file's name with .enc)
+            type: path
+            value: OUTPUT_FILE
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy, the files and the key
+              checked; no data key made, nothing written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: file
+          help: |-
+            The file to encrypt
+          type: path
+          required: true
   end:
     about: |-
       End: key — the old versions of a rotated key whose overlap is
@@ -1075,6 +1181,8 @@ commands:
             - revoke lease
             - create key
             - end key
+            - encrypt file
+            - decrypt file
             - move secrets
             - info
             - docs
@@ -1132,10 +1240,21 @@ commands:
             - changes-approval
             - reason
             - ticket
+          decrypt file:
+            about: Decrypt a file that `encrypt file` made
+            parameters:
+            - out
+            - reason
           docs:
             about: The documents of safe, or one of them
             parameters:
             - json
+          encrypt file:
+            about: Encrypt a file under a data key of its own
+            parameters:
+            - key
+            - out
+            - reason
           end key:
             about: |-
               End the old versions of a rotated key once their overlap is over

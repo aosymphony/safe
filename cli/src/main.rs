@@ -26,6 +26,7 @@
 mod about;
 mod eyes;
 mod inventory;
+mod envelope;
 mod keys;
 mod leases;
 mod moves;
@@ -130,6 +131,17 @@ pub enum Top {
     End {
         #[command(subcommand)]
         cmd: EndCmd,
+    },
+    /// Encrypt: file — a file under a data key of its own, wrapped by a
+    /// key-encryption key that never leaves its backend.
+    Encrypt {
+        #[command(subcommand)]
+        cmd: EncryptCmd,
+    },
+    /// Decrypt: file — an encrypted file back into a plain one.
+    Decrypt {
+        #[command(subcommand)]
+        cmd: DecryptCmd,
     },
     /// Move: secrets — AO's file secrets into the estate's secret store
     /// (OpenBao), the configuration naming each rewritten to the reference.
@@ -349,6 +361,73 @@ pub enum CreateCmd {
         ticket: Option<String>,
         /// true = a DRY RUN: the policy checked, the backend asked whether
         /// the name is free; nothing made.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum EncryptCmd {
+    /// Encrypt a file under a data key of its own.
+    ///
+    /// The backend of `--key` makes the data key (AES-256-GCM) and wraps it;
+    /// the key-encryption key never leaves it. Two files come out: the
+    /// encrypted one and `<file>.key`, the wrapped data key, which `end key`
+    /// wraps anew after a rotation without touching the data. Both belong
+    /// together. The plain file stays; a file that is there is never
+    /// replaced. Runs as a step of a workflow: the policy hands a data key
+    /// to a worker executing a job (job kind safe.encrypt-file), never to a
+    /// command typed by hand. Needs a rule for the operation generate-dek;
+    /// recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a
+    /// backend without a keys plane, 3 refused.
+    #[command(name = "file")]
+    File {
+        /// The file to encrypt.
+        #[arg(value_name = "FILE")]
+        file: std::path::PathBuf,
+        /// The key-encryption key: safe://<backend>/<transit mount>/<name>.
+        #[arg(long, value_name = "KEY_REFERENCE")]
+        key: String,
+        /// The encrypted file (empty = the file's name with .enc).
+        #[arg(long, value_name = "OUTPUT_FILE")]
+        out: Option<std::path::PathBuf>,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// true = a DRY RUN: the policy, the files and the key checked; no
+        /// data key made, nothing written.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DecryptCmd {
+    /// Decrypt a file that `encrypt file` made.
+    ///
+    /// The wrapped data key is read from `<file>.key`, else from the file's
+    /// own header, and opened by its backend. The plain file appears (mode
+    /// 0600) only when the whole file was authenticated: a changed or cut
+    /// one leaves nothing. Runs as a step of a workflow: the policy hands a
+    /// data key to a worker executing a job (job kind safe.decrypt-file),
+    /// never to a command typed by hand. Needs a rule for the operation
+    /// unwrap; recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a
+    /// backend without a keys plane, 3 refused.
+    #[command(name = "file")]
+    File {
+        /// The encrypted file.
+        #[arg(value_name = "FILE")]
+        file: std::path::PathBuf,
+        /// The plain file; one that is there is never replaced.
+        #[arg(long, value_name = "OUTPUT_FILE")]
+        out: std::path::PathBuf,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// true = a DRY RUN: the policy and the key's version checked;
+        /// nothing opened, nothing written.
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,

@@ -1,0 +1,17 @@
+[package]
+name = "safe-envelope"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — envelope encryption of a file: its own data key, wrapped under a key-encryption key that never leaves its backend, in a small key file beside it; a rotation wraps that anew and leaves the data alone"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+safe-keys.workspace = true
+fndn-crypto.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true

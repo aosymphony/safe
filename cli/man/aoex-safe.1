@@ -57,6 +57,12 @@ Create: key — a key\-encryption key in its backend, which it never leaves
 aoex\-safe\-end(1)
 End: key — the old versions of a rotated key whose overlap is over
 .TP
+aoex\-safe\-encrypt(1)
+Encrypt: file — a file under a data key of its own, wrapped by a key\-encryption key that never leaves its backend
+.TP
+aoex\-safe\-decrypt(1)
+Decrypt: file — an encrypted file back into a plain one
+.TP
 aoex\-safe\-move(1)
 Move: secrets — AO\*(Aqs file secrets into the estate\*(Aqs secret store (OpenBao), the configuration naming each rewritten to the reference
 .TP

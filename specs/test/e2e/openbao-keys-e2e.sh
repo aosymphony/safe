@@ -11,6 +11,9 @@
 #                       refused; the approval of another account — used once
 #   the overlap         old and new version unwrap; `end key` before its end
 #                       ends nothing; after it the old version unwraps nothing
+#   a file              `encrypt file` and `decrypt file`: the same file opens
+#                       before, in and after the overlap — its key file is
+#                       wrapped anew, the encrypted data never changes
 #   the data            (AO_SAFE_LIVE_TEST = the test binary transit_live) a
 #                       stream stays readable through all of it
 #
@@ -65,9 +68,11 @@ policy:
     operations: [create-key, rotate]
     require: { ticket: true }
   - refs: "safe://bao/kek/estate/*"
-    operations: [list]
+    operations: [list, generate-dek]
+  - refs: "safe://bao/kek/estate/retention-10y"
+    operations: [unwrap]
   - refs: "safe://lab/kek/estate/*"
-    operations: [rotate, list]
+    operations: [rotate, list, generate-dek]
 YAML
 safe() { "$SAFE" "$@"; }
 usrm() { "$USRM" "$@"; }
@@ -99,7 +104,8 @@ ok "an estate with accounts: bob (operator), ann (approver)"
 
 K=safe://bao/kek/estate/retention-10y
 run() { AO_SESSION="$BOB" safe "$@" > "$D/out/last" 2>&1; rc=$?; cat "$D/out/last" >> "$D/out/all"; return $rc; }
-want() { local code=$1 text=$2; shift 2; run "$@"; local rc=$?; [ $rc = "$code" ] || fail "$* → $rc, not $code: $(cat "$D/out/last")"; grep -qF -- "$text" "$D/out/last" || fail "$*: no '$text' in: $(cat "$D/out/last")"; }
+want_it() { local code=$1 text=$2; shift 2; run "$@"; local rc=$?; [ $rc = "$code" ] || fail "$* → $rc, not $code: $(cat "$D/out/last")"; grep -qF -- "$text" "$D/out/last" || fail "$*: no '$text' in: $(cat "$D/out/last")"; }
+want() { want_it "$@"; }
 bao_min() { api GET "kek/estate/keys/retention-10y" $R > "$D/out/k.json" && jget "$D/out/k.json" data.min_decryption_version; }
 latest() { api GET "kek/estate/keys/retention-10y" $R > "$D/out/k.json" && jget "$D/out/k.json" data.latest_version; }
 
@@ -116,6 +122,34 @@ ok "create key: the policy's ticket asked for, made once, not exportable"
 api POST kek/estate/datakey/wrapped/retention-10y $R --data '{"bits":256}' --out "$D/keys/wrapped.json" || fail "a data key"
 decrypts() { python3 -I -c 'import json,sys; json.dump({"ciphertext": json.load(open(sys.argv[1]))["data"]["ciphertext"]}, open(sys.argv[2],"w"))' "$1" "$D/keys/ct.json"; api POST kek/estate/decrypt/retention-10y $R --data-file "$D/keys/ct.json" --out "$D/keys/plain.json" 2>"$D/out/decrypt.err"; }
 decrypts "$D/keys/wrapped.json" || fail "version 1 unwraps"
+
+# ── a file under a data key of its own ──────────────────────────────
+F="$D/files"; mkdir -p "$F"; python3 -I -c 'import secrets,sys; open(sys.argv[1],"w").write(("line " + secrets.token_hex(32) + "\n") * 4000)' "$F/plain"
+opens() { rm -f "$F/back"; want 0 "data key of $K version $2" decrypt file "$1" --out "$F/back"; cmp -s "$F/plain" "$F/back" || fail "$1 does not open to the plain file"; }
+want 3 "never to the command line" encrypt file "$F/plain" --key $K
+[ "$(ls "$F")" = plain ] || fail "a refused command wrote something"
+# as a step of a run: the engine names it in AO_RUN_ID
+want() { local job=""; case "$3" in encrypt|decrypt) job=files-drill ;; esac; AO_RUN_ID="$job" want_it "$@"; }
+want 0 "DRY RUN: nothing changed" encrypt file "$F/plain" --key $K --dry-run
+[ "$(ls "$F")" = plain ] || fail "the dry run wrote something"
+want 0 "under $K version 1" encrypt file "$F/plain" --key $K
+want 1 "is there already" encrypt file "$F/plain" --key $K
+want 1 "encrypted already" encrypt file "$F/plain.enc" --key $K
+grep -qF "$(head -1 "$F/plain" | cut -c6-40)" "$F/plain.enc" "$F/plain.enc.key" && fail "the plain text lies in the encrypted file"
+[ "$(stat -c %a "$F/plain.enc")" = 600 ] || fail "the encrypted file is not private"
+opens "$F/plain.enc" 1
+want 1 "is there already" decrypt file "$F/plain.enc" --out "$F/back"
+python3 -I - "$F/plain.enc" "$F/changed.enc" <<'PY'
+import sys
+b = bytearray(open(sys.argv[1], "rb").read()); b[len(b) // 2] ^= 1; open(sys.argv[2], "wb").write(b)
+PY
+want 1 "changed.enc" decrypt file "$F/changed.enc" --out "$F/none"; [ ! -e "$F/none" ] || fail "a changed file left something"
+api POST kek/estate/keys/files $R --data '{"type":"aes256-gcm96"}' >/dev/null || fail "a second key, made by the engine's owner"
+want 0 "version 1" encrypt file "$F/plain" --key safe://lab/kek/estate/files --out "$F/sealed.enc"
+want 3 "no rule allows" decrypt file "$F/sealed.enc" --out "$F/none"
+want 0 "1 wrapped data key(s)" show key $K
+cp "$F/plain.enc" "$F/lone.enc"; SUM="$(sha256sum < "$F/plain.enc")"
+ok "a file encrypted under a data key of its own opens again; typed by hand it is refused, a changed file, an existing target and a key the policy does not open leave nothing"
 
 # ── four eyes ───────────────────────────────────────────────────────
 want 3 "four eyes" rotate key $K --ticket CHG-2 --overlap-seconds 6
@@ -138,7 +172,9 @@ want 0 "version 2 is in use; version 1 unwraps until" rotate key $K --ticket CHG
 decrypts "$D/keys/wrapped.json" || fail "the old version does not unwrap in the overlap"
 want 3 "four eyes" rotate key $K --ticket CHG-3 --overlap-seconds 6 --changes-approval "$ID"
 want 0 "unwraps (overlap)" show key $K
+opens "$F/plain.enc" 1
 want 1 "the overlap runs until" end key $K --ticket CHG-2
+opens "$F/plain.enc" 2; opens "$F/lone.enc" 1
 [ "$(bao_min)" = 1 ] || fail "ended within the overlap"
 ok "rotated with another account's approval, used once; old and new version unwrap, end key ends nothing yet"
 
@@ -150,6 +186,10 @@ want 0 "the versions before 2 ended" end key
 decrypts "$D/keys/wrapped.json" && fail "the old version still unwraps"
 want 0 "ended" show key $K
 want 0 "nothing to end" end key $K --ticket CHG-2
+opens "$F/plain.enc" 2; [ "$(sha256sum < "$F/plain.enc")" = "$SUM" ] || fail "the data was encrypted again"
+want 1 "would be refused" decrypt file "$F/lone.enc" --out "$F/none" --dry-run
+AO_RUN_ID=files-drill run decrypt file "$F/lone.enc" --out "$F/none" && fail "a copy without its key file opened under an ended version"
+[ ! -e "$F/none" ] || fail "a copy without its key file opened under an ended version"
 ok "after the overlap the old version is ended in OpenBao: it unwraps nothing ($(cut -c1-110 "$D/out/decrypt.err"))"
 
 # a lab backend (production: false) rotates alone; the policy still decides

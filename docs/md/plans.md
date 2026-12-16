@@ -26,7 +26,7 @@ What is built is in the README's status; this is the work after it, by phase (de
 
 ## Phase 2: envelope encryption
 
-- `safe-envelope` on fndn-crypto's segmented stream format and `KeyEnvelope`, integrated with pkmg's package writer and reader.
+- `safe-envelope` encrypts files ([envelope.md](envelope.md)); its integration with pkmg's package writer and reader.
 - Crypto-shredding with assurance aal3, four eyes, a ticket and the legal-hold check (prot's `legal-holds.json`).
 
 ## Phase 3: bank backends

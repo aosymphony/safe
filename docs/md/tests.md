@@ -13,30 +13,31 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 13 cases in 13 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 4 |
-| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 3 |
+| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 4 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 126 |
+| unit tests | `#[test]` in the crates' `src/` | 129 |
 | integration tests | `#[test]` in the crates' `tests/` | 22 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 43 | 20 | 0 |
+| `aoex-safe` | 44 | 20 | 0 |
 | `safe-audit` | 7 | 0 | 0 |
 | `safe-core` | 30 | 0 | 0 |
 | `safe-drv-bao` | 10 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-prvd` | 3 | 0 | 0 |
+| `safe-envelope` | 2 | 0 | 0 |
 | `safe-keys` | 4 | 1 | 0 |
 | `safe-lease` | 14 | 0 | 0 |
 | `safe-policy` | 12 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-22 commands; 20 have every test kind their class requires.
+24 commands; 22 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -47,26 +48,38 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check access` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
 | `check access` | unit | `aoex-safe` `check_access_answers_by_the_rule_and_records_nothing` | test | check access answers by the rule and records nothing |
 | `check access` | integration | `aoex-safe` `check_access_answers_the_policy_question` | test | check access answers the policy question |
+| `create key` | cli | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `create key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `create key` | unit | `aoex-safe` `a_change_is_named_by_its_sorted_facts_and_a_backend_is_production_unless_it_says_no` | test | a change is named by its sorted facts and a backend is production unless it says no |
 | `create key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
+| `create key` | failure | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `create key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
+| `decrypt file` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
+| `decrypt file` | unit | `aoex-safe` `what_the_policy_refuses_writes_nothing_and_is_recorded` | test | what the policy refuses writes nothing and is recorded |
+| `decrypt file` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `docs` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `docs` | unit | `aoex-safe` `the_checkout_documents_are_listed_and_read` | test | the checkout documents are listed and read |
 | `docs` | unit | `aoex-safe` `about_docs_dirs` | test | about docs dirs |
+| `encrypt file` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
+| `encrypt file` | unit | `aoex-safe` `what_the_policy_refuses_writes_nothing_and_is_recorded` | test | what the policy refuses writes nothing and is recorded |
+| `encrypt file` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
+| `end key` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `end key` | unit | `safe-keys` `old_and_new_unwrap_in_the_overlap_and_the_old_one_ends_after_it` | test | old and new unwrap in the overlap and the old one ends after it |
 | `end key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
+| `end key` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `info` | unit | `aoex-safe` `the_title_and_class_come_from_repo_conf` | test | the title and class come from repo conf |
 | `list events` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
+| `list events` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `list events` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list events` | unit | `aoex-safe` `list_events_reads_the_audit_chain_and_reports_a_break` | test | list events reads the audit chain and reports a break |
 | `list events` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `list events` | integration | `aoex-safe` `a_broken_audit_chain_is_reported` | test | a broken audit chain is reported |
+| `list events` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `list events` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list events` | cli, integration, failure | `cert:acme-account-key` | live-unverified | the ACME account key in OpenBao through safe, live against Pebble — made there at the first order, never in a file |
@@ -122,6 +135,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `revoke lease` | stress | `aoex-safe` `concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole` | test | concurrent passes and revocations keep the ledger and the audit whole |
 | `revoke lease` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `revoke lease` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `rotate key` | cli | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `rotate key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `rotate key` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
 | `rotate key` | unit | `aoex-safe` `a_change_is_named_by_its_sorted_facts_and_a_backend_is_production_unless_it_says_no` | test | a change is named by its sorted facts and a backend is production unless it says no |
@@ -129,6 +143,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `rotate key` | unit | `safe-keys` `old_and_new_unwrap_in_the_overlap_and_the_old_one_ends_after_it` | test | old and new unwrap in the overlap and the old one ends after it |
 | `rotate key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
 | `rotate key` | integration | `aoex-safe` `rotate_key_asks_the_policy_first` | test | rotate key asks the policy first |
+| `rotate key` | failure | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `rotate key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `rotate secret` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
 | `rotate secret` | unit | `aoex-safe` `a_rotation_names_a_new_path_and_keeps_the_old_one_as_previous` | test | a rotation names a new path and keeps the old one as previous |

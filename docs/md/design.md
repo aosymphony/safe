@@ -123,7 +123,7 @@ pub struct AccessContext {
 | `safe-drv-pkcs11` | HSMs via PKCS#11 (`cryptoki` crate) |
 | `safe-drv-azure` / `-aws` | Azure Key Vault; AWS Secrets Manager + KMS (later) |
 | `safe-drv-file` | Development only: `systemd-creds`-encrypted files; refused in production builds |
-| `aoex-safe` | `aoex safe <verb> <object>`: `test ref`, `check access`, `show capabilities`, `render manifest`, `set secret`, `create key`, `rotate key`, `end key`, `list events` |
+| `aoex-safe` | `aoex safe <verb> <object>`: `test ref`, `check access`, `show capabilities`, `render manifest`, `set secret`, `create key`, `rotate key`, `end key`, `encrypt file`, `decrypt file`, `list events` |
 
 Crate choices (`vaultrs` for OpenBao/Vault compatibility, a KMIP crate) are evaluated in Phase 0. Toolchain: Rust **1.100.0** (the fleet pin in every repo's `rust-toolchain.toml`, set by `op/ao/fleet/sync-toolchain.sh`).
 
