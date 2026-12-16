@@ -146,7 +146,8 @@ chmod 0600 "$AO_DATA/ao/users.toml"
 # the values a check looks for anywhere (never to be found)
 VALUES=(mv-e2e-openai-host mv-e2e-anthropic-ann mv-e2e-confluence-token mv-e2e-wikijs-key mv-e2e-openbao-secret-id mv-e2e-pve-value mv-e2e-loader-value mv-e2e-h1-value mv-e2e-prot-h2-value mv-e2e-idp-value "$SVC_KEY" "$(cat "$AO_DATA/ctpl/jwt.secret")" "$(base64 -w0 < "$AO_DATA/ao/session.key")" "$(base64 -w0 < "$AO_DATA/ao/access.key")")
 # the tree as it was, byte for byte
-snapshot() { ( cd "$WORK" && find appl data -path data/state -prune -o -path appl/config/safe -prune -o -type f -print0 | sort -z | xargs -0 sha256sum ); }
+# the access log grows with every checked call: a log, not a moved file
+snapshot() { ( cd "$WORK" && find appl data -path data/state -prune -o -path appl/config/safe -prune -o -path data/ao/access.jsonl -o -type f -print0 | sort -z | xargs -0 sha256sum ); }
 snapshot > "$WORK/out/before.sum"
 
 # the consumer of a wfen credential is a stand-in (the engine's own check
@@ -299,7 +300,7 @@ say "rotate: the session key at a new path, the old one under previous:, the con
 
 # ── 8. no value anywhere ────────────────────────────────────────────────
 for v in "${VALUES[@]}"; do
-  if grep -rqF -- "$v" "$AO_DATA/state" "$WORK/out"; then fail "a value is in an output, the journal or the audit"; fi
+  if grep -rqF -- "$v" "$AO_DATA/state" "$AO_DATA/ao/access.jsonl" "$WORK/out"; then fail "a value is in an output, the journal or the audit"; fi
 done
 audit=$(cat "$AO_DATA/state/safe/audit.jsonl")
 grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" && grep -q 'resolved for fgui' <<<"$audit" && grep -q 'resolved for docs' <<<"$audit" \
