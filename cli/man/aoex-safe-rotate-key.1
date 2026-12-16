@@ -2,14 +2,22 @@
 .el .ds Aq '
 .TH aoex-safe-rotate-key 1  "aoex-safe-rotate-key " 
 .SH NAME
-aoex\-safe\-rotate\-key \- Rotate a key\-encryption key — the dry run
+aoex\-safe\-rotate\-key \- Rotate a key\-encryption key: a new version, the old one unwrapping for an overlap
 .SH SYNOPSIS
-\fBaoex\-safe\-rotate\-key\fR [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
+\fBaoex\-safe\-rotate\-key\fR [\fB\-\-overlap\-seconds\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
 .SH DESCRIPTION
-Rotate a key\-encryption key — the dry run.
+Rotate a key\-encryption key: a new version, the old one unwrapping for an overlap.
 .PP
-A new version of the KEK in its backend; new packages use it, old ones keep working until a rewrap job re\-wraps their data keys. This build answers the dry run: the key reference, its backend and driver, AO\*(Aqs policy for rotate (a rule must name it). The rotation itself comes with the envelope encryption (Phase 2): without \-\-dry\-run the command says so (exit 2).
+A new version of the key in its backend (OpenBao\*(Aqs transit engine). New data keys are wrapped under it at once; the version before it still unwraps until \-\-overlap\-seconds are over, so what is encrypted stays readable. `aoex safe end key` then wraps the data keys of this node\*(Aqs files anew and ends the old version. No key is ever shown.
+.PP
+A backend is a production system unless its settings say `production: false`: there another account approves exactly this rotation (the key, the version it starts from, the overlap), and the approval covers the end of the old version too. Needs a policy rule that names the operation rotate. Recorded in the audit. Exit 0, 1 no such key or the backend failed, 2 usage or a backend without a keys plane, 3 refused by policy or without four eyes.
 .SH OPTIONS
+.TP
+\fB\-\-overlap\-seconds\fR \fI<OVERLAP_SECONDS>\fR [default: 604800]
+How long the old version still unwraps, in seconds (default: seven days)
+.TP
+\fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
+The approval of exactly this change by another account (`aoex usrm request approval \-\-for …` — the dry run prints the line); empty = none. Used once
 .TP
 \fB\-\-reason\fR \fI<REASON>\fR [default: ]
 Why — recorded in the audit; empty = no reason recorded
@@ -18,7 +26,7 @@ Why — recorded in the audit; empty = no reason recorded
 A change reference (empty = none)
 .TP
 \fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
-true = a DRY RUN: what the rotation would do and whether it would be allowed; nothing changes
+true = a DRY RUN: what the rotation would do, whether it would be allowed and the approval it needs; nothing changes
 .br
 
 .br
@@ -34,4 +42,4 @@ false
 Print help (see a summary with \*(Aq\-h\*(Aq)
 .TP
 <\fIKEY_REFERENCE\fR>
-The KEK\*(Aqs reference: safe://<backend>/<path>
+The key\*(Aqs reference: safe://<backend>/<transit mount>/<name>

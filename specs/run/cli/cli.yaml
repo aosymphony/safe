@@ -122,6 +122,114 @@ commands:
             The reference (any form)
           type: string
           required: true
+  create:
+    about: |-
+      Create: key — a key-encryption key in its backend, which it
+      never leaves
+    compiled: true
+    commands:
+      key:
+        about: |-
+          Create a key-encryption key in its backend, which it never
+          leaves
+        about_long: |-
+          Create a key-encryption key in its backend, which it never
+          leaves.
+
+          A new AES-256-GCM key of OpenBao's transit engine: not
+          exportable, no plaintext backup. An existing key is refused,
+          never replaced. Data keys are wrapped under it; the key itself
+          is never read, printed or written by AO. Needs a policy rule
+          that names the operation create-key (four eyes where the rule
+          says `approval: dual`); recorded in the audit. Exit 0, 1 it
+          exists already or the backend failed, 2 a backend without a keys
+          plane, 3 refused.
+        parameters:
+          changes-approval:
+            help: |-
+              The approval of exactly this change by another account
+              (`aoex usrm request approval --for …` — the dry run
+              prints the line); empty = none. Used once
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          ticket:
+            help: |-
+              A change reference (empty = none)
+            type: string
+            value: TICKET
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy checked, the backend asked
+              whether the name is free; nothing made
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: key
+          help: |-
+            The key's reference: safe://<backend>/<transit
+            mount>/<name>
+          type: string
+          required: true
+  decrypt:
+    about: 'Decrypt: file — an encrypted file back into a plain one'
+    compiled: true
+    commands:
+      file:
+        about: Decrypt a file that `encrypt file` made
+        about_long: |-
+          Decrypt a file that `encrypt file` made.
+
+          The wrapped data key is read from `<file>.key`, else from the
+          file's own header, and opened by its backend. The plain file
+          appears (mode 0600) only when the whole file was authenticated:
+          a changed or cut one leaves nothing. Runs as a step of a
+          workflow: the policy hands a data key to a worker executing a
+          job (job kind safe.decrypt-file), never to a command typed by
+          hand. Needs a rule for the operation unwrap; recorded in the
+          audit. Exit 0, 1 the file or the backend failed, 2 a backend
+          without a keys plane, 3 refused.
+        parameters:
+          out:
+            help: |-
+              The plain file; one that is there is never replaced
+            type: path
+            value: OUTPUT_FILE
+            required: true
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy and the key's version
+              checked; nothing opened, nothing written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: file
+          help: |-
+            The encrypted file
+          type: path
+          required: true
   docs:
     about: The documents of safe, or one of them
     parameters:
@@ -138,6 +246,139 @@ commands:
         possible_values:
         - 'true'
         - 'false'
+  encrypt:
+    about: |-
+      Encrypt: file — a file under a data key of its own, wrapped by
+      a key-encryption key that never leaves its backend
+    compiled: true
+    commands:
+      file:
+        about: Encrypt a file under a data key of its own
+        about_long: |-
+          Encrypt a file under a data key of its own.
+
+          The backend of `--key` makes the data key (AES-256-GCM) and
+          wraps it; the key-encryption key never leaves it. Two files come
+          out: the encrypted one and `<file>.key`, the wrapped data key,
+          which `end key` wraps anew after a rotation without touching the
+          data. Both belong together. The plain file stays; a file that is
+          there is never replaced. Runs as a step of a workflow: the
+          policy hands a data key to a worker executing a job (job kind
+          safe.encrypt-file), never to a command typed by hand. Needs a
+          rule for the operation generate-dek; recorded in the audit. Exit
+          0, 1 the file or the backend failed, 2 a backend without a keys
+          plane, 3 refused.
+        parameters:
+          key:
+            help: |-
+              The key-encryption key: safe://<backend>/<transit
+              mount>/<name>
+            type: string
+            value: KEY_REFERENCE
+            required: true
+          out:
+            help: |-
+              The encrypted file (empty = the file's name with .enc)
+            type: path
+            value: OUTPUT_FILE
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy, the files and the key
+              checked; no data key made, nothing written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: file
+          help: |-
+            The file to encrypt
+          type: path
+          required: true
+  end:
+    about: |-
+      End: key — the old versions of a rotated key whose overlap is
+      over
+    compiled: true
+    commands:
+      key:
+        about: End the old versions of a rotated key once their overlap is over
+        about_long: |-
+          End the old versions of a rotated key once their overlap is
+          over.
+
+          First every file of this node that holds a data key wrapped
+          under an older version gets it wrapped anew under the newest one
+          (the data is not encrypted again). Then, when the overlap of the
+          rotation is over and no file is left behind, the versions before
+          the new one are ended in the backend: they unwrap nothing any
+          more. Within the overlap nothing ends. A file whose data key
+          cannot be wrapped anew keeps the old version alive. The key
+          material of an ended version is kept by the backend, whose
+          operators can put it back. Without a reference: every key of
+          this node's ledger. Nothing calls this by itself.
+
+          The four-eyes approval of the rotation covers its end; a
+          rotation made without one needs its own on a production backend.
+          Exit 0, 1 files left behind, the overlap of the named key still
+          running, or the backend failed, 2 usage, 3 refused.
+        parameters:
+          forget-missing:
+            help: |-
+              true = a file of the ledger that is gone no longer holds
+              the old version: only for a file deleted on purpose,
+              never for one moved
+            type: enum
+            value: FORGET_MISSING
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          changes-approval:
+            help: |-
+              The approval of exactly this change by another account
+              (`aoex usrm request approval --for …` — the dry run
+              prints the line); empty = none. Used once
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          ticket:
+            help: |-
+              A change reference (empty = none)
+            type: string
+            value: TICKET
+          dry-run:
+            help: |-
+              true = a DRY RUN: what would be wrapped anew and what
+              would end; nothing changes
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: key
+          help: |-
+            The key's reference (empty = every key of this node's
+            ledger)
+          type: string
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -725,22 +966,49 @@ commands:
     about: |-
       Rotate: secret — a new key for a secret AO owns in the store
       (the session key, the access key, ctpl's secret); key — a new
-      version of a key-encryption key (dry run only: rotation runs
-      with the envelope encryption)
+      version of a key-encryption key, the old one unwrapping for an
+      overlap
     compiled: true
     commands:
       key:
-        about: Rotate a key-encryption key — the dry run
+        about: |-
+          Rotate a key-encryption key: a new version, the old one
+          unwrapping for an overlap
         about_long: |-
-          Rotate a key-encryption key — the dry run.
+          Rotate a key-encryption key: a new version, the old one
+          unwrapping for an overlap.
 
-          A new version of the KEK in its backend; new packages use it,
-          old ones keep working until a rewrap job re-wraps their data
-          keys. This build answers the dry run: the key reference, its
-          backend and driver, AO's policy for rotate (a rule must name
-          it). The rotation itself comes with the envelope encryption
-          (Phase 2): without --dry-run the command says so (exit 2).
+          A new version of the key in its backend (OpenBao's transit
+          engine). New data keys are wrapped under it at once; the version
+          before it still unwraps until --overlap-seconds are over, so
+          what is encrypted stays readable. `aoex safe end key` then wraps
+          the data keys of this node's files anew and ends the old
+          version. No key is ever shown.
+
+          A backend is a production system unless its settings say
+          `production: false`: there another account approves exactly this
+          rotation (the key, the version it starts from, the overlap), and
+          the approval covers the end of the old version too. Needs a
+          policy rule that names the operation rotate. Recorded in the
+          audit. Exit 0, 1 no such key or the backend failed, 2 usage or a
+          backend without a keys plane, 3 refused by policy or without
+          four eyes.
         parameters:
+          overlap-seconds:
+            help: |-
+              How long the old version still unwraps, in seconds
+              (default: seven days)
+            type: uint
+            value: OVERLAP_SECONDS
+            default: '604800'
+          changes-approval:
+            help: |-
+              The approval of exactly this change by another account
+              (`aoex usrm request approval --for …` — the dry run
+              prints the line); empty = none. Used once
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
           reason:
             help: |-
               Why — recorded in the audit; empty = no reason
@@ -755,8 +1023,9 @@ commands:
             value: TICKET
           dry-run:
             help: |-
-              true = a DRY RUN: what the rotation would do and whether
-              it would be allowed; nothing changes
+              true = a DRY RUN: what the rotation would do, whether it
+              would be allowed and the approval it needs; nothing
+              changes
             type: enum
             value: DRY_RUN
             default: 'false'
@@ -766,7 +1035,8 @@ commands:
         positionals:
         - name: key
           help: |-
-            The KEK's reference: safe://<backend>/<path>
+            The key's reference: safe://<backend>/<transit
+            mount>/<name>
           type: string
           required: true
       secret:
@@ -899,6 +1169,7 @@ commands:
             - check access
             - show capabilities
             - show secret
+            - show key
             - render manifest
             - set secret
             - rotate secret
@@ -908,6 +1179,10 @@ commands:
             - list secrets
             - renew leases
             - revoke lease
+            - create key
+            - end key
+            - encrypt file
+            - decrypt file
             - move secrets
             - info
             - docs
@@ -957,10 +1232,37 @@ commands:
             - channel
             - break-glass
             - json
+          create key:
+            about: |-
+              Create a key-encryption key in its backend, which it never
+              leaves
+            parameters:
+            - changes-approval
+            - reason
+            - ticket
+          decrypt file:
+            about: Decrypt a file that `encrypt file` made
+            parameters:
+            - out
+            - reason
           docs:
             about: The documents of safe, or one of them
             parameters:
             - json
+          encrypt file:
+            about: Encrypt a file under a data key of its own
+            parameters:
+            - key
+            - out
+            - reason
+          end key:
+            about: |-
+              End the old versions of a rotated key once their overlap is over
+            parameters:
+            - forget-missing
+            - changes-approval
+            - reason
+            - ticket
           info:
             about: What safe is, and which of its commands are built
             parameters:
@@ -1030,8 +1332,12 @@ commands:
             - ended
             - reason
           rotate key:
-            about: Rotate a key-encryption key — the dry run
+            about: |-
+              Rotate a key-encryption key: a new version, the old one
+              unwrapping for an overlap
             parameters:
+            - overlap-seconds
+            - changes-approval
             - reason
             - ticket
           rotate secret:
@@ -1056,6 +1362,12 @@ commands:
             - reason
           show capabilities:
             about: Show the backends and what each can do
+            parameters:
+            - json
+          show key:
+            about: |-
+              Show a key-encryption key: its versions and rotations — never
+              the key
             parameters:
             - json
           show secret:
@@ -1113,7 +1425,8 @@ commands:
     about: |-
       Show: capabilities — the backends of this estate, their kinds,
       what each can do and which drivers are built; secret — the
-      versions of one secret (never a value)
+      versions of one secret; key — the versions of a key-encryption
+      key (never a value, never a key)
     compiled: true
     commands:
       capabilities:
@@ -1141,6 +1454,38 @@ commands:
           help: |-
             One backend id (empty = every backend)
           type: string
+      key:
+        about: |-
+          Show a key-encryption key: its versions and rotations — never
+          the key
+        about_long: |-
+          Show a key-encryption key: its versions and rotations — never
+          the key.
+
+          Asked of the key's backend (OpenBao's transit engine): every
+          version with when it was made and whether it is in use, still
+          unwraps (the overlap of a rotation) or ended; whether the key
+          could be exported. From this node's ledger: the rotations with
+          their overlap and approval, and the files that hold a data key
+          wrapped under it. Metadata only. Needs a policy rule that allows
+          the operation list; recorded in the audit. Exit 0, 1 no such key
+          or the backend failed, 2 a backend without a keys plane, 3
+          refused by policy.
+        parameters:
+          json:
+            help: |-
+              JSON instead of text
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: key
+          help: |-
+            The key's reference: safe://<backend>/<transit
+            mount>/<name>
+          type: string
+          required: true
       secret:
         about: Show the versions of one secret — never a value
         about_long: |-

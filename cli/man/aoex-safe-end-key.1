@@ -1,0 +1,55 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-end-key 1  "aoex-safe-end-key " 
+.SH NAME
+aoex\-safe\-end\-key \- End the old versions of a rotated key once their overlap is over
+.SH SYNOPSIS
+\fBaoex\-safe\-end\-key\fR [\fB\-\-forget\-missing\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIKEY_REFERENCE\fR] 
+.SH DESCRIPTION
+End the old versions of a rotated key once their overlap is over.
+.PP
+First every file of this node that holds a data key wrapped under an older version gets it wrapped anew under the newest one (the data is not encrypted again). Then, when the overlap of the rotation is over and no file is left behind, the versions before the new one are ended in the backend: they unwrap nothing any more. Within the overlap nothing ends. A file whose data key cannot be wrapped anew keeps the old version alive. The key material of an ended version is kept by the backend, whose operators can put it back. Without a reference: every key of this node\*(Aqs ledger. Nothing calls this by itself.
+.PP
+The four\-eyes approval of the rotation covers its end; a rotation made without one needs its own on a production backend. Exit 0, 1 files left behind, the overlap of the named key still running, or the backend failed, 2 usage, 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-forget\-missing\fR [\fI<FORGET_MISSING>\fR] [default: false]
+true = a file of the ledger that is gone no longer holds the old version: only for a file deleted on purpose, never for one moved
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-changes\-approval\fR \fI<CHANGES_APPROVAL>\fR [default: ]
+The approval of exactly this change by another account (`aoex usrm request approval \-\-for …` — the dry run prints the line); empty = none. Used once
+.TP
+\fB\-\-reason\fR \fI<REASON>\fR [default: ]
+Why — recorded in the audit; empty = no reason recorded
+.TP
+\fB\-\-ticket\fR \fI<TICKET>\fR
+A change reference (empty = none)
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: what would be wrapped anew and what would end; nothing changes
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+[\fIKEY_REFERENCE\fR] [default: ]
+The key\*(Aqs reference (empty = every key of this node\*(Aqs ledger)

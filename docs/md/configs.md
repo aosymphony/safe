@@ -43,6 +43,8 @@ backends:
     # token_file: /etc/credstore/ao/bao-token         # … or a configured token
     kv_mounts: [kv]                                   # default: kv, secret
     database_mounts: [database]                       # default: database
+    key_mounts: [kek]                                 # default: transit, kek
+    # production: false                               # a lab: keys change without four eyes
 ```
 
 The settings of a `bao` backend:
@@ -59,6 +61,8 @@ The settings of a `bao` backend:
 | `approle_mount` | the AppRole auth mount (default `approle`) |
 | `kv_mounts` | the KV v2 mounts (default `kv`, `secret`) |
 | `database_mounts` | the database secrets engines (default `database`) |
+| `key_mounts` | the transit engines; a mount below one of them counts too (default `transit`, `kek`) |
+| `production` | `false`: a lab whose keys rotate and end without a second person; absent or `true`: four eyes |
 | `timeout` | a request's limit in seconds (default 15) |
 
 - The kinds: `file`, `env`, `plain`, `vault-kv`, `bao`, `cyberark-ccp`, `conjur`, `kmip`, `pkcs11`, `azure`, `aws`; which are built is [drivers.md](drivers.md).
@@ -91,7 +95,7 @@ policy:
 |---|---|
 | `refs` | a reference pattern; `*` matches any run of characters, `/` included |
 | `principals` | account names, or `svc:<name>` for a service account; patterns allowed; absent = anyone |
-| `operations` | `get` `probe` `list` `store` `lease` `renew` `revoke` `checkout` `checkin` `generate-dek` `unwrap` `rotate` `rewrap` `destroy`; absent = every operation except `rotate`, `destroy` and `store` |
+| `operations` | `get` `probe` `list` `store` `lease` `renew` `revoke` `checkout` `checkin` `create-key` `generate-dek` `unwrap` `rotate` `rewrap` `destroy`; absent = every operation except `create-key`, `rotate`, `destroy` and `store` |
 | `require.job_kind` | the job's kind is one of these (`<family>.<activity>`) |
 | `require.assurance` | at least `aal1`, `aal2` or `aal3` |
 | `require.approval` | `dual`: four eyes, an approver other than the principal |

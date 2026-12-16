@@ -143,6 +143,23 @@ pub struct Checkout {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub struct KeyVersion(pub u32);
 
+/// What a backend says of a KEK: its versions — metadata, never key material.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct KeyState {
+    /// the version new data keys are wrapped under
+    pub latest: KeyVersion,
+    /// the oldest version that still unwraps
+    pub oldest_usable: KeyVersion,
+    /// the oldest version whose key material still exists
+    pub oldest_kept: KeyVersion,
+    /// the cipher (`aes256-gcm96`)
+    pub algorithm: String,
+    /// may the backend hand the key out?
+    pub exportable: bool,
+    /// every kept version and when it was made (seconds since the epoch; 0 = not said)
+    pub versions: Vec<(KeyVersion, u64)>,
+}
+
 /// A data encryption key in the clear: fndn's `SymmetricKey` (zeroised on
 /// drop) — the keys plane uses fndn-crypto's primitives, no second stack.
 /// No `Debug`, `Display`, `Clone` or serde.

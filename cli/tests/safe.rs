@@ -197,14 +197,14 @@ fn check_access_answers_the_policy_question() {
 }
 
 #[test]
-fn rotate_key_is_a_dry_run_only() {
+fn rotate_key_asks_the_policy_first() {
+    // aal3, four eyes and a ticket by the rule: refused before OpenBao is asked
     let e = Estate::new();
-    let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y"]);
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("Phase 2"));
-    let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y", "--dry-run"]);
-    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
-    assert!(text(&o).contains("DRY RUN: the run would be refused") && text(&o).contains("aal3"));
+    for dry in [&[][..], &["--dry-run"][..]] {
+        let o = e.run(&[&["rotate", "key", "safe://bao/kek/acme/r10y"], dry].concat());
+        assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+        assert!(text(&o).contains("aal3"), "{}", text(&o));
+    }
     let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y#f", "--dry-run"]);
     assert_eq!(o.status.code(), Some(2));
 }

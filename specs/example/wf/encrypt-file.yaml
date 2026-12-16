@@ -1,0 +1,66 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example encrypt-file
+#
+# A FILE UNDER A DATA KEY OF ITS OWN: `aoex safe encrypt file` asks OpenBao's
+# transit engine for a data key, writes <file>.enc and, beside it, <file>.enc.key
+# (the data key wrapped under the key-encryption key), and leaves the plain file.
+# `decrypt file` has the data key unwrapped and writes the plain file anew. The
+# key-encryption key never leaves its backend, no command shows a data key.
+# Both work in a run only: the policy releases no key to the command line.
+# The OpenBao here is a stand-in on 127.0.0.1 (fixtures/openbao-stand-in.py);
+# the real one: specs/test/e2e/openbao-keys-e2e.sh.
+
+name: encrypt-file
+kind: atomic
+group: execute
+card: encrypt file
+description: |-
+  A file encrypted under a data key of its own and opened again, against a stand-in OpenBao; a dry run, a target that is there already (exit 1), and a file whose key file is gone, opened by its header.
+runner: shell
+variables:
+  KEY: 'safe://lab/kek/acme/files'    # --key: the key-encryption key's reference: backend lab, transit mount kek/acme, key files. A must
+  REASON: 'example: the monthly report' # --reason: why — recorded in the audit
+  WORK: ''                            # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the stand-in ends by itself after 300 s
+  command: >-
+    set -e; aoex util create directory --directory "${WORK}/bao" && aoex util create directory --directory "${WORK}/files" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; };
+    ( umask 077; aoex util create token --bytes 16 > "${WORK}/bao/token" );
+    { setsid python3 "${FIXTURES}/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    aoex util wait --file "${WORK}/bao/pid" --timeout 10s;
+    aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text "backends:
+        lab:
+          kind: bao
+          production: false
+          address: $(aoex util show file --file "${WORK}/bao/url")
+          token_file: ${WORK}/bao/token"; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://lab/kek/acme/*"
+          operations: [create-key, generate-dek, unwrap, list]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+- name: encrypt-file
+  depends_on: [a-scratch-estate]
+  # first what it would do, then the two files
+  command: >-
+    set -e; aoex safe create key "${KEY}"; aoex util write file --file "${WORK}/files/report" --text 'the monthly report of acme';
+    aoex safe encrypt file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/report.enc" --exists false;
+    aoex safe encrypt file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/report.enc" --min-bytes 1; aoex util check file --file "${WORK}/files/report.enc.key" --min-bytes 1
+- name: decrypt-file
+  depends_on: [encrypt-file]
+  command: >-
+    set -e; aoex safe decrypt file "${WORK}/files/report.enc" --out "${WORK}/files/back" --reason "${REASON}"; aoex util check text --file "${WORK}/files/back" --contains 'the monthly report of acme'; aoex util check file --file "${WORK}/files/back" --same-as "${WORK}/files/report"
+- name: what-is-there-stays-and-the-header-opens-too
+  depends_on: [decrypt-file]
+  # the header holds the wrapped data key as well; it opens until that version of the key is ended
+  command: >-
+    set -e; rc=0; aoex safe decrypt file "${WORK}/files/report.enc" --out "${WORK}/files/back" > "${WORK}/there.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/there.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/there.txt" --contains 'is there already';
+    aoex util copy file --source "${WORK}/files/report.enc" --target "${WORK}/files/lone.enc"; rc=0; aoex safe decrypt file "${WORK}/files/lone.enc" --out "${WORK}/files/none" > "${WORK}/lone.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/lone.txt"; aoex util check value --value "$rc" --eq 0; aoex util check text --file "${WORK}/lone.txt" --contains 'its key file is not there'; aoex util check file --file "${WORK}/files/none" --same-as "${WORK}/files/report";
+    aoex safe list events 'safe://lab/kek/*' > "${WORK}/events.txt"; aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'unwrap'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true

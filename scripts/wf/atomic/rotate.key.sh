@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # rotate key.sh — standalone shell form of ../../../specs/run/wf/atomic/rotate.key.yaml.
-# Rotate a key-encryption key — the dry run
+# Rotate a key-encryption key: a new version, the old one unwrapping
+# for an overlap
 # 1 step(s).
 # Required (export as environment variables): KEY
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --reason, --ticket, --dry-run, --time-limit, --memory-limit
+# --overlap-seconds, --changes-approval, --reason, --ticket, --dry-
+# run, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -13,6 +15,8 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
+OVERLAP_SECONDS="${OVERLAP_SECONDS:-604800}"
+CHANGES_APPROVAL="${CHANGES_APPROVAL:-}"
 REASON="${REASON:-}"
 TICKET="${TICKET:-}"
 DRY_RUN="${DRY_RUN:-false}"
@@ -23,6 +27,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
+    --overlap-seconds) OVERLAP_SECONDS="$2"; shift 2 ;;
+    --changes-approval) CHANGES_APPROVAL="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
     --ticket) TICKET="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
@@ -36,6 +42,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: key"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate key "${KEY}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
 
 log "rotate key complete."

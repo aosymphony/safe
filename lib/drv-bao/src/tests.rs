@@ -321,3 +321,31 @@ fn a_sealed_or_unreachable_member_is_passed_over_for_the_next() {
     let bad = BaoConfig::from_settings("bao", &settings("kind: bao\naddress: https://a:8200\nfallback_addresses: [\"http://b.example.net:8200\"]\ntoken_env: T\n")).unwrap_err().to_string();
     assert!(bad.contains("loopback only"), "{bad}");
 }
+
+#[test]
+fn a_transit_key_is_named_by_its_mount_and_is_never_made_twice() {
+    use safe_core::{KeyBackend, KeyRef, KeyVersion};
+    let d = tempfile::tempdir().unwrap();
+    let (addr, seen) = stand_in(|m, p, _, _| match (m, p) {
+        ("GET", "/v1/kek/acme/keys/r10y") => (200, r#"{"data":{"type":"aes256-gcm96","exportable":false,"latest_version":3,"min_decryption_version":2,"min_available_version":0,"keys":{"2":20,"3":30}}}"#.into()),
+        ("GET", _) => (404, r#"{"errors":[]}"#.into()),
+        (_, "/v1/kek/acme/datakey/plaintext/r10y") => (200, r#"{"data":{"plaintext":"dG9vIHNob3J0","ciphertext":"vault:v3:abc"}}"#.into()),
+        _ => (204, String::new()),
+    });
+    let b = token_backend(&addr, d.path(), "");
+    let k = |s: &str| KeyRef::parse(s).unwrap();
+    for bad in ["safe://bao/kv/r10y", "safe://bao/kekx/r10y", "safe://bao/r10y"] {
+        assert!(matches!(b.key_target(&k(bad)), Err(SafeError::InvalidRef { .. })), "{bad}");
+    }
+    let key = k("safe://bao/kek/acme/r10y");
+    assert_eq!(b.key_target(&key).unwrap(), ("kek/acme", "r10y"));
+    let s = pollster::block_on(b.state(&key, &ctx())).unwrap();
+    assert_eq!((s.latest, s.oldest_usable, s.oldest_kept, s.versions.len()), (KeyVersion(3), KeyVersion(2), KeyVersion(1), 2));
+    assert!(pollster::block_on(b.create(&key, &ctx())).unwrap_err().to_string().contains("exists already"));
+    assert!(pollster::block_on(KeyBackend::destroy(&b, &key, KeyVersion(2), &ctx())).is_err(), "a version that unwraps is not destroyed");
+    assert!(pollster::block_on(b.end_before(&key, KeyVersion(4), &ctx())).unwrap_err().to_string().contains("does not exist"));
+    let e = match pollster::block_on(b.generate_dek(&key, &ctx())) { Err(e) => e.to_string(), Ok(_) => panic!("a short data key") };
+    assert!(e.contains("no 256-bit data key") && !e.contains("dG9v"), "{e}");
+    let asked = format!("{:?}", seen.lock().unwrap());
+    assert!(!asked.contains("trim") && !asked.contains("/config") && !asked.contains("rotate"), "refused before anything was asked for: {asked}");
+}

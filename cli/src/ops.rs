@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -10,10 +10,10 @@ use zeroize::Zeroizing;
 
 use safe_audit::Event;
 use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
-use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, KeyRef, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
+use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, SetCmd, ShowCmd, TestCmd, Top};
 
 pub(crate) type R<T> = Result<T, SafeError>;
 
@@ -22,10 +22,6 @@ pub(crate) struct Env {
     pub(crate) config_dir: PathBuf,
     pub(crate) home: Option<PathBuf>,
     pub(crate) ao_data: PathBuf,
-}
-
-fn nonempty(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 impl Env {
@@ -160,7 +156,16 @@ pub fn run(cli: Cli) -> R<u8> {
             &env,
             crate::rotate::Args { reference, via: via.filter(|v| !v.is_empty()), grace: grace_seconds, home, data, verify, reason, ticket: ticket.filter(|t| !t.is_empty()), dry: dry_run || command_spec::dry_run::latched(), json },
         ),
-        Top::Rotate { cmd: RotateCmd::Key { key, reason, ticket, dry_run } } => rotate_key(&env, &key, &reason, ticket, dry_run || command_spec::dry_run::latched()),
+        Top::Rotate { cmd: RotateCmd::Key { key, overlap_seconds, approval, reason, ticket, dry_run } } => {
+            crate::keys::rotate_key(&env, overlap_seconds, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() })
+        }
+        Top::Create { cmd: CreateCmd::Key { key, approval, reason, ticket, dry_run } } => crate::keys::create_key(&env, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() }),
+        Top::Encrypt { cmd: EncryptCmd::File { file, key, out, reason, dry_run } } => crate::envelope::encrypt_file(&env, &file, &key, out.as_deref(), &reason, dry_run || command_spec::dry_run::latched()),
+        Top::Decrypt { cmd: DecryptCmd::File { file, out, reason, dry_run } } => crate::envelope::decrypt_file(&env, &file, &out, &reason, dry_run || command_spec::dry_run::latched()),
+        Top::Show { cmd: ShowCmd::Key { key, json } } => crate::keys::show_key(&env, &key, json),
+        Top::End { cmd: EndCmd::Key { key, forget_missing, approval, reason, ticket, dry_run } } => {
+            crate::keys::end_key(&env, forget_missing, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() })
+        }
         Top::List { cmd: ListCmd::Events { pattern, since, json } } => list_events(&env, pattern.as_deref(), since.as_deref(), json),
         Top::Move { cmd: MoveCmd::Secrets { to, via, kinds, home, data, verify, remove_old, back, replace, reason, dry_run, json } } => crate::moves::move_secrets(
             &env,
@@ -389,7 +394,6 @@ fn planned_caps(kind: &str) -> (SecretCaps, KeyCaps) {
     let none = SecretCaps::default();
     let k = |wrap, generate, rotate, destroy, versions| KeyCaps { wrap, generate, rotate, destroy, versions };
     match kind {
-        "bao" => (s(true, false), k(true, true, true, true, true)),
         "cyberark-ccp" => (s(false, true), KeyCaps::default()),
         "conjur" => (s(false, false), KeyCaps::default()),
         "kmip" => (none, k(true, true, true, true, true)),
@@ -408,8 +412,7 @@ fn show_capabilities(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
     let mut rows = Vec::new();
     for b in &list {
         let (status, secrets, keys) = match driver(env, b) {
-            // the bao driver's secrets plane is built; its keys plane (Transit) is not
-            Ok(d) if b.kind == "bao" => ("built — the secrets plane; the keys plane (Transit) is not built yet".to_string(), d.capabilities(), KeyCaps::default()),
+            Ok(d) if b.kind == "bao" => ("built".to_string(), d.capabilities(), crate::keys::key_driver(b).map(|k| k.capabilities()).unwrap_or_default()),
             Ok(d) => ("built".to_string(), d.capabilities(), KeyCaps::default()),
             Err(SafeError::Refused(_)) => ("refused in this production build".to_string(), SecretCaps { get: true, store: true, ..Default::default() }, KeyCaps::default()),
             Err(SafeError::NotBuilt { phase, .. }) => {
@@ -454,8 +457,27 @@ fn bao_capabilities(op: Operation) -> &'static [&'static str] {
         Operation::List => &["list", "read"],
         Operation::Store => &["create", "update"],
         Operation::Renew | Operation::Revoke | Operation::Checkin => &["update"],
-        Operation::GenerateDek | Operation::Unwrap | Operation::Rewrap | Operation::Rotate => &["update"],
+        Operation::GenerateDek | Operation::Unwrap | Operation::Rewrap | Operation::Rotate | Operation::CreateKey => &["update"],
         Operation::Destroy => &["delete"],
+    }
+}
+
+/// The paths of OpenBao's transit engine an operation on the key
+/// `<mount>/<name>` needs, with their capabilities.
+fn transit_paths(op: Operation, mount: &str, name: &str) -> Vec<(String, &'static [&'static str])> {
+    // a `*` inside the path is one segment
+    let mid = if name == "*" { "+" } else { name };
+    let key = (format!("{mount}/keys/{name}"), &["read"][..]);
+    match op {
+        Operation::List => vec![key],
+        Operation::CreateKey => vec![(format!("{mount}/keys/{name}"), &["create", "update", "read"])],
+        Operation::GenerateDek => vec![(format!("{mount}/datakey/plaintext/{name}"), &["update"])],
+        Operation::Unwrap => vec![(format!("{mount}/decrypt/{name}"), &["update"])],
+        Operation::Rewrap => vec![(format!("{mount}/rewrap/{name}"), &["update"])],
+        // the rotation, and the end of the old version once its data keys are wrapped anew
+        Operation::Rotate => vec![key, (format!("{mount}/keys/{mid}/rotate"), &["update"]), (format!("{mount}/keys/{mid}/config"), &["update"]), (format!("{mount}/rewrap/{name}"), &["update"])],
+        Operation::Destroy => vec![key, (format!("{mount}/keys/{mid}/config"), &["update"]), (format!("{mount}/keys/{mid}/trim"), &["update"])],
+        _ => Vec::new(),
     }
 }
 
@@ -509,9 +531,26 @@ fn render_manifest(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
             "require": serde_json::to_value(&rule.require).unwrap_or_default(),
             "break_glass": rule.break_glass,
         }));
-        let kind = backends.resolve(backend).map(|b| b.kind).unwrap_or_default();
+        let resolved = backends.resolve(backend).ok();
+        let kind = resolved.as_ref().map(|b| b.kind.clone()).unwrap_or_default();
+        // a key-encryption key: the transit engine's own paths
+        let key = resolved.as_ref().and_then(|b| b.config.as_ref()).filter(|_| kind == "bao").and_then(|c| {
+            let (mount, name) = path.rsplit_once('/')?;
+            safe_drv_bao::key_mounts(c).iter().any(|m| mount == m || mount.starts_with(&format!("{m}/"))).then_some((mount, name))
+        });
         if kind == "bao" || kind == "vault-kv" {
             for p in &principals {
+                if let Some((mount, name)) = key {
+                    for (path, needed) in ops.iter().flat_map(|o| transit_paths(*o, mount, name)) {
+                        let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default().entry(path).or_default();
+                        for c in needed {
+                            if !caps.contains(c) {
+                                caps.push(c);
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default().entry(bao_path(path)).or_default();
                 for o in ops {
                     for c in bao_capabilities(*o) {
@@ -615,43 +654,6 @@ fn set_secret(env: &Env, input: &str, reason: &str, dry: bool) -> R<u8> {
         }
         Err(e) => fail(e),
     }
-}
-
-// ── rotate key ──────────────────────────────────────────────────────
-
-fn rotate_key(env: &Env, input: &str, reason: &str, ticket: Option<String>, dry: bool) -> R<u8> {
-    let k = KeyRef::parse(input)?;
-    let mut ctx = AccessContext::new(caller(), Channel::Cli, reason);
-    ctx.ticket = ticket;
-    let ev = Event::of(k.reference(), Operation::Rotate, &ctx);
-    if !dry {
-        let e = SafeError::NotBuilt { backend: k.backend().into(), kind: "keys-plane".into(), phase: "key rotation runs with the envelope encryption (Phase 2); --dry-run shows what it would do".into() };
-        audit(env, ev.result(e.outcome(), &e.to_string()))?;
-        return Err(e);
-    }
-    let b = env.backends()?.resolve(k.backend())?;
-    let refused = |e: SafeError| -> R<u8> {
-        audit(env, ev.clone().result("dry-run", &e.to_string()))?;
-        eprintln!("aoex safe rotate key: DRY RUN: the run would be refused — {e}");
-        Ok(e.exit_code())
-    };
-    let allowed = match env.policy()?.decide(k.reference(), Operation::Rotate, &ctx) {
-        Ok(a) => a,
-        Err(e) => return refused(e),
-    };
-    // no keys-plane driver is built in Phase 0: the backend's kind says when
-    let phase = match kind_status(&b.kind) {
-        Some(Status::Planned(p)) => p.to_string(),
-        _ if b.kind == "bao" => "the bao driver's keys plane (Transit: wrap, generate, rotate) is not built yet — its secrets plane is".into(),
-        _ => "the keys plane of this kind is not built — key drivers come with bao Transit and Phase 3 (kmip, pkcs11)".into(),
-    };
-    let (_, caps) = planned_caps(&b.kind);
-    println!("rotate key {}", k.canonical());
-    println!("  backend   {} ({}, {})", b.id, b.kind, b.origin);
-    println!("  policy    allowed by rule {}", allowed.rule);
-    println!("  would     create a new version of the KEK in {}; new packages wrap under it; old packages keep working until `rewrap` re-wraps their data keys (the data is not re-encrypted)", b.id);
-    println!("  driver    {}", if caps.rotate { format!("rotation planned — {phase}") } else { format!("this kind cannot rotate ({phase})") });
-    refused(SafeError::NotBuilt { backend: b.id.clone(), kind: b.kind.clone(), phase })
 }
 
 // ── list events ─────────────────────────────────────────────────────

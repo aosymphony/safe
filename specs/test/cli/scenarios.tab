@@ -7,10 +7,13 @@
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
 dev-secret         single        wf/dev-secret.yaml
+encrypt-file       journey-fake  wf/encrypt-file.yaml
 info-docs          single        wf/info-docs.yaml
+key-rotation       journey-fake  wf/key-rotation.yaml
 move-secrets-live  journey       wf/move-secrets-live.yaml
 move-secrets       journey-fake  wf/move-secrets.yaml
 openbao-cluster    journey       wf/openbao-cluster.yaml
+openbao-keys-live  journey       wf/openbao-keys-live.yaml
 openbao-leases     journey-fake  wf/openbao-leases.yaml
 openbao-live       journey       wf/openbao-live.yaml
 reference-policy   single        wf/reference-policy.yaml

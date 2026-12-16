@@ -1,0 +1,40 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-encrypt-file 1  "aoex-safe-encrypt-file " 
+.SH NAME
+aoex\-safe\-encrypt\-file \- Encrypt a file under a data key of its own
+.SH SYNOPSIS
+\fBaoex\-safe\-encrypt\-file\fR <\fB\-\-key\fR> [\fB\-\-out\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIFILE\fR> 
+.SH DESCRIPTION
+Encrypt a file under a data key of its own.
+.PP
+The backend of `\-\-key` makes the data key (AES\-256\-GCM) and wraps it; the key\-encryption key never leaves it. Two files come out: the encrypted one and `<file>.key`, the wrapped data key, which `end key` wraps anew after a rotation without touching the data. Both belong together. The plain file stays; a file that is there is never replaced. Runs as a step of a workflow: the policy hands a data key to a worker executing a job (job kind safe.encrypt\-file), never to a command typed by hand. Needs a rule for the operation generate\-dek; recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a backend without a keys plane, 3 refused.
+.SH OPTIONS
+.TP
+\fB\-\-key\fR \fI<KEY_REFERENCE>\fR
+The key\-encryption key: safe://<backend>/<transit mount>/<name>
+.TP
+\fB\-\-out\fR \fI<OUTPUT_FILE>\fR
+The encrypted file (empty = the file\*(Aqs name with .enc)
+.TP
+\fB\-\-reason\fR \fI<REASON>\fR [default: ]
+Why — recorded in the audit; empty = no reason recorded
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the policy, the files and the key checked; no data key made, nothing written
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+<\fIFILE\fR>
+The file to encrypt

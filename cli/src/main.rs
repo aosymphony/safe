@@ -18,9 +18,16 @@
 //! (`$AO_DATA/state/safe/leases/`): `list leases`, `renew leases` (one
 //! pass: renew what a living consumer holds, revoke what an ended one
 //! left), `revoke lease`.
+//!
+//! THE KEYS PLANE: key-encryption keys live in OpenBao's transit engine and
+//! never leave it: `create key`, `show key`, `rotate key` (an overlap in
+//! which the old version still unwraps), `end key`.
 
 mod about;
+mod eyes;
 mod inventory;
+mod envelope;
+mod keys;
 mod leases;
 mod moves;
 mod ops;
@@ -71,7 +78,8 @@ pub enum Top {
     },
     /// Show: capabilities — the backends of this estate, their kinds, what
     /// each can do and which drivers are built; secret — the versions of
-    /// one secret (never a value).
+    /// one secret; key — the versions of a key-encryption key (never a
+    /// value, never a key).
     Show {
         #[command(subcommand)]
         cmd: ShowCmd,
@@ -90,8 +98,7 @@ pub enum Top {
     },
     /// Rotate: secret — a new key for a secret AO owns in the store (the
     /// session key, the access key, ctpl's secret); key — a new version of
-    /// a key-encryption key (dry run only: rotation runs with the envelope
-    /// encryption).
+    /// a key-encryption key, the old one unwrapping for an overlap.
     Rotate {
         #[command(subcommand)]
         cmd: RotateCmd,
@@ -114,6 +121,27 @@ pub enum Top {
     Revoke {
         #[command(subcommand)]
         cmd: RevokeCmd,
+    },
+    /// Create: key — a key-encryption key in its backend, which it never leaves.
+    Create {
+        #[command(subcommand)]
+        cmd: CreateCmd,
+    },
+    /// End: key — the old versions of a rotated key whose overlap is over.
+    End {
+        #[command(subcommand)]
+        cmd: EndCmd,
+    },
+    /// Encrypt: file — a file under a data key of its own, wrapped by a
+    /// key-encryption key that never leaves its backend.
+    Encrypt {
+        #[command(subcommand)]
+        cmd: EncryptCmd,
+    },
+    /// Decrypt: file — an encrypted file back into a plain one.
+    Decrypt {
+        #[command(subcommand)]
+        cmd: DecryptCmd,
     },
     /// Move: secrets — AO's file secrets into the estate's secret store
     /// (OpenBao), the configuration naming each rewritten to the reference.
@@ -283,6 +311,174 @@ pub enum ShowCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Show a key-encryption key: its versions and rotations — never the key.
+    ///
+    /// Asked of the key's backend (OpenBao's transit engine): every version
+    /// with when it was made and whether it is in use, still unwraps (the
+    /// overlap of a rotation) or ended; whether the key could be exported.
+    /// From this node's ledger: the rotations with their overlap and
+    /// approval, and the files that hold a data key wrapped under it.
+    /// Metadata only. Needs a policy rule that allows the operation list;
+    /// recorded in the audit. Exit 0, 1 no such key or the backend failed, 2
+    /// a backend without a keys plane, 3 refused by policy.
+    #[command(name = "key")]
+    Key {
+        /// The key's reference: safe://<backend>/<transit mount>/<name>.
+        #[arg(value_name = "KEY_REFERENCE")]
+        key: String,
+        /// JSON instead of text.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum CreateCmd {
+    /// Create a key-encryption key in its backend, which it never leaves.
+    ///
+    /// A new AES-256-GCM key of OpenBao's transit engine: not exportable, no
+    /// plaintext backup. An existing key is refused, never replaced. Data
+    /// keys are wrapped under it; the key itself is never read, printed or
+    /// written by AO. Needs a policy rule that names the operation
+    /// create-key (four eyes where the rule says `approval: dual`); recorded
+    /// in the audit. Exit 0, 1 it exists already or the backend failed, 2 a
+    /// backend without a keys plane, 3 refused.
+    #[command(name = "key")]
+    Key {
+        /// The key's reference: safe://<backend>/<transit mount>/<name>.
+        #[arg(value_name = "KEY_REFERENCE")]
+        key: String,
+        /// The approval of exactly this change by another account (`aoex usrm
+        /// request approval --for …` — the dry run prints the line); empty =
+        /// none. Used once.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
+        approval: String,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// A change reference (empty = none).
+        #[arg(long)]
+        ticket: Option<String>,
+        /// true = a DRY RUN: the policy checked, the backend asked whether
+        /// the name is free; nothing made.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum EncryptCmd {
+    /// Encrypt a file under a data key of its own.
+    ///
+    /// The backend of `--key` makes the data key (AES-256-GCM) and wraps it;
+    /// the key-encryption key never leaves it. Two files come out: the
+    /// encrypted one and `<file>.key`, the wrapped data key, which `end key`
+    /// wraps anew after a rotation without touching the data. Both belong
+    /// together. The plain file stays; a file that is there is never
+    /// replaced. Runs as a step of a workflow: the policy hands a data key
+    /// to a worker executing a job (job kind safe.encrypt-file), never to a
+    /// command typed by hand. Needs a rule for the operation generate-dek;
+    /// recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a
+    /// backend without a keys plane, 3 refused.
+    #[command(name = "file")]
+    File {
+        /// The file to encrypt.
+        #[arg(value_name = "FILE")]
+        file: std::path::PathBuf,
+        /// The key-encryption key: safe://<backend>/<transit mount>/<name>.
+        #[arg(long, value_name = "KEY_REFERENCE")]
+        key: String,
+        /// The encrypted file (empty = the file's name with .enc).
+        #[arg(long, value_name = "OUTPUT_FILE")]
+        out: Option<std::path::PathBuf>,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// true = a DRY RUN: the policy, the files and the key checked; no
+        /// data key made, nothing written.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DecryptCmd {
+    /// Decrypt a file that `encrypt file` made.
+    ///
+    /// The wrapped data key is read from `<file>.key`, else from the file's
+    /// own header, and opened by its backend. The plain file appears (mode
+    /// 0600) only when the whole file was authenticated: a changed or cut
+    /// one leaves nothing. Runs as a step of a workflow: the policy hands a
+    /// data key to a worker executing a job (job kind safe.decrypt-file),
+    /// never to a command typed by hand. Needs a rule for the operation
+    /// unwrap; recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a
+    /// backend without a keys plane, 3 refused.
+    #[command(name = "file")]
+    File {
+        /// The encrypted file.
+        #[arg(value_name = "FILE")]
+        file: std::path::PathBuf,
+        /// The plain file; one that is there is never replaced.
+        #[arg(long, value_name = "OUTPUT_FILE")]
+        out: std::path::PathBuf,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// true = a DRY RUN: the policy and the key's version checked;
+        /// nothing opened, nothing written.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum EndCmd {
+    /// End the old versions of a rotated key once their overlap is over.
+    ///
+    /// First every file of this node that holds a data key wrapped under an
+    /// older version gets it wrapped anew under the newest one (the data is
+    /// not encrypted again). Then, when the overlap of the rotation is over
+    /// and no file is left behind, the versions before the new one are ended
+    /// in the backend: they unwrap nothing any more. Within the overlap
+    /// nothing ends. A file whose data key cannot be wrapped anew keeps the
+    /// old version alive. The key material of an ended version is kept by
+    /// the backend, whose operators can put it back. Without a reference:
+    /// every key of this node's ledger. Nothing calls this by itself.
+    ///
+    /// The four-eyes approval of the rotation covers its end; a rotation
+    /// made without one needs its own on a production backend. Exit 0, 1
+    /// files left behind, the overlap of the named key still running, or the
+    /// backend failed, 2 usage, 3 refused.
+    #[command(name = "key")]
+    Key {
+        /// The key's reference (empty = every key of this node's ledger).
+        #[arg(value_name = "KEY_REFERENCE", default_value = "")]
+        key: String,
+        /// true = a file of the ledger that is gone no longer holds the old
+        /// version: only for a file deleted on purpose, never for one moved.
+        #[arg(long = "forget-missing", value_name = "FORGET_MISSING", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        forget_missing: bool,
+        /// The approval of exactly this change by another account (`aoex usrm
+        /// request approval --for …` — the dry run prints the line); empty =
+        /// none. Used once.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
+        approval: String,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// A change reference (empty = none).
+        #[arg(long)]
+        ticket: Option<String>,
+        /// true = a DRY RUN: what would be wrapped anew and what would end;
+        /// nothing changes.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -396,27 +592,42 @@ pub enum RotateCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Rotate a key-encryption key — the dry run.
+    /// Rotate a key-encryption key: a new version, the old one unwrapping for an overlap.
     ///
-    /// A new version of the KEK in its backend; new packages use it, old
-    /// ones keep working until a rewrap job re-wraps their data keys. This
-    /// build answers the dry run: the key reference, its backend and
-    /// driver, AO's policy for rotate (a rule must name it). The rotation
-    /// itself comes with the envelope encryption (Phase 2): without
-    /// --dry-run the command says so (exit 2).
+    /// A new version of the key in its backend (OpenBao's transit engine).
+    /// New data keys are wrapped under it at once; the version before it
+    /// still unwraps until --overlap-seconds are over, so what is encrypted
+    /// stays readable. `aoex safe end key` then wraps the data keys of this
+    /// node's files anew and ends the old version. No key is ever shown.
+    ///
+    /// A backend is a production system unless its settings say
+    /// `production: false`: there another account approves exactly this
+    /// rotation (the key, the version it starts from, the overlap), and the
+    /// approval covers the end of the old version too. Needs a policy rule
+    /// that names the operation rotate. Recorded in the audit. Exit 0, 1 no
+    /// such key or the backend failed, 2 usage or a backend without a keys
+    /// plane, 3 refused by policy or without four eyes.
     #[command(name = "key")]
     Key {
-        /// The KEK's reference: safe://<backend>/<path>.
+        /// The key's reference: safe://<backend>/<transit mount>/<name>.
         #[arg(value_name = "KEY_REFERENCE")]
         key: String,
+        /// How long the old version still unwraps, in seconds (default: seven days).
+        #[arg(long = "overlap-seconds", value_name = "OVERLAP_SECONDS", default_value_t = safe_keys::DEFAULT_OVERLAP_SECS)]
+        overlap_seconds: u64,
+        /// The approval of exactly this change by another account (`aoex usrm
+        /// request approval --for …` — the dry run prints the line); empty =
+        /// none. Used once.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
+        approval: String,
         /// Why — recorded in the audit; empty = no reason recorded.
         #[arg(long, value_name = "REASON", default_value = "")]
         reason: String,
         /// A change reference (empty = none).
         #[arg(long)]
         ticket: Option<String>,
-        /// true = a DRY RUN: what the rotation would do and whether it
-        /// would be allowed; nothing changes.
+        /// true = a DRY RUN: what the rotation would do, whether it would be
+        /// allowed and the approval it needs; nothing changes.
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,

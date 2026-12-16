@@ -1,0 +1,72 @@
+# AO workflow — scenario: key-rotation
+#
+# THE LIFE OF A KEY-ENCRYPTION KEY through the command line, against the
+# stand-in OpenBao of specs/example/fixtures/openbao-stand-in.py on the
+# loopback (the same against a real OpenBao: the scenario openbao-keys-live).
+# create key makes it once; rotate key on a production backend is refused
+# without the approval of another account and by one that nobody granted; a
+# lab backend (production: false) rotates alone; a data key wrapped before
+# the rotation opens in the overlap and no more after its end; in the
+# overlap `end key` ends nothing (exit 1); after it the old version is ended. No data key (plain or wrapped) that the stand-in gave
+# out and no token lies in any file of AO_DATA, the configuration or the
+# captured output: the values themselves are searched, after a control that
+# the search finds a planted one.
+name: key-rotation
+description: |-
+  Scenario: create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend.
+runner: shell
+kinds: [cli, failure]
+variables:
+  WORK: ''   # the scratch for captures. Required.
+  REPO: ''   # this checkout (the stand-in lies in it). The case runner exports it.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey-fake
+tasks:
+- name: a-scratch-estate-and-the-stand-in
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    command -v python3 >/dev/null || { echo "no python3 — the stand-in OpenBao cannot run — SKIP"; exit 77; };
+    mkdir -p "${WORK}/bao" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    ( umask 077; python3 -c 'import secrets; print("tok-" + secrets.token_hex(16))' > "${WORK}/bao/token" );
+    { setsid python3 "${REPO}/specs/example/fixtures/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/bao/url" && break; sleep 0.2; done; test -s "${WORK}/bao/url";
+    printf '%s\n' 'import json, pathlib, sys, urllib.error, urllib.request' 'bao, do = pathlib.Path(sys.argv[1]), sys.argv[2]' 'kept = bao / "wrapped"' 'body = {} if do == "datakey/plaintext" else {"ciphertext": kept.read_text()}' 'ask = urllib.request.Request((bao / "url").read_text().strip() + "/v1/kek/acme/" + do + "/r10y", json.dumps(body).encode(), {"X-Vault-Token": (bao / "token").read_text().strip()}, method="POST")' 'try: got = json.load(urllib.request.urlopen(ask))["data"]' 'except urllib.error.HTTPError as e: sys.exit("refused: %d" % e.code)' 'if "ciphertext" in got: kept.write_text(got["ciphertext"])' > "${WORK}/app.py";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' "    address: $(cat "${WORK}/bao/url")" "    token_file: ${WORK}/bao/token" '  lab:' '    kind: bao' '    production: false' "    address: $(cat "${WORK}/bao/url")" "    token_file: ${WORK}/bao/token" > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n' 'policy:' '  - refs: "safe://*/kek/acme/*"' '    operations: [create-key, rotate, list]' > "${AO_HOME}/config/safe/policy.yaml"
+- name: create-and-rotate
+  depends_on: [a-scratch-estate-and-the-stand-in]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; LAB=safe://lab/kek/acme/r10y; PROD=safe://bao/kek/acme/r10y;
+    keys() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]))["keys"].get("kek/acme/r10y"); print("%s/%s" % (k["oldest_usable"], k["latest"]) if k else "none")' "${WORK}/bao/state.json"; };
+    aoex safe create key $LAB --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = none;
+    aoex safe create key $LAB | grep -q 'version 1'; test "$(keys)" = 1/1;
+    python3 "${WORK}/app.py" "${WORK}/bao" datakey/plaintext; test -s "${WORK}/bao/material";
+    rc=0; aoex safe create key $LAB 2> "${WORK}/again.err" || rc=$?; test "$rc" -eq 1; grep -q 'exists already' "${WORK}/again.err";
+    rc=0; aoex safe create key safe://lab/kek/other/x 2> "${WORK}/norule.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows' "${WORK}/norule.err";
+    rc=0; aoex safe rotate key $PROD 2> "${WORK}/eyes.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes.err"; grep -q 'aoex usrm request approval --for' "${WORK}/eyes.err";
+    rc=0; aoex safe rotate key $PROD --changes-approval ap-nobody 2> "${WORK}/eyes2.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes2.err"; test "$(keys)" = 1/1;
+    aoex safe rotate key $LAB --overlap-seconds 3 --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = 1/1;
+    aoex safe rotate key $LAB --overlap-seconds 3 | grep -q 'version 2 is in use; version 1 unwraps until'; test "$(keys)" = 1/2;
+    aoex safe show key $LAB > "${WORK}/show.txt"; grep -q 'version 1 .*overlap' "${WORK}/show.txt"; grep -q 'version 2 .*in use' "${WORK}/show.txt"
+- name: the-old-version-ends-after-the-overlap
+  depends_on: [create-and-rotate]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; LAB=safe://lab/kek/acme/r10y;
+    keys() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]))["keys"]["kek/acme/r10y"]; print("%s/%s" % (k["oldest_usable"], k["latest"]))' "${WORK}/bao/state.json"; };
+    rc=0; aoex safe end key $LAB > "${WORK}/early.txt" 2>&1 || rc=$?; test "$rc" -eq 1; grep -q 'the overlap runs until' "${WORK}/early.txt"; test "$(keys)" = 1/2;
+    python3 "${WORK}/app.py" "${WORK}/bao" decrypt;
+    sleep 4; aoex safe end key $LAB --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = 1/2;
+    aoex safe end key | grep -q 'the versions before 2 ended'; test "$(keys)" = 2/2;
+    aoex safe end key $LAB | grep -q 'nothing to end';
+    rc=0; python3 "${WORK}/app.py" "${WORK}/bao" decrypt 2> "${WORK}/ended.err" || rc=$?; test "$rc" -eq 1; grep -q 'refused: 400' "${WORK}/ended.err";
+    test -s "${WORK}/bao/material"; cat "${WORK}/bao/material" "${WORK}/bao/token" > "${WORK}/bao/never-in-a-file"; mkdir "${WORK}/control"; head -1 "${WORK}/bao/material" > "${WORK}/control/planted";
+    leak() { a=0; grep -rlF -f "${WORK}/bao/never-in-a-file" "$@" || a=$?; b=0; grep -rlE 'vault:[v][0-9]' "$@" || b=$?; test "$a" -ne 1 || test "$b" -ne 1; };
+    leak "${WORK}/control" >/dev/null || exit 1;
+    if leak "${AO_DATA}" "${AO_HOME}" "${WORK}"/*.txt "${WORK}"/*.err; then echo "key material or the token lies in the files above"; exit 1; fi;
+    aoex safe list events "safe://*/kek/*" | grep -q 'rotate';
+    kill "$(cat "${WORK}/bao/pid")"

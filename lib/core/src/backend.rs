@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use crate::context::AccessContext;
 use crate::error::{Result, SafeError};
 use crate::reference::{KeyRef, SecretRef};
-use crate::secret::{Checkout, Dek, KeyVersion, Lease, LeaseId, LeaseKind, LeaseTerm, Secret, SecretVersion, SessionLease, WrappedDek};
+use crate::secret::{Checkout, Dek, KeyState, KeyVersion, Lease, LeaseId, LeaseKind, LeaseTerm, Secret, SecretVersion, SessionLease, WrappedDek};
 
 /// Every operation of both planes — the words of the policy's `operations`
 /// and of the audit.
@@ -32,6 +32,8 @@ pub enum Operation {
     Revoke,
     Checkout,
     Checkin,
+    /// make a key-encryption key in its backend
+    CreateKey,
     GenerateDek,
     Unwrap,
     Rotate,
@@ -50,6 +52,7 @@ impl Operation {
         Operation::Revoke,
         Operation::Checkout,
         Operation::Checkin,
+        Operation::CreateKey,
         Operation::GenerateDek,
         Operation::Unwrap,
         Operation::Rotate,
@@ -68,6 +71,7 @@ impl Operation {
             Operation::Revoke => "revoke",
             Operation::Checkout => "checkout",
             Operation::Checkin => "checkin",
+            Operation::CreateKey => "create-key",
             Operation::GenerateDek => "generate-dek",
             Operation::Unwrap => "unwrap",
             Operation::Rotate => "rotate",
@@ -89,12 +93,12 @@ impl Operation {
 
     /// Does it change or destroy key material — named explicitly in a rule, never by default?
     pub fn destructive(self) -> bool {
-        matches!(self, Operation::Rotate | Operation::Destroy | Operation::Store)
+        matches!(self, Operation::CreateKey | Operation::Rotate | Operation::Destroy | Operation::Store)
     }
 
     /// The keys plane's operations.
     pub fn keys_plane(self) -> bool {
-        matches!(self, Operation::GenerateDek | Operation::Unwrap | Operation::Rotate | Operation::Rewrap | Operation::Destroy)
+        matches!(self, Operation::CreateKey | Operation::GenerateDek | Operation::Unwrap | Operation::Rotate | Operation::Rewrap | Operation::Destroy)
     }
 }
 
@@ -262,12 +266,29 @@ pub trait KeyBackend: Send + Sync {
         let _ = kek;
         Err(SafeError::NotSupported { backend: self.id().to_string(), kind: self.kind().to_string(), operation: "versions".into(), detail: String::new() })
     }
+    /// Make a KEK: a new key of the backend that never leaves it. An existing
+    /// one is refused, never replaced.
+    async fn create(&self, _kek: &KeyRef, _ctx: &AccessContext) -> Result<KeyVersion> {
+        Err(unsupported(self.id(), self.kind(), Operation::CreateKey))
+    }
+    /// The versions of a KEK and which of them still unwrap — metadata only.
+    async fn state(&self, _kek: &KeyRef, _ctx: &AccessContext) -> Result<KeyState> {
+        Err(SafeError::NotSupported { backend: self.id().to_string(), kind: self.kind().to_string(), operation: "versions".into(), detail: String::new() })
+    }
     async fn rotate(&self, _kek: &KeyRef, _ctx: &AccessContext) -> Result<KeyVersion> {
         Err(unsupported(self.id(), self.kind(), Operation::Rotate))
     }
     async fn rewrap(&self, _w: &WrappedDek, _ctx: &AccessContext) -> Result<WrappedDek> {
         Err(unsupported(self.id(), self.kind(), Operation::Rewrap))
     }
+    /// END every version before `first`: they unwrap nothing any more and
+    /// wrap nothing. Their key material stays in the backend (an operator of
+    /// the backend can put them back) until [`KeyBackend::destroy`].
+    async fn end_before(&self, _kek: &KeyRef, _first: KeyVersion, _ctx: &AccessContext) -> Result<()> {
+        Err(unsupported(self.id(), self.kind(), Operation::Rotate))
+    }
+    /// DESTROY the key material of `version` and every one before it — for
+    /// good. Only ended versions.
     async fn destroy(&self, _kek: &KeyRef, _version: KeyVersion, _ctx: &AccessContext) -> Result<()> {
         Err(unsupported(self.id(), self.kind(), Operation::Destroy))
     }

@@ -2,7 +2,7 @@
 name = "aoex-safe"
 version = "1.0.0"
 edition = "2021"
-description = "aoex safe — secrets and keys by reference: test ref, check access, show capabilities, render manifest, set secret, list secrets, show secret, the lease tracker (list leases, renew leases, revoke lease), rotate key (dry run), list events"
+description = "aoex safe — secrets and keys by reference: test ref, check access, show capabilities, render manifest, set secret, list secrets, show secret, the lease tracker (list leases, renew leases, revoke lease), the keys plane (create, show, rotate, end key), envelope encryption (encrypt file, decrypt file), list events"
 license = "MPL-2.0"
 publish = false
 
@@ -23,6 +23,8 @@ safe-drv-file.workspace = true
 safe-drv-prvd.workspace = true
 safe-drv-bao.workspace = true
 safe-lease.workspace = true
+safe-keys.workspace = true
+safe-envelope.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
