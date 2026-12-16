@@ -146,8 +146,8 @@ chmod 0600 "$AO_DATA/ao/users.toml"
 # the values a check looks for anywhere (never to be found)
 VALUES=(mv-e2e-openai-host mv-e2e-anthropic-ann mv-e2e-confluence-token mv-e2e-wikijs-key mv-e2e-openbao-secret-id mv-e2e-pve-value mv-e2e-loader-value mv-e2e-h1-value mv-e2e-prot-h2-value mv-e2e-idp-value "$SVC_KEY" "$(cat "$AO_DATA/ctpl/jwt.secret")" "$(base64 -w0 < "$AO_DATA/ao/session.key")" "$(base64 -w0 < "$AO_DATA/ao/access.key")")
 # the tree as it was, byte for byte
-# the access log grows with every checked call: a log, not a moved file
-snapshot() { ( cd "$WORK" && find appl data -path data/state -prune -o -path appl/config/safe -prune -o -path data/ao/access.jsonl -o -type f -print0 | sort -z | xargs -0 sha256sum ); }
+# (data/ao/access.jsonl: the access log — each resolver call a consumer makes is one line there, micro commands)
+snapshot() { ( cd "$WORK" && find appl data -path data/state -prune -o -path appl/config/safe -prune -o -path data/ao/access.jsonl -prune -o -type f -print0 | sort -z | xargs -0 sha256sum ); }
 snapshot > "$WORK/out/before.sum"
 
 # the consumer of a wfen credential is a stand-in (the engine's own check
