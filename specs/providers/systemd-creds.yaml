@@ -13,7 +13,7 @@ vendor: the systemd project
 what: "systemd's credential encryption (a key derived from the host key) — the development driver keeps a secret as an encrypted file; refused in production builds"
 class: secrets
 version: 0.1.0
-state: partial
+state: live
 licence: MPL-2.0
 requires:
   tools: [systemd-creds]
@@ -24,5 +24,5 @@ contributes:
     load: builtin
     crate: safe-drv-file
     operations: [get, store]
-    state: partial
-    note: "lib/drv-file: safe://<id>/<path>#<field> is <dir>/<path>/<field>.cred, encrypted by `systemd-creds --user` (systemd ≥ 256; as root the host key), the value on stdin and stdout only, each credential bound to its reference by an embedded name; TPM2 binding is not used. The round trip is a unit test and the examples set-secret and test-ref-safe — both skip where systemd-creds --user is not available; debug builds only"
+    state: live
+    note: "lib/drv-file: safe://<id>/<path>#<field> is <dir>/<path>/<field>.cred, encrypted by `systemd-creds --user` (systemd ≥ 256; as root the host key), the value on stdin and stdout only, each credential bound to its reference by an embedded name; TPM2 binding is not used. The round trip is a unit test and the examples set-secret and test-ref-safe — both skip where systemd-creds --user is not available; debug builds only. LIVE (ao01, 2026-12-17): systemd 257 (RHEL 10) — scenario dev-secret stores from stdin, reads it back without showing it, systemd-creds itself opens the file the driver wrote, the same file moved to another reference is refused, the audit chained and free of the value"
