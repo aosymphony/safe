@@ -39,7 +39,7 @@ tasks:
     port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); echo "http://127.0.0.1:$port" > "${WORK}/vault/url";
     { setsid env HOME="${WORK}/vault" VAULT_DEV_ROOT_TOKEN_ID="$(cat "${WORK}/vault/root")" "${VAULT}" server -dev -dev-no-store-token -dev-listen-address="127.0.0.1:$port" > "${WORK}/vault/log" 2>&1 < /dev/null & echo $! > "${WORK}/vault/pid"; };
     ok=no; for i in $(seq 60); do aoex util fetch url --url "http://127.0.0.1:$port/v1/sys/health" --print none 2> /dev/null && ok=yes && break; sleep 0.5; done; test "$ok" = yes;
-    python3 "${_here}/fixtures/vault-live/vault.py" seed "${WORK}/vault"
+    python3 "${SUITE_DIR}/fixtures/vault-live/vault.py" seed "${WORK}/vault"
 - name: the-owners-policy-applied
   depends_on: [the-vault]
   command: >-
@@ -49,7 +49,7 @@ tasks:
     printf 'policy:\n  - refs: "safe://hv/app/*"\n    operations: [probe]\n' > "$o/appl/config/safe/policy.yaml";
     printf 'policy:\n  - refs: "safe://hv/app/*"\n    operations: [probe]\n  - refs: "safe://hv/closed/*"\n    operations: [probe]\n' > "${AO_SAFE_CONFIG_DIR}/policy.yaml";
     env HOME="$o/home" AO_HOME="$o/appl" AO_DATA="$o/data" AO_SAFE_CONFIG_DIR="$o/appl/config/safe" AO_CONNECTIONS_DIR="$o/appl/config/connections" aoex safe render manifest --backend hv --json > "${WORK}/manifest.json";
-    python3 "${_here}/fixtures/vault-live/vault.py" apply "${WORK}"
+    python3 "${SUITE_DIR}/fixtures/vault-live/vault.py" apply "${WORK}"
 - name: read-under-the-rendered-policy
   depends_on: [the-owners-policy-applied]
   command: >-
