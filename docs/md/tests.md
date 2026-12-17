@@ -57,7 +57,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `decrypt file` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `decrypt file` | unit | `aoex-safe` `what_the_policy_refuses_writes_nothing_and_is_recorded` | test | what the policy refuses writes nothing and is recorded |
 | `decrypt file` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
-| `delete policy` | — | — | — | not tested yet |
+| `delete policy` | — | — | — | excluded by the test plan |
 | `docs` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `docs` | unit | `aoex-safe` `the_checkout_documents_are_listed_and_read` | test | the checkout documents are listed and read |
 | `docs` | unit | `aoex-safe` `about_docs_dirs` | test | about docs dirs |
@@ -194,12 +194,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `delete policy` | cli | every command |
-| `delete policy` | unit | a spec command of a family with Rust crates |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
@@ -209,6 +204,7 @@ None.
 
 | command | reason |
 |---|---|
+| `delete policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 
