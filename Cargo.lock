@@ -126,6 +126,8 @@ dependencies = [
  "safe-drv-bao",
  "safe-drv-file",
  "safe-drv-prvd",
+ "safe-envelope",
+ "safe-keys",
  "safe-lease",
  "safe-policy",
  "serde",
@@ -1297,6 +1299,8 @@ name = "safe-drv-bao"
 version = "1.0.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
+ "fndn-crypto",
  "fndn-tls",
  "pollster",
  "rustls-pki-types",
@@ -1331,6 +1335,33 @@ dependencies = [
  "safe-core",
  "tempfile",
  "zeroize",
+]
+
+[[package]]
+name = "safe-envelope"
+version = "1.0.0"
+dependencies = [
+ "fndn-crypto",
+ "safe-core",
+ "safe-keys",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "safe-keys"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "fndn-crypto",
+ "pollster",
+ "safe-core",
+ "safe-drv-bao",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
