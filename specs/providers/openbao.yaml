@@ -4,8 +4,8 @@
 # estate put behind the backend).
 # The secrets plane of the driver safe-drv-bao is built and proven against an
 # OpenBao 2.7.3 in a container (specs/test/e2e/openbao-e2e.sh); its keys plane
-# (Transit) is not built; the manifest is rendered, never applied. The part as
-# a whole is therefore `partial`. No OpenBao runs on the nodes: where it runs
+# (Transit) and the policies `aoex safe render manifest` writes are proven
+# against the same OpenBao (openbao-keys-e2e.sh, openbao-e2e.sh). No OpenBao runs on the nodes: where it runs
 # and who holds its unseal keys is the estate's decision.
 # Checked by `aoex prvd check`. `version` is this PART's own version; `state`
 # is the maturity of the code — live = proven against the product, partial =
@@ -17,7 +17,7 @@ vendor: the OpenBao project (Linux Foundation)
 what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 secrets read, written, listed and versioned and dynamic database credentials leased through its HTTP API (token or AppRole login, namespaces, TLS against a named CA), their leases tracked, renewed and revoked; the policies AO needs in it rendered from AO's access policy; Transit keys declared, not built"
 class: secrets
 version: 0.2.0
-state: partial
+state: live
 licence: MPL-2.0
 docs: [docs/md/drivers.md, docs/md/leases.md]
 # how the estate gets it (provider-concept §2.1f): a development server AO
@@ -39,8 +39,8 @@ contributes:
     load: builtin
     crate: aoex-safe
     operations: [render]
-    state: partial
-    note: "cli/src/ops.rs render manifest: for a backend of kind bao, `openbao_policies` per principal (paths as AO references them — a KV v2 mount inserts /data/, a + is one segment — with the capabilities each operation needs, and sys/leases/renew, sys/leases/revoke, auth/token/renew-accessor, auth/token/revoke-accessor for a principal that takes dynamic credentials) derived from policy.yaml — unit-tested and shown by the example of the manifest; never applied by AO, and the live test of the keys plane applies this rendering as the owner would; the live test of the secrets plane writes its policy by hand"
+    state: live
+    note: "cli/src/ops.rs render manifest: for a backend of kind bao, `openbao_policies` per principal — a KV version 2 reference as the driver calls it (<mount>/data/… for the value, <mount>/metadata/… for names and versions; a + is one segment), a dynamic credential's path, the transit paths of a key, and sys/leases/renew, sys/leases/revoke, auth/token/renew-accessor, auth/token/revoke-accessor for a principal that takes dynamic credentials — derived from policy.yaml, a rule for every backend (safe://*/…) included. Never applied by AO: the owner applies it. LIVE (ao01, 2026-12-17): OpenBao 2.7.3 (quay.io/openbao/openbao) in a container — the secrets plane (scenario openbao-live: KV v2 written, listed, versioned, a dynamic PostgreSQL account leased, renewed, revoked, an accessor revoked) and the keys plane (scenario openbao-keys-live) run under exactly the policies this command rendered"
   - point: safe.key-backend@1
     name: bao
     load: builtin

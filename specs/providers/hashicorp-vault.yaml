@@ -2,8 +2,8 @@
 # §2.3): what safe does with the outside system for ITS purpose (AO holds
 # references, never secrets — a reference is resolved through the product the
 # estate put behind the backend).
-# Proven against a stand-in KV v2 vault on the loopback only
-# (specs/example/fixtures/vault-stand-in.py) — no HashiCorp Vault was asked.
+# Proven against HashiCorp Vault 2.2.2 (the publisher's release binary, a
+# development server of the case on the loopback): scenario vault-kv-live.
 # Checked by `aoex prvd check`. `version` is this PART's own version; `state`
 # is the maturity of the code — live = proven against the product, partial =
 # built and proven against a stand-in or by unit tests only, stub = code not
@@ -14,7 +14,7 @@ vendor: HashiCorp (IBM)
 what: "the secrets manager — a static secret of its KV v2 store read through a prvd vault connection; the policies AO needs in it rendered from AO's access policy"
 class: secrets
 version: 0.1.0
-state: partial
+state: live
 licence: MPL-2.0
 connections: [vault]
 docs: [docs/md/drivers.md, docs/md/references.md]
@@ -24,12 +24,12 @@ contributes:
     load: builtin
     crate: safe-drv-prvd
     operations: [get]
-    state: partial
-    note: "lib/drv-prvd: a `vault:<connection>/<path>#<field>` reference (or safe://<connection>/… where a prvd vault connection of that name exists) is read by running `aoex-prvd secret read`, the value taken from its stdout — static credentials only, no lease. Stand-in: the example test-ref-vault reads through a prvd vault connection from a stand-in KV v2 vault on 127.0.0.1 and shows a missing field and a missing path; a unit test runs a stand-in aoex-prvd"
+    state: live
+    note: "lib/drv-prvd: a `vault:<connection>/<path>#<field>` reference (or safe://<connection>/… where a prvd vault connection of that name exists) is read by running `aoex-prvd secret read`, the value taken from its stdout — static credentials only, no lease. The example test-ref-vault shows it against a stand-in KV v2 vault. LIVE (ao01, 2026-12-17): HashiCorp Vault 2.2.2 (releases.hashicorp.com, a development server on the loopback), scenario vault-kv-live — read in both forms under a token of the rendered policy alone; a missing field, a missing path and a path Vault refuses (403) are exit 1"
   - point: safe.manifest@1
     name: vault-kv
     load: builtin
     crate: aoex-safe
     operations: [render]
-    state: partial
-    note: "cli/src/ops.rs render manifest: for a backend of kind vault-kv, the policies per principal (path + capabilities) derived from policy.yaml — unit-tested; never applied by AO"
+    state: live
+    note: "cli/src/ops.rs render manifest: for a backend of kind vault-kv, the policies per principal derived from policy.yaml — the path the connection reads (<kv_mount>/data/<path>, kv_mount from the prvd vault connection, default secret) with read; never applied by AO. LIVE (ao01, 2026-12-17): HashiCorp Vault 2.2.2, scenario vault-kv-live — the owner applies the rendered policy, a token of it alone reads what AO's policy allows and Vault refuses the rest"
