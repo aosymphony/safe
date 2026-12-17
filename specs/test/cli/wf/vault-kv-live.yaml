@@ -1,0 +1,73 @@
+# AO workflow — scenario: vault-kv-live
+#
+# A vault: REFERENCE READ FROM A REAL HASHICORP VAULT through a prvd vault
+# connection, under the policy `aoex safe render manifest` writes:
+# - the vault binary (VAULT, the publisher's release) runs a development
+#   server of this case on a loopback port (its root token random, no token
+#   file in a home), with a KV version 2 secret under secret/app/db and one
+#   under secret/closed/x;
+# - the owner's manifest (AO's policy without the rule AO allows and Vault is
+#   meant to refuse) is rendered and applied as a Vault policy, and a token of
+#   that policy alone is the connection's token;
+# - `aoex safe test ref`: readable in both forms (vault: and safe://), a
+#   missing field and a missing path are the vault's own answer, and a path
+#   AO allows but the rendered policy does not is refused by Vault (exit 1).
+# SKIP (77) without VAULT.
+name: vault-kv-live
+description: |-
+  Scenario (live): a vault: reference read through a prvd vault connection from a real HashiCorp Vault (a development server of the case), under the Vault policy aoex safe render manifest writes; a field, a path and a refused path; SKIPs without the vault binary.
+runner: shell
+variables:
+  VAULT: ''   # the vault binary. Required to run.
+  WORK: ''    # the scratch. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: journey
+audience: live
+tasks:
+- name: the-vault
+  command: >-
+    test -n "${VAULT}" -a -x "${VAULT}" || { echo "SKIP: VAULT names no vault binary"; exit 77; };
+    set -e; umask 077; mkdir -p "${WORK}/vault" "${HOME}" "${AO_DATA}" "${AO_SAFE_CONFIG_DIR}" "${AO_CONNECTIONS_DIR}/vault";
+    aoex util create token --bytes 16 > "${WORK}/vault/root";
+    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'); echo "http://127.0.0.1:$port" > "${WORK}/vault/url";
+    { setsid env HOME="${WORK}/vault" VAULT_DEV_ROOT_TOKEN_ID="$(cat "${WORK}/vault/root")" "${VAULT}" server -dev -dev-no-store-token -dev-listen-address="127.0.0.1:$port" > "${WORK}/vault/log" 2>&1 < /dev/null & echo $! > "${WORK}/vault/pid"; };
+    ok=no; for i in $(seq 60); do aoex util fetch url --url "http://127.0.0.1:$port/v1/sys/health" --print none 2> /dev/null && ok=yes && break; sleep 0.5; done; test "$ok" = yes;
+    python3 "${_here}/fixtures/vault-live/vault.py" seed "${WORK}/vault"
+- name: the-owners-policy-applied
+  depends_on: [the-vault]
+  command: >-
+    set -e; umask 077; o="${WORK}/owner"; mkdir -p "$o/appl/config/safe" "$o/appl/config/connections/vault" "$o/data" "$o/home";
+    printf 'address: %s\nkv_mount: secret\nauth: token\ntoken_file: %s\n' "$(cat "${WORK}/vault/url")" "${WORK}/vault/limited" > "${AO_CONNECTIONS_DIR}/vault/hv.yaml";
+    cp "${AO_CONNECTIONS_DIR}/vault/hv.yaml" "$o/appl/config/connections/vault/hv.yaml";
+    printf 'policy:\n  - refs: "safe://hv/app/*"\n    operations: [probe]\n' > "$o/appl/config/safe/policy.yaml";
+    printf 'policy:\n  - refs: "safe://hv/app/*"\n    operations: [probe]\n  - refs: "safe://hv/closed/*"\n    operations: [probe]\n' > "${AO_SAFE_CONFIG_DIR}/policy.yaml";
+    env HOME="$o/home" AO_HOME="$o/appl" AO_DATA="$o/data" AO_SAFE_CONFIG_DIR="$o/appl/config/safe" AO_CONNECTIONS_DIR="$o/appl/config/connections" aoex safe render manifest --backend hv --json > "${WORK}/manifest.json";
+    python3 "${_here}/fixtures/vault-live/vault.py" apply "${WORK}"
+- name: read-under-the-rendered-policy
+  depends_on: [the-owners-policy-applied]
+  command: >-
+    aoex safe test ref 'vault:hv/app/db#password' > "${WORK}/t1.txt" 2>&1 && grep -q '^result  *readable' "${WORK}/t1.txt" && grep -q '^backend  *hv (vault-kv, vault connection)' "${WORK}/t1.txt"
+    && aoex safe test ref 'safe://hv/app/db#username' > "${WORK}/t2.txt" 2>&1 && grep -q '^result  *readable' "${WORK}/t2.txt"
+    && ! grep -q "$(cat "${WORK}/vault/value")" "${WORK}/t1.txt" "${WORK}/t2.txt"
+- name: refusals
+  depends_on: [read-under-the-rendered-policy]
+  command: >-
+    set -e; refused() { rc=0; aoex safe test ref "$3" > "${WORK}/$1.txt" 2>&1 || rc=$?; test "$rc" = 1 || { cat "${WORK}/$1.txt"; exit 1; }; grep -qi "$2" "${WORK}/$1.txt" || { cat "${WORK}/$1.txt"; exit 1; }; };
+    refused no-field 'has no field' 'vault:hv/app/db#serial';
+    refused no-path '404' 'vault:hv/app/none#password';
+    refused vault-refuses '403' 'vault:hv/closed/x#password'
+- name: teardown
+  command: >-
+    if test -s "${WORK}/vault/pid"; then kill "$(cat "${WORK}/vault/pid")" 2> /dev/null; fi; true
+edges:
+- {from: the-vault, to: teardown, condition: always}
+- {from: the-owners-policy-applied, to: teardown, condition: always}
+- {from: read-under-the-rendered-policy, to: teardown, condition: always}
+- {from: refusals, to: teardown, condition: always}

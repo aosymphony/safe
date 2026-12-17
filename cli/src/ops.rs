@@ -497,6 +497,15 @@ fn kv2_paths(op: Operation, path: &str) -> Vec<(String, &'static [&'static str])
     }
 }
 
+/// The KV mount of a prvd vault connection (`kv_mount`, default `secret`).
+fn vault_kv_mount(backends: &safe_core::config::Backends, id: &str) -> String {
+    backends.connections.as_ref()
+        .and_then(|c| ["yaml", "yml"].iter().find_map(|x| std::fs::read_to_string(c.join("vault").join(format!("{id}.{x}"))).ok()))
+        .and_then(|t| serde_yaml::from_str::<serde_yaml::Value>(&t).ok())
+        .and_then(|v| v.get("kv_mount").and_then(|m| m.as_str()).map(|m| m.trim_matches('/').to_string()))
+        .unwrap_or_else(|| "secret".into())
+}
+
 /// A dynamic credential: `<mount>/creds/<role>` (the driver's only other
 /// target of a mount beside KV version 2 and the key mounts).
 fn names_dynamic(path: &str) -> bool {
@@ -612,7 +621,17 @@ fn manifest_doc(env: &Env, only: Option<&str>) -> R<(Value, bool)> {
                     }
                     continue;
                 }
-                if kind == "bao" && !names_dynamic(path) {
+                if kind == "vault-kv" {
+                    // a prvd vault connection reads `<kv_mount>/data/<path>` (KV version 2), static secrets only
+                    let mount = vault_kv_mount(&backends, backend);
+                    if ops.iter().any(|o| matches!(o, Operation::Get | Operation::Probe | Operation::Checkout | Operation::Lease)) {
+                        let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default()
+                            .entry(bao_path(&format!("{mount}/data/{}", path.trim_matches('/')))).or_default();
+                        if !caps.contains(&"read") {
+                            caps.push("read");
+                        }
+                    }
+                } else if kind == "bao" && !names_dynamic(path) {
                     // KV version 2: the data and metadata paths the driver calls
                     for (kv, needed) in ops.iter().flat_map(|o| kv2_paths(*o, path)) {
                         let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default().entry(bao_path(&kv)).or_default();
@@ -880,6 +899,25 @@ mod command_tests {
         assert_eq!(caps("kv/metadata/ao/*"), Some(serde_json::json!(["read", "list"])), "{out}");
         assert_eq!(caps("database/creds/ao-ro"), Some(serde_json::json!(["read", "update"])), "{out}");
         assert!(caps("sys/leases/revoke").is_some(), "{out}");
+    }
+
+    /// A prvd vault connection reads `<kv_mount>/data/<path>`: the policy says so.
+    #[test]
+    fn the_vault_policy_names_the_kv_mount_of_the_connection() {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = d.path().join("appl/config/safe");
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::create_dir_all(d.path().join("appl/config/connections/vault")).unwrap();
+        std::fs::write(d.path().join("appl/config/connections/vault/hv.yaml"), "address: http://127.0.0.1:8200\nkv_mount: kv\nauth: token\ntoken_env: X\n").unwrap();
+        std::fs::write(cfg.join("backends.yaml"), "backends: {}\n").unwrap();
+        std::fs::write(cfg.join("policy.yaml"), "policy:\n  - refs: \"safe://hv/app/*\"\n    operations: [probe]\n").unwrap();
+        let env = Env { config_dir: cfg, home: Some(d.path().join("appl")), ao_data: d.path().join("data") };
+        let (out, _) = manifest_doc(&env, Some("hv")).unwrap();
+        let b = &out["manifest"]["backends"]["hv"];
+        assert_eq!(b["kind"], "vault-kv", "{out}");
+        let pol = b["openbao_policies"].as_object().unwrap().values().next().unwrap();
+        assert_eq!(pol["paths"][0]["path"], "kv/data/app/*", "{out}");
+        assert_eq!(pol["paths"][0]["capabilities"], serde_json::json!(["read"]), "{out}");
     }
 
     // tests: list events
