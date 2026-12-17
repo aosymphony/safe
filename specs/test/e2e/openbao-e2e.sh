@@ -143,11 +143,11 @@ api_addr     = "$ADDR"
 cluster_addr = "https://127.0.0.1:$CLUSTER_PORT"
 ui           = false
 HCL
-podman run -d --name "$BAO_C" --network host --user 0 --entrypoint bao \
+podman run -d --name "$BAO_C" --memory 512m --network host --user 0 --entrypoint bao \
   -v "$D/conf:/bao/conf:ro,Z" -v "$D/pki:/bao/pki:ro,z" -v "$D/file:/bao/file:Z" \
   "$BAO_IMAGE" server -config=/bao/conf/bao.hcl >/dev/null 2>"$D/out/bao-run.err" || fail "the OpenBao container: $(cat "$D/out/bao-run.err")"
 openssl rand -hex 16 > "$D/keys/pg-password"
-podman run -d --name "$PG_C" --network host -e PGPORT="$PG_PORT" -e POSTGRES_PASSWORD_FILE=/run/pgpw \
+podman run -d --name "$PG_C" --memory 512m --network host -e PGPORT="$PG_PORT" -e POSTGRES_PASSWORD_FILE=/run/pgpw \
   -v "$D/keys/pg-password:/run/pgpw:ro,Z" "$PG_IMAGE" -c listen_addresses=127.0.0.1 >/dev/null 2>"$D/out/pg-run.err" || fail "the PostgreSQL container: $(cat "$D/out/pg-run.err")"
 
 for i in $(seq 100); do api GET sys/seal-status > "$D/out/seal.json" 2>/dev/null && break; sleep 0.3; done
@@ -175,9 +175,30 @@ R="--token-file $ROOT"
 api POST sys/auth/approle $R --data '{"type":"approle"}' >/dev/null || fail "enable approle"
 api POST sys/mounts/kv $R --data '{"type":"kv","options":{"version":"2"}}' >/dev/null || fail "mount kv v2"
 api POST sys/mounts/database $R --data '{"type":"database"}' >/dev/null || fail "mount database"
-cat > "$D/out/policy.json" <<'JSON'
-{"policy": "path \"kv/data/ao/*\" { capabilities = [\"create\", \"read\", \"update\"] }\npath \"kv/metadata/ao/*\" { capabilities = [\"list\", \"read\"] }\npath \"kv/metadata/ao\" { capabilities = [\"list\"] }\npath \"database/creds/ao-ro\" { capabilities = [\"read\"] }\npath \"sys/leases/renew\" { capabilities = [\"update\"] }\npath \"sys/leases/revoke\" { capabilities = [\"update\"] }\npath \"auth/token/revoke-accessor\" { capabilities = [\"update\"] }\npath \"auth/token/renew-accessor\" { capabilities = [\"update\"] }\n"}
-JSON
+# OpenBao's policy is the one `aoex safe render manifest` writes from AO's
+# policy (the rules the owner grants: AO's policy below without the rule that
+# AO allows and OpenBao is meant to refuse) — applied as the owner would
+mkdir -p "$D/owner/appl/config/safe" "$D/owner/data" "$D/owner/home"
+printf 'backends:\n  bao:\n    kind: bao\n    address: %s\n    token_file: %s/keys/token\n' "$ADDR" "$D" > "$D/owner/appl/config/safe/backends.yaml"
+cat > "$D/owner/appl/config/safe/policy.yaml" <<'YAML'
+policy:
+  - refs: "safe://*/kv/ao/*"
+    operations: [probe, store, list]
+  - refs: "safe://bao/kv/ao"
+    operations: [list]
+  - refs: "safe://bao/database/creds/ao-ro"
+    operations: [probe, lease, renew, revoke]
+YAML
+env -u AO_SAFE_CONFIG_DIR -u AO_CONNECTIONS_DIR HOME="$D/owner/home" AO_HOME="$D/owner/appl" AO_DATA="$D/owner/data" "$SAFE" render manifest --backend bao --json > "$D/out/manifest.json" 2> "$D/out/manifest.err" || fail "render manifest: $(cat "$D/out/manifest.err")"
+python3 -I - "$D/out/manifest.json" "$D/out/policy.json" <<'PY' || fail "the manifest's OpenBao policy"
+import json, sys
+pols = json.load(open(sys.argv[1]))["manifest"]["backends"]["bao"]["openbao_policies"]
+assert list(pols) == ["ao-any"], pols
+text = "".join('path "%s" { capabilities = %s }\n' % (p["path"], json.dumps(p["capabilities"])) for p in pols["ao-any"]["paths"])
+for need in ('path "kv/data/ao/*"', 'path "kv/metadata/ao/*"', 'path "kv/metadata/ao"', 'path "database/creds/ao-ro"', 'path "sys/leases/revoke"', 'path "auth/token/revoke-accessor"'):
+    assert need in text, (need, text)
+json.dump({"policy": text}, open(sys.argv[2], "w"))
+PY
 api PUT sys/policies/acl/ao-safe $R --data-file "$D/out/policy.json" >/dev/null || fail "the policy"
 api POST auth/approle/role/ao-safe $R --data '{"token_policies":["ao-safe"],"token_ttl":"10m","token_max_ttl":"30m"}' >/dev/null || fail "the AppRole"
 api GET auth/approle/role/ao-safe/role-id $R --out "$D/keys/role-id.json" || fail "role id"
