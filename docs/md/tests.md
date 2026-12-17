@@ -35,7 +35,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-19 commands; 17 have every test kind their class requires.
+20 commands; 17 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -46,6 +46,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check access` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key as a dry run. |
 | `check access` | unit | `aoex-safe` `check_access_answers_by_the_rule_and_records_nothing` | test | check access answers by the rule and records nothing |
 | `check access` | integration | `aoex-safe` `check_access_answers_the_policy_question` | test | check access answers the policy question |
+| `delete policy` | — | — | — | not tested yet |
 | `docs` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `docs` | unit | `aoex-safe` `the_checkout_documents_are_listed_and_read` | test | the checkout documents are listed and read |
 | `docs` | unit | `aoex-safe` `about_docs_dirs` | test | about docs dirs |
@@ -155,7 +156,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-Every command has every required kind.
+A required kind without a test, and the rule that requires it.
+
+| command | missing | required because |
+|---|---|---|
+| `delete policy` | cli | every command |
+| `delete policy` | unit | a spec command of a family with Rust crates |
 
 ## 4. Called, the result not checked
 
