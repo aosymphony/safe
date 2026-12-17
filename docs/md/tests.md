@@ -13,18 +13,18 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 13 cases in 13 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 4 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 14 cases in 14 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 5 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 4 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 129 |
+| unit tests | `#[test]` in the crates' `src/` | 131 |
 | integration tests | `#[test]` in the crates' `tests/` | 22 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 44 | 20 | 0 |
+| `aoex-safe` | 46 | 20 | 0 |
 | `safe-audit` | 7 | 0 | 0 |
 | `safe-core` | 30 | 0 | 0 |
 | `safe-drv-bao` | 10 | 1 | 0 |
@@ -114,6 +114,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
 | `render manifest` | unit | `aoex-safe` `render_manifest_writes_the_vault_policies_from_the_rules` | test | render manifest writes the vault policies from the rules |
 | `render manifest` | integration | `aoex-safe` `capabilities_and_manifest` | test | capabilities and manifest |
+| `render manifest` | cli, integration | `vault-kv-live` | live-unverified | Scenario (live): a vault: reference read through a prvd vault connection from a real HashiCorp Vault (a development server of the case), under the Vault policy aoex safe render manifest writes |
 | `renew leases` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `renew leases` | unit | `aoex-safe` `renew_leases_dry_run_reports_and_asks_no_backend` | test | renew leases dry run reports and asks no backend |
 | `renew leases` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
@@ -188,6 +189,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `test ref` | integration | 1 more in `aoex-safe` | test | |
 | `test ref` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
+| `test ref` | cli, integration | `vault-kv-live` | live-unverified | Scenario (live): a vault: reference read through a prvd vault connection from a real HashiCorp Vault (a development server of the case), under the Vault policy aoex safe render manifest writes |
 
 ## 3. Not tested yet
 
