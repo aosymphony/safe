@@ -23,5 +23,5 @@ variables:
 tasks:
 - name: file
   command: >-
-    aoex safe decrypt file "${FILE}" --out "${OUTPUT_FILE}" --reason "${REASON}" --dry-run "${DRY_RUN}"
+    aoex safe decrypt file --file "${FILE}" --out "${OUTPUT_FILE}" --reason "${REASON}" --dry-run "${DRY_RUN}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

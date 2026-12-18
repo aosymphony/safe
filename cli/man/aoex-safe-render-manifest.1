@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-safe\-render\-manifest \- Render the manifest: what AO needs inside each backend
 .SH SYNOPSIS
-\fBaoex\-safe\-render\-manifest\fR [\fB\-\-backend\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-safe\-render\-manifest\fR [\fB\-\-backend\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Render the manifest: what AO needs inside each backend.
 .PP
@@ -14,8 +14,18 @@ From the policy: per backend, the path patterns AO uses, which principals use th
 \fB\-\-backend\fR \fI<BACKEND>\fR
 One backend id (default: every backend the policy names)
 .TP
-\fB\-\-json\fR
-JSON instead of YAML
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text (YAML) | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

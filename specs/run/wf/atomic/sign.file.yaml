@@ -24,5 +24,5 @@ variables:
 tasks:
 - name: file
   command: >-
-    aoex safe sign file "${FILE}" --key "${KEY_REFERENCE}" --out "${OUTPUT_FILE}" --reason "${REASON}" --dry-run "${DRY_RUN}"
+    aoex safe sign file --file "${FILE}" --key "${KEY_REFERENCE}" --out "${OUTPUT_FILE}" --reason "${REASON}" --dry-run "${DRY_RUN}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

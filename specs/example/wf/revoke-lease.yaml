@@ -66,17 +66,17 @@ tasks:
   depends_on: [the-stand-in-openbao]
   # one consumer process stands for three jobs: run-a, run-b, run-c
   command: >-
-    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; for j in a b c; do aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id "run-$j" > "${WORK}/hold-$j.txt"; done;
+    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; for j in a b c; do aoex safe test ref --reference safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id "run-$j" > "${WORK}/hold-$j.txt"; done;
     sed -n 's/^lease  *\([0-9a-f]\{16\}\) .*/\1/p' "${WORK}/hold-a.txt" > "${WORK}/short"; aoex util check file --file "${WORK}/short" --min-bytes 1; aoex safe list leases; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 3 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
 - name: a-dry-run-first
   depends_on: [three-jobs-hold-leases]
   command: >-
-    set -e; aoex safe revoke lease "$(cut -c1-8 "${WORK}/short")" --dry-run true > "${WORK}/dry.txt" 2>&1 && aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed — would revoke'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 3 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
+    set -e; aoex safe revoke lease --lease "$(cut -c1-8 "${WORK}/short")" --dry-run true > "${WORK}/dry.txt" 2>&1 && aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed — would revoke'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 3 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
 - name: revoke-lease
   depends_on: [a-dry-run-first]
   # by its short name: the account is gone at OpenBao; the job's login stays until the job goes
   command: >-
-    set -e; aoex safe revoke lease "${LEASE_NAME:-$(cut -c1-8 "${WORK}/short")}" --job-id "${JOB_ID}" --ended "${ENDED}" --reason "${REASON}" --dry-run "${DRY_RUN_FLAG}" > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; grep -q "^revoked  *$(aoex util show file --file "${WORK}/short") " "${WORK}/one.txt"; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 2 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
+    set -e; aoex safe revoke lease --lease "${LEASE_NAME:-$(cut -c1-8 "${WORK}/short")}" --job-id "${JOB_ID}" --ended "${ENDED}" --reason "${REASON}" --dry-run "${DRY_RUN_FLAG}" > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; grep -q "^revoked  *$(aoex util show file --file "${WORK}/short") " "${WORK}/one.txt"; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 2 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 3
 - name: a-jobs-leases
   depends_on: [revoke-lease]
   # the credential and the login that took it
@@ -91,8 +91,8 @@ tasks:
 - name: not-there-nothing-named-refused
   depends_on: [what-an-ended-consumer-left]
   command: >-
-    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref safe://bao/database/creds/fin-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-fin > "${WORK}/fin.txt"; sed -n 's/^lease  *\([0-9a-f]\{16\}\) .*/\1/p' "${WORK}/fin.txt" > "${WORK}/fin";
-    refused() { rc=0; aoex safe revoke lease $4 > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-13s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
+    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref --reference safe://bao/database/creds/fin-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-fin > "${WORK}/fin.txt"; sed -n 's/^lease  *\([0-9a-f]\{16\}\) .*/\1/p' "${WORK}/fin.txt" > "${WORK}/fin";
+    refused() { rc=0; aoex safe revoke lease --lease $4 > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-13s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused not-there     1 'not found' 0000dead;
     refused nothing-named 2 'name the lease' '';
     refused no-rule       3 'refused by policy' "$(aoex util show file --file "${WORK}/fin")";

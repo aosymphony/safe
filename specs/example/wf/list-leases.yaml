@@ -25,7 +25,7 @@ variables:
   STATE: 'open'        # --state: the leases still at their backend; a later step passes all
   NEAR_SECONDS: '300'  # --near-seconds: near expiry at 300 s left or fewer (the dynamic lease here has 60)
   EMIT: 'table'        # --emit: the table; later steps pass gauges and lines
-  JSON: 'false'        # --json: text; a later step shows the JSON
+  JSON: 'false'        # --output json: text; a later step shows the JSON
   WORK: ''             # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -65,17 +65,17 @@ tasks:
   depends_on: [the-stand-in-openbao]
   # test ref --hold-pid: the lease stays, held by the process (the value is dropped as in every test)
   command: >-
-    set -e; aoex safe list leases; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-4711 --job-kind prot.backup | aoex util check text --file - --matches '^(lease|result)'
+    set -e; aoex safe list leases; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref --reference safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-4711 --job-kind prot.backup | aoex util check text --file - --matches '^(lease|result)'
 - name: list-leases
   depends_on: [a-lease-held-by-a-consumer]
   command: >-
-    aoex safe list leases --state "${STATE}" --near-seconds "${NEAR_SECONDS}" --emit "${EMIT}" --json "${JSON}" > "${WORK}/leases.txt" && aoex util show file --file "${WORK}/leases.txt";
+    aoex safe list leases --state "${STATE}" --near-seconds "${NEAR_SECONDS}" --emit "${EMIT}" --output json "${JSON}" > "${WORK}/leases.txt" && aoex util show file --file "${WORK}/leases.txt";
     aoex util check text --file "${WORK}/leases.txt" --matches 'near-expiry  *dynamic .*safe://bao/database/creds/ao-ro .*job run-4711' && aoex util check text --file "${WORK}/leases.txt" --matches 'held  *token .*safe://bao/auth/approle'
 - name: as-json-gauges-and-lines
   depends_on: [list-leases]
   # the feed a monitoring collector reads: counts, and the fewest seconds any open lease has left
   command: >-
-    set -e; aoex safe list leases --json true > "${WORK}/leases.json"; python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["leases"]; print([(x["kind"], x["status"], x["job"]) for x in l]); assert len(l) == 2' "${WORK}/leases.json";
+    set -e; aoex safe list leases --output json > "${WORK}/leases.json"; python3 -c 'import json,sys; l=json.load(open(sys.argv[1]))["leases"]; print([(x["kind"], x["status"], x["job"]) for x in l]); assert len(l) == 2' "${WORK}/leases.json";
     aoex safe list leases --emit gauges > "${WORK}/gauges.json" && aoex util show file --file "${WORK}/gauges.json"; python3 -c 'import json,sys; g=json.load(open(sys.argv[1])); assert (g["safe.leases.held"], g["safe.leases.near_expiry"], g["safe.leases.unrevoked"]) == (2, 1, 0) and 0 < g["safe.lease.seconds_left"] <= 60' "${WORK}/gauges.json";
     aoex safe list leases --emit lines > "${WORK}/lines.txt" && aoex util show file --file "${WORK}/lines.txt"; aoex util check text --file "${WORK}/lines.txt" --matches '^safe_lease_seconds_left,lease=.*,backend=bao,kind=dynamic,status=near-expiry,job=run-4711,'; aoex util check text --file "${WORK}/lines.txt" --matches '^safe_leases_unrevoked value=0i '
 - name: the-consumer-ends-the-alert

@@ -4,12 +4,15 @@
 .SH NAME
 aoex\-safe\-create\-key \- Create a key in its backend, which it never leaves
 .SH SYNOPSIS
-\fBaoex\-safe\-create\-key\fR [\fB\-\-key\-algorithm\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
+\fBaoex\-safe\-create\-key\fR <\fB\-\-key\fR> [\fB\-\-key\-algorithm\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Create a key in its backend, which it never leaves.
 .PP
 A new key of OpenBao\*(Aqs transit engine: not exportable, no plaintext backup. An existing key is refused, never replaced. An aes\-256 key is a key\-encryption key: data keys are wrapped under it (`encrypt file`). A key of another algorithm signs (`sign file`, a certificate request of `aoex cert`); `show key` prints its public key. The key itself is never read, printed or written by AO. Needs a policy rule that names the operation create\-key (four eyes where the rule says `approval: dual`); recorded in the audit. Exit 0, 1 it exists already or the backend failed, 2 a backend without a keys plane, 3 refused.
 .SH OPTIONS
+.TP
+\fB\-\-key\fR \fI<KEY_REFERENCE>\fR
+The key\*(Aqs reference: safe://<backend>/<transit mount>/<name>
 .TP
 \fB\-\-key\-algorithm\fR \fI<KEY_ALGORITHM>\fR [default: aes\-256]
 What the key does: aes\-256 wraps data keys; ec\-p256 (alias ecdsa\-p256), ec\-p384, ed25519, rsa\-2048, rsa\-3072 and rsa\-4096 sign
@@ -58,6 +61,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-<\fIKEY_REFERENCE\fR>
-The key\*(Aqs reference: safe://<backend>/<transit mount>/<name>

@@ -3,8 +3,8 @@
 `aoex safe encrypt file` encrypts a file under a data key of its own; the key-encryption key (KEK) that wraps the data key never leaves its backend.
 
 ```sh
-aoex safe encrypt file report.pdf --key safe://bao/kek/acme/retention-10y   # report.pdf.enc and report.pdf.enc.key
-aoex safe decrypt file report.pdf.enc --out report.pdf
+aoex safe encrypt file --file report.pdf --key safe://bao/kek/acme/retention-10y   # report.pdf.enc and report.pdf.enc.key
+aoex safe decrypt file --file report.pdf.enc --out report.pdf
 ```
 
 ## What comes out

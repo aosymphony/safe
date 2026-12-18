@@ -1141,14 +1141,14 @@ pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(),
 
 /// THE RESOLVER'S READ FOR A FAMILY (a consumer that reads its reference
 /// at each use, through safe's resolver, with no command of its own):
-/// `aoex-safe resolve ref <reference> --family <family>`, this binary, run
+/// `aoex-safe resolve ref --reference <reference> --family <family>`, this binary, run
 /// as the consumer runs it; passes when what it hands over has the value's
 /// fingerprint.
 fn resolver_check(item: &Item, tree: &Tree, family: &str, want: &str) -> Result<(), String> {
     let bin = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
-    let shown = format!("aoex safe resolve ref {} --family {family}", item.reference);
+    let shown = format!("aoex safe resolve ref --reference {} --family {family}", item.reference);
     let out = Command::new(&bin)
-        .args(["resolve", "ref", &item.reference, "--family", family, "--reason", "move secrets: the consumer's read"])
+        .args(["resolve", "ref", "--reference", &item.reference, "--family", family, "--reason", "move secrets: the consumer's read"])
         .env("AO_HOME", &tree.home)
         .env("AO_DATA", &tree.data)
         .env(command_spec::safe_ref::RESOLVING_ENV, "1")

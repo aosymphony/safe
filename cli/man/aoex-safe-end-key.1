@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-safe\-end\-key \- End the old versions of a rotated key once their overlap is over
 .SH SYNOPSIS
-\fBaoex\-safe\-end\-key\fR [\fB\-\-forget\-missing\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIKEY_REFERENCE\fR] 
+\fBaoex\-safe\-end\-key\fR [\fB\-\-key\fR] [\fB\-\-forget\-missing\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 End the old versions of a rotated key once their overlap is over.
 .PP
@@ -12,6 +12,9 @@ First every file of this node that holds a data key wrapped under an older versi
 .PP
 The four\-eyes approval of the rotation covers its end; a rotation made without one needs its own on a production backend. Exit 0, 1 files left behind, the overlap of the named key still running, or the backend failed, 2 usage, 3 refused.
 .SH OPTIONS
+.TP
+\fB\-\-key\fR \fI<KEY_REFERENCE>\fR [default: ]
+The key\*(Aqs reference (empty = every key of this node\*(Aqs ledger)
 .TP
 \fB\-\-forget\-missing\fR [\fI<FORGET_MISSING>\fR] [default: false]
 true = a file of the ledger that is gone no longer holds the old version: only for a file deleted on purpose, never for one moved
@@ -50,6 +53,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-[\fIKEY_REFERENCE\fR] [default: ]
-The key\*(Aqs reference (empty = every key of this node\*(Aqs ledger)

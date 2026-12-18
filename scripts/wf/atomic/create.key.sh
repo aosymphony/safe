@@ -2,7 +2,7 @@
 # create key.sh — standalone shell form of ../../../specs/run/wf/atomic/create.key.yaml.
 # Create a key in its backend, which it never leaves
 # 1 step(s).
-# Required (export as environment variables): KEY
+# Required (export as environment variables): KEY_REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --key-algorithm, --changes-approval, --reason, --ticket, --dry-run,
 # --time-limit, --memory-limit
@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-: "${KEY:?required — set the KEY environment variable}"
+: "${KEY_REFERENCE:?required — set the KEY_REFERENCE environment variable}"
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
@@ -41,6 +41,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: key"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe create key "${KEY}" --key-algorithm "${KEY_ALGORITHM}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe create key --key "${KEY_REFERENCE}" --key-algorithm "${KEY_ALGORITHM}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
 
 log "create key complete."

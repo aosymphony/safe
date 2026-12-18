@@ -12,11 +12,11 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   BACKEND: ''  # One backend id (default: every backend the policy names)
-  JSON: 'false'  # JSON instead of YAML — true | false
+  OUTPUT: 'text'  # text (YAML) | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: manifest
   command: >-
-    aoex safe render manifest --backend "${BACKEND}" --json "${JSON}"
+    aoex safe render manifest --backend "${BACKEND}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

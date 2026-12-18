@@ -43,30 +43,30 @@ tasks:
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; LAB=safe://lab/kek/acme/r10y; PROD=safe://bao/kek/acme/r10y;
     keys() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]))["keys"].get("kek/acme/r10y"); print("%s/%s" % (k["oldest_usable"], k["latest"]) if k else "none")' "${WORK}/bao/state.json"; };
-    aoex safe create key $LAB --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = none;
-    aoex safe create key $LAB | grep -q 'version 1'; test "$(keys)" = 1/1;
+    aoex safe create key --key $LAB --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = none;
+    aoex safe create key --key $LAB | grep -q 'version 1'; test "$(keys)" = 1/1;
     python3 "${WORK}/app.py" "${WORK}/bao" datakey/plaintext; test -s "${WORK}/bao/material";
-    rc=0; aoex safe create key $LAB 2> "${WORK}/again.err" || rc=$?; test "$rc" -eq 1; grep -q 'exists already' "${WORK}/again.err";
-    rc=0; aoex safe create key safe://lab/kek/other/x 2> "${WORK}/norule.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows' "${WORK}/norule.err";
-    rc=0; aoex safe rotate key $PROD 2> "${WORK}/eyes.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes.err"; grep -q 'aoex usrm request approval --for' "${WORK}/eyes.err";
-    rc=0; aoex safe rotate key $PROD --changes-approval ap-nobody 2> "${WORK}/eyes2.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes2.err"; test "$(keys)" = 1/1;
-    aoex safe rotate key $LAB --overlap-seconds 3 --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = 1/1;
-    aoex safe rotate key $LAB --overlap-seconds 3 | grep -q 'version 2 is in use; version 1 unwraps until'; test "$(keys)" = 1/2;
-    aoex safe show key $LAB > "${WORK}/show.txt"; grep -q 'version 1 .*overlap' "${WORK}/show.txt"; grep -q 'version 2 .*in use' "${WORK}/show.txt"
+    rc=0; aoex safe create key --key $LAB 2> "${WORK}/again.err" || rc=$?; test "$rc" -eq 1; grep -q 'exists already' "${WORK}/again.err";
+    rc=0; aoex safe create key --key safe://lab/kek/other/x 2> "${WORK}/norule.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows' "${WORK}/norule.err";
+    rc=0; aoex safe rotate key --key $PROD 2> "${WORK}/eyes.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes.err"; grep -q 'aoex usrm request approval --for' "${WORK}/eyes.err";
+    rc=0; aoex safe rotate key --key $PROD --changes-approval ap-nobody 2> "${WORK}/eyes2.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes2.err"; test "$(keys)" = 1/1;
+    aoex safe rotate key --key $LAB --overlap-seconds 3 --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = 1/1;
+    aoex safe rotate key --key $LAB --overlap-seconds 3 | grep -q 'version 2 is in use; version 1 unwraps until'; test "$(keys)" = 1/2;
+    aoex safe show key --key $LAB > "${WORK}/show.txt"; grep -q 'version 1 .*overlap' "${WORK}/show.txt"; grep -q 'version 2 .*in use' "${WORK}/show.txt"
 - name: the-old-version-ends-after-the-overlap
   depends_on: [create-and-rotate]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; LAB=safe://lab/kek/acme/r10y;
     keys() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]))["keys"]["kek/acme/r10y"]; print("%s/%s" % (k["oldest_usable"], k["latest"]))' "${WORK}/bao/state.json"; };
-    rc=0; aoex safe end key $LAB > "${WORK}/early.txt" 2>&1 || rc=$?; test "$rc" -eq 1; grep -q 'the overlap runs until' "${WORK}/early.txt"; test "$(keys)" = 1/2;
+    rc=0; aoex safe end key --key $LAB > "${WORK}/early.txt" 2>&1 || rc=$?; test "$rc" -eq 1; grep -q 'the overlap runs until' "${WORK}/early.txt"; test "$(keys)" = 1/2;
     python3 "${WORK}/app.py" "${WORK}/bao" decrypt;
-    sleep 4; aoex safe end key $LAB --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = 1/2;
+    sleep 4; aoex safe end key --key $LAB --dry-run | grep -q 'DRY RUN: nothing changed'; test "$(keys)" = 1/2;
     aoex safe end key | grep -q 'the versions before 2 ended'; test "$(keys)" = 2/2;
-    aoex safe end key $LAB | grep -q 'nothing to end';
+    aoex safe end key --key $LAB | grep -q 'nothing to end';
     rc=0; python3 "${WORK}/app.py" "${WORK}/bao" decrypt 2> "${WORK}/ended.err" || rc=$?; test "$rc" -eq 1; grep -q 'refused: 400' "${WORK}/ended.err";
     test -s "${WORK}/bao/material"; cat "${WORK}/bao/material" "${WORK}/bao/token" > "${WORK}/bao/never-in-a-file"; mkdir "${WORK}/control"; head -1 "${WORK}/bao/material" > "${WORK}/control/planted";
     leak() { a=0; grep -rlF -f "${WORK}/bao/never-in-a-file" "$@" || a=$?; b=0; grep -rlE 'vault:[v][0-9]' "$@" || b=$?; test "$a" -ne 1 || test "$b" -ne 1; };
     leak "${WORK}/control" >/dev/null || exit 1;
     if leak "${AO_DATA}" "${AO_HOME}" "${WORK}"/*.txt "${WORK}"/*.err; then echo "key material or the token lies in the files above"; exit 1; fi;
-    aoex safe list events "safe://*/kek/*" | grep -q 'rotate';
+    aoex safe list events --pattern "safe://*/kek/*" | grep -q 'rotate';
     kill "$(cat "${WORK}/bao/pid")"

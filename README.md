@@ -14,23 +14,23 @@
 ## The command
 
 ```
-aoex safe test ref <REFERENCE>                      # parse, find the backend, check the policy, read once — never shown
-aoex safe check access <REFERENCE> --operation OP   # would the policy allow it? which rule, or why not
-aoex safe show capabilities [BACKEND]               # the backends, their drivers, what each can do
+aoex safe test ref --reference <REFERENCE>                      # parse, find the backend, check the policy, read once — never shown
+aoex safe check access --reference <REFERENCE> --operation OP   # would the policy allow it? which rule, or why not
+aoex safe show capabilities --backend [BACKEND]               # the backends, their drivers, what each can do
 aoex safe render manifest [--backend B]             # what AO needs inside each backend (OpenBao policies)
-aoex safe set secret <REFERENCE>                    # store from stdin — the development driver, an OpenBao KV v2 field
-aoex safe list secrets [--check too-open]           # the inventory: every secret AO knows of here — metadata only, never opened
-aoex safe list secrets <REFERENCE>                  # the names below a path — never a value
-aoex safe show secret <REFERENCE>                   # the versions of one secret — never a value
+aoex safe set secret --secret <REFERENCE>                    # store from stdin — the development driver, an OpenBao KV v2 field
+aoex safe list secrets --reference [--check too-open]           # the inventory: every secret AO knows of here — metadata only, never opened
+aoex safe list secrets --reference <REFERENCE>                  # the names below a path — never a value
+aoex safe show secret --secret <REFERENCE>                   # the versions of one secret — never a value
 aoex safe list leases [--emit gauges|lines]         # the leases AO holds: status, time left, consumer; the monitoring feed
 aoex safe renew leases                              # one pass: renew what is held, revoke what an ended consumer left
-aoex safe revoke lease <LEASE_NAME> | --job-id J | --ended   # end a lease at its backend now
-aoex safe create key <KEY_REFERENCE>                # a key-encryption key in OpenBao's transit engine, never exportable
-aoex safe show key <KEY_REFERENCE>                  # its versions, which of them unwrap, its rotations — never a key
-aoex safe rotate key <KEY_REFERENCE>                # a new version; the old one unwraps until the overlap is over (four eyes)
-aoex safe end key [KEY_REFERENCE]                   # the old version ended after its overlap
-aoex safe sign file <FILE> --key <KEY_REFERENCE>    # its signature, made by a key that never leaves OpenBao
-aoex safe list events [PATTERN]                     # the audit, its hash chain checked
+aoex safe revoke lease --lease <LEASE_NAME> | --job-id J | --ended   # end a lease at its backend now
+aoex safe create key --key <KEY_REFERENCE>                # a key-encryption key in OpenBao's transit engine, never exportable
+aoex safe show key --key <KEY_REFERENCE>                  # its versions, which of them unwrap, its rotations — never a key
+aoex safe rotate key --key <KEY_REFERENCE>                # a new version; the old one unwraps until the overlap is over (four eyes)
+aoex safe end key --key [KEY_REFERENCE]                   # the old version ended after its overlap
+aoex safe sign file --file <FILE> --key <KEY_REFERENCE>    # its signature, made by a key that never leaves OpenBao
+aoex safe list events --pattern [PATTERN]                     # the audit, its hash chain checked
 ```
 
 ## Examples

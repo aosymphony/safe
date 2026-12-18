@@ -6,7 +6,7 @@
 # Required (export as environment variables): REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --operation, --principal, --assurance, --job-id, --job-kind,
-# --ticket, --approver, --channel, --break-glass, --json, --time-
+# --ticket, --approver, --channel, --break-glass, --output, --time-
 # limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -25,7 +25,7 @@ TICKET="${TICKET:-}"
 APPROVER="${APPROVER:-}"
 CHANNEL="${CHANNEL:-worker}"
 BREAK_GLASS="${BREAK_GLASS:-false}"
-JSON="${JSON:-false}"
+OUTPUT="${OUTPUT:-text}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -42,7 +42,7 @@ while [ $# -gt 0 ]; do
     --approver) APPROVER="$2"; shift 2 ;;
     --channel) CHANNEL="$2"; shift 2 ;;
     --break-glass) BREAK_GLASS="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
+    --output) OUTPUT="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -53,6 +53,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: access"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${APPROVER}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe check access --reference "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${APPROVER}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --output "${OUTPUT}"
 
 log "check access complete."

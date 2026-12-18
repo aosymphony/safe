@@ -4,12 +4,15 @@
 .SH NAME
 aoex\-safe\-decrypt\-file \- Decrypt a file that `encrypt file` made
 .SH SYNOPSIS
-\fBaoex\-safe\-decrypt\-file\fR <\fB\-\-out\fR> [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIFILE\fR> 
+\fBaoex\-safe\-decrypt\-file\fR <\fB\-\-file\fR> <\fB\-\-out\fR> [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Decrypt a file that `encrypt file` made.
 .PP
 The wrapped data key is read from `<file>.key`, else from the file\*(Aqs own header, and opened by its backend. The plain file appears (mode 0600) only when the whole file was authenticated: a changed or cut one leaves nothing. Runs as a step of a workflow: the policy hands a data key to a worker executing a job (job kind safe.decrypt\-file), never to a command typed by hand. Needs a rule for the operation unwrap; recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a backend without a keys plane, 3 refused.
 .SH OPTIONS
+.TP
+\fB\-\-file\fR \fI<FILE>\fR
+The encrypted file
 .TP
 \fB\-\-out\fR \fI<OUTPUT_FILE>\fR
 The plain file; one that is there is never replaced
@@ -32,6 +35,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-<\fIFILE\fR>
-The encrypted file

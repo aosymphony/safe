@@ -104,11 +104,11 @@ The lease tracker (crate `safe-lease`) records every lease AO takes, renews it w
 |---|---|
 | `aoex safe list leases` | the ledger: status, kind, time left, renewals, reference, consumer |
 | `aoex safe renew leases` | one pass |
-| `aoex safe revoke lease <LEASE_NAME>` | revoke one lease by its short name (a prefix that names one) or its id |
+| `aoex safe revoke lease --lease <LEASE_NAME>` | revoke one lease by its short name (a prefix that names one) or its id |
 | `aoex safe revoke lease --job-id J` | revoke every open lease of a job: the credential and its login |
 | `aoex safe revoke lease --ended` | revoke every lease whose consumer ended |
-| `aoex safe test ref <dynamic reference>` | lease, drop the value, revoke at once |
-| `aoex safe test ref <dynamic reference> --hold-pid P` | lease, drop the value, leave the lease and its login held by process P |
+| `aoex safe test ref --reference <dynamic reference>` | lease, drop the value, revoke at once |
+| `aoex safe test ref --reference <dynamic reference> --hold-pid P` | lease, drop the value, leave the lease and its login held by process P |
 
 - `revoke lease` needs a policy rule that allows `revoke` on the lease's reference; a login's reference is `safe://<backend>/auth/<method>`.
 - The revocation's audit line names who revoked and why (`--reason`).

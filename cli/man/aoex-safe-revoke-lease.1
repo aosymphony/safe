@@ -4,12 +4,15 @@
 .SH NAME
 aoex\-safe\-revoke\-lease \- Revoke a lease at its backend now: one lease, a job\*(Aqs leases, or every lease an ended consumer left
 .SH SYNOPSIS
-\fBaoex\-safe\-revoke\-lease\fR [\fB\-\-job\-id\fR] [\fB\-\-ended\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fILEASE_NAME\fR] 
+\fBaoex\-safe\-revoke\-lease\fR [\fB\-\-lease\fR] [\fB\-\-job\-id\fR] [\fB\-\-ended\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Revoke a lease at its backend now: one lease, a job\*(Aqs leases, or every lease an ended consumer left.
 .PP
 The lease is ended at its backend (a dynamic account is dropped, a token invalidated), its record closed, the revocation written to the audit with who revoked and why. Name the lease by its short name (or its id), or `\-\-job\-id` for every open lease of a job, or `\-\-ended` for every lease whose consumer ended. Needs a policy rule that allows the operation revoke on the lease\*(Aqs reference. A lease the backend no longer knows is closed as gone. Exit 0, 1 no such lease or the backend failed, 2 nothing named, 3 refused by policy.
 .SH OPTIONS
+.TP
+\fB\-\-lease\fR \fI<LEASE_NAME>\fR
+The lease: its short name (a prefix that names one lease), or its id (empty = by \-\-job\-id or \-\-ended)
 .TP
 \fB\-\-job\-id\fR \fI<JOB_ID>\fR
 Every open lease of this job (empty = not by job)
@@ -45,6 +48,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-[\fILEASE_NAME\fR]
-The lease: its short name (a prefix that names one lease), or its id (empty = by \-\-job\-id or \-\-ended)

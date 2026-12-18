@@ -49,13 +49,13 @@ tasks:
   depends_on: [a-scratch-estate]
   # first what it would do, then the signature beside the file
   command: >-
-    set -e; aoex safe create key "${KEY}" --key-algorithm "${KEY_ALGORITHM}"; aoex safe show key "${KEY}" > "${WORK}/key.txt"; aoex util show file --file "${WORK}/key.txt"; aoex util check text --file "${WORK}/key.txt" --contains 'BEGIN PUBLIC KEY';
+    set -e; aoex safe create key --key "${KEY}" --key-algorithm "${KEY_ALGORITHM}"; aoex safe show key --key "${KEY}" > "${WORK}/key.txt"; aoex util show file --file "${WORK}/key.txt"; aoex util check text --file "${WORK}/key.txt" --contains 'BEGIN PUBLIC KEY';
     aoex util write file --file "${WORK}/files/notes" --text 'the release notes';
-    aoex safe sign file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/notes.sig" --exists false;
-    aoex safe sign file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/notes.sig" --min-bytes 64
+    aoex safe sign file --file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/notes.sig" --exists false;
+    aoex safe sign file --file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/notes.sig" --min-bytes 64
 - name: what-is-refused
   depends_on: [sign-file]
   command: >-
-    set -e; rc=0; aoex safe sign file "${WORK}/files/notes" --key "${KEY}" > "${WORK}/there.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/there.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/there.txt" --contains 'is there already';
-    rc=0; aoex safe sign file "${WORK}/files/notes" --key safe://lab/kek/acme/files --out "${WORK}/files/other.sig" > "${WORK}/norule.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/norule.txt"; aoex util check value --value "$rc" --eq 3; aoex util check text --file "${WORK}/norule.txt" --contains 'no rule allows'; aoex util check file --file "${WORK}/files/other.sig" --exists false;
-    aoex safe list events 'safe://lab/transit/*' > "${WORK}/events.txt"; aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'sign'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true
+    set -e; rc=0; aoex safe sign file --file "${WORK}/files/notes" --key "${KEY}" > "${WORK}/there.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/there.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/there.txt" --contains 'is there already';
+    rc=0; aoex safe sign file --file "${WORK}/files/notes" --key safe://lab/kek/acme/files --out "${WORK}/files/other.sig" > "${WORK}/norule.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/norule.txt"; aoex util check value --value "$rc" --eq 3; aoex util check text --file "${WORK}/norule.txt" --contains 'no rule allows'; aoex util check file --file "${WORK}/files/other.sig" --exists false;
+    aoex safe list events --pattern 'safe://lab/transit/*' > "${WORK}/events.txt"; aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'sign'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true

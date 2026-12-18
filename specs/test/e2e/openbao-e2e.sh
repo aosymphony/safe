@@ -189,7 +189,7 @@ policy:
   - refs: "safe://bao/database/creds/ao-ro"
     operations: [probe, lease, renew, revoke]
 YAML
-env -u AO_SAFE_CONFIG_DIR -u AO_CONNECTIONS_DIR HOME="$D/owner/home" AO_HOME="$D/owner/appl" AO_DATA="$D/owner/data" "$SAFE" render manifest --backend bao --json > "$D/out/manifest.json" 2> "$D/out/manifest.err" || fail "render manifest: $(cat "$D/out/manifest.err")"
+env -u AO_SAFE_CONFIG_DIR -u AO_CONNECTIONS_DIR HOME="$D/owner/home" AO_HOME="$D/owner/appl" AO_DATA="$D/owner/data" "$SAFE" render manifest --backend bao --output json > "$D/out/manifest.json" 2> "$D/out/manifest.err" || fail "render manifest: $(cat "$D/out/manifest.err")"
 python3 -I - "$D/out/manifest.json" "$D/out/policy.json" <<'PY' || fail "the manifest's OpenBao policy"
 import json, sys
 pols = json.load(open(sys.argv[1]))["manifest"]["backends"]["bao"]["openbao_policies"]
@@ -298,63 +298,63 @@ has() { grep -q -- "$2" "$D/out/$1.txt" || { cat "$D/out/$1.txt" >&2; fail "$1: 
 gauge() { safe list leases --emit gauges | python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],"-"))' "$1"; }
 tokens() { api GET 'auth/token/accessors?list=true' $R | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"]["keys"]))'; }
 
-run caps 0 safe show capabilities bao
+run caps 0 safe show capabilities --backend bao
 has caps 'driver   built'; has caps 'secrets  get, lease, store, list, versions'
 ok "show capabilities: the bao driver is built — get, lease, store, list, versions"
 T0="$(tokens)"
 
 # ── KV v2: write (versions), test, list, versions ───────────────────
 V1="$(openssl rand -hex 12)"; V2="$(openssl rand -hex 12)"; U1="$(openssl rand -hex 6)"
-printf '%s\n' "$V1" | safe set secret 'safe://bao/kv/ao/app/db#password' > "$D/out/set1.txt" 2>&1 || fail "set secret: $(cat "$D/out/set1.txt")"
-printf '%s\n' "$U1" | safe set secret 'safe://bao/kv/ao/app/db#username' > "$D/out/set2.txt" 2>&1 || fail "set secret (a second field)"
-printf '%s\n' "$V2" | safe set secret 'safe://bao/kv/ao/app/db#password' > "$D/out/set3.txt" 2>&1 || fail "set secret (a new version)"
+printf '%s\n' "$V1" | safe set secret --secret 'safe://bao/kv/ao/app/db#password' > "$D/out/set1.txt" 2>&1 || fail "set secret: $(cat "$D/out/set1.txt")"
+printf '%s\n' "$U1" | safe set secret --secret 'safe://bao/kv/ao/app/db#username' > "$D/out/set2.txt" 2>&1 || fail "set secret (a second field)"
+printf '%s\n' "$V2" | safe set secret --secret 'safe://bao/kv/ao/app/db#password' > "$D/out/set3.txt" 2>&1 || fail "set secret (a new version)"
 has set3 'stored safe://bao/kv/ao/app/db#password in bao (bao)'
 api GET kv/data/ao/app/db $R --out "$D/keys/read.json"
 [ "$(jget "$D/keys/read.json" data.data.password)" = "$V2" ] && [ "$(jget "$D/keys/read.json" data.data.username)" = "$U1" ] && [ "$(jget "$D/keys/read.json" data.metadata.version)" = 3 ] \
   || fail "OpenBao does not hold what set secret wrote (both fields, version 3)"
 ok "set secret through AppRole: three writes are three versions, the other field kept (read back from OpenBao itself)"
-run test-kv 0 safe test ref 'safe://bao/kv/ao/app/db#password'
+run test-kv 0 safe test ref --reference 'safe://bao/kv/ao/app/db#password'
 has test-kv '^result  *readable'; has test-kv '^backend  *bao (bao, configured)'
-run test-nofield 1 safe test ref 'safe://bao/kv/ao/app/db#serial'
+run test-nofield 1 safe test ref --reference 'safe://bao/kv/ao/app/db#serial'
 has test-nofield 'not-found'
-run test-nopath 1 safe test ref 'safe://bao/kv/ao/app/none#password'
+run test-nopath 1 safe test ref --reference 'safe://bao/kv/ao/app/none#password'
 ok "test ref: readable (exit 0); a field and a path that are not there (exit 1)"
-run list-secrets 0 safe list secrets 'safe://bao/kv/ao'
+run list-secrets 0 safe list secrets --reference 'safe://bao/kv/ao'
 has list-secrets '^app/$'
-run list-secrets2 0 safe list secrets 'safe://bao/kv/ao/app'
+run list-secrets2 0 safe list secrets --reference 'safe://bao/kv/ao/app'
 has list-secrets2 '^db$'
-run show-secret 0 safe show secret 'safe://bao/kv/ao/app/db'
+run show-secret 0 safe show secret --secret 'safe://bao/kv/ao/app/db'
 [ "$(grep -c '^ *[123]  ' "$D/out/show-secret.txt")" = 3 ] || fail "show secret: three versions expected: $(cat "$D/out/show-secret.txt")"
 has show-secret '^ *3 .*current'
 ok "list secrets (names), show secret (3 versions, the third current) — metadata only"
 
 # ── the logins ──────────────────────────────────────────────────────
-run test-token 0 safe test ref 'safe://baotok/kv/ao/app/db#password'
+run test-token 0 safe test ref --reference 'safe://baotok/kv/ao/app/db#password'
 NV="$(openssl rand -hex 12)"
-printf '%s\n' "$NV" | safe set secret 'safe://baons/kv/ao/team/x#password' > "$D/out/set-ns.txt" 2>&1 || fail "set secret in the namespace: $(cat "$D/out/set-ns.txt")"
-run test-ns 0 safe test ref 'safe://baons/kv/ao/team/x#password'
-run test-ns-root 1 safe test ref 'safe://baotok/kv/ao/team/x#password'
+printf '%s\n' "$NV" | safe set secret --secret 'safe://baons/kv/ao/team/x#password' > "$D/out/set-ns.txt" 2>&1 || fail "set secret in the namespace: $(cat "$D/out/set-ns.txt")"
+run test-ns 0 safe test ref --reference 'safe://baons/kv/ao/team/x#password'
+run test-ns-root 1 safe test ref --reference 'safe://baotok/kv/ao/team/x#password'
 has test-ns-root 'not-found'
 ok "a token login; a namespace (its secret is there, and not in the root namespace)"
-run test-ca 1 safe test ref 'safe://baoca/kv/ao/app/db#password'
+run test-ca 1 safe test ref --reference 'safe://baoca/kv/ao/app/db#password'
 has test-ca '^result  *failed'
 grep -qi 'certificate\|UnknownIssuer\|tls' "$D/out/test-ca.txt" || fail "the wrong CA should be a certificate error: $(cat "$D/out/test-ca.txt")"
 ok "TLS: a CA that did not sign the server is refused (exit 1, a certificate error)"
-run test-badlogin 1 safe test ref 'safe://baobad/kv/ao/app/db#password'
+run test-badlogin 1 safe test ref --reference 'safe://baobad/kv/ao/app/db#password'
 has test-badlogin 'AppRole login'
 ok "a wrong secret id: the AppRole login is refused in OpenBao's words (exit 1)"
 [ "$(tokens)" = "$T0" ] || fail "tokens left behind: $(tokens) accessors, $T0 before the commands — every AppRole command revokes its own login"
 ok "no token outlives its command: OpenBao holds as many tokens as before ($T0)"
 
 # ── the two policies ────────────────────────────────────────────────
-run refused-ao 3 safe test ref 'safe://bao/kv/other/x#password'
+run refused-ao 3 safe test ref --reference 'safe://bao/kv/other/x#password'
 has refused-ao 'denied'
-run refused-bao 1 safe test ref 'safe://bao/kv/closed/x#password'
+run refused-bao 1 safe test ref --reference 'safe://bao/kv/closed/x#password'
 has refused-bao 'permission denied'
 ok "refused by AO's policy (exit 3); allowed by AO but refused by OpenBao's policy (exit 1, permission denied)"
 
 # ── a dynamic credential: leased and revoked at once ────────────────
-run test-dyn 0 safe test ref 'safe://bao/database/creds/ao-ro'
+run test-dyn 0 safe test ref --reference 'safe://bao/database/creds/ao-ro'
 has test-dyn '^lease '; has test-dyn 'leased, its value dropped'
 [ "$(accounts)" = 0 ] || fail "the tested dynamic account is still in PostgreSQL"
 run leases-all 0 safe list leases --state all
@@ -364,7 +364,7 @@ ok "test ref of a database role: an account made, leased, revoked at once — Po
 
 # ── a lease held by a consumer: renewed while it lives ──────────────
 sleep 600 & H1=$!; HOLDERS="$HOLDERS $H1"
-run hold1 0 safe test ref 'safe://bao/database/creds/ao-ro' --hold-pid "$H1" --job-id run-1 --job-kind prot.backup
+run hold1 0 safe test ref --reference 'safe://bao/database/creds/ao-ro' --hold-pid "$H1" --job-id run-1 --job-kind prot.backup
 has hold1 "held by pid $H1"
 [ "$(accounts)" = 1 ] || fail "one dynamic account expected in PostgreSQL, found $(accounts)"
 run leases-held 0 safe list leases
@@ -379,7 +379,7 @@ has renew-dry 'would be renewed'; has renew-dry 'DRY RUN: nothing changed'
 sleep 3
 run renew1 0 safe renew leases --before-seconds 100000
 has renew1 'renewed 2, revoked 0'
-safe list leases --json > "$D/out/leases.json"
+safe list leases --output json > "$D/out/leases.json"
 dyn() { python3 -c 'import json,sys; print([l for l in json.load(open(sys.argv[1]))["leases"] if l["kind"]=="dynamic"][0][sys.argv[2]])' "$D/out/leases.json" "$1"; }
 [ "$(dyn renewals)" = 1 ] || fail "the lease should have one renewal"
 LEFT="$(dyn seconds_left)"; [ "$LEFT" -ge 58 ] || fail "after the renewal the lease should have its 60 s again, has $LEFT"
@@ -392,9 +392,9 @@ has leases-unrevoked 'unrevoked  *dynamic'; has leases-unrevoked 'left unrevoked
 [ "$(gauge safe.leases.unrevoked)" = 2 ] || fail "the gauge safe.leases.unrevoked should be 2 (the credential and its login)"
 run pass-alert 1 safe renew leases --revoke-ended false
 has pass-alert 'left unrevoked: the consumer'
-safe list events > "$D/out/events.txt" 2>&1 || fail "the audit chain"
+safe list events --pattern > "$D/out/events.txt" 2>&1 || fail "the audit chain"
 run pass-alert2 1 safe renew leases --revoke-ended false
-safe list events > "$D/out/events.txt" 2>&1 || fail "the audit chain"
+safe list events --pattern > "$D/out/events.txt" 2>&1 || fail "the audit chain"
 [ "$(grep -c ' unrevoked ' "$D/out/events.txt")" = 2 ] || fail "one alert event \`unrevoked\` per lease expected in the audit (2, not one per pass)"
 [ "$(accounts)" = 1 ] || fail "the account should still exist: nothing revoked it yet"
 run revoke-dry 0 safe revoke lease --ended --dry-run
@@ -410,7 +410,7 @@ ok "the consumer ended without revoking: list leases exits 1, the gauge counts b
 
 # ── the pass revokes what an ended consumer left (the default) ──────
 sleep 600 & H2=$!; HOLDERS="$HOLDERS $H2"
-run hold2 0 safe test ref 'safe://bao/database/creds/ao-ro' --hold-pid "$H2" --job-id run-2
+run hold2 0 safe test ref --reference 'safe://bao/database/creds/ao-ro' --hold-pid "$H2" --job-id run-2
 kill "$H2"; wait "$H2" 2>/dev/null
 [ "$(accounts)" = 1 ] || fail "one account expected before the pass"
 run pass-revoke 0 safe renew leases
@@ -421,15 +421,15 @@ ok "the pass alone: alert, then revoked at OpenBao — PostgreSQL has no account
 
 # ── an operator revokes: one lease by name, a job's leases ──────────
 sleep 600 & H3=$!; HOLDERS="$HOLDERS $H3"
-run hold3 0 safe test ref 'safe://bao/database/creds/ao-ro' --hold-pid "$H3" --job-id run-3
-run hold4 0 safe test ref 'safe://bao/database/creds/ao-ro' --hold-pid "$H3" --job-id run-4
+run hold3 0 safe test ref --reference 'safe://bao/database/creds/ao-ro' --hold-pid "$H3" --job-id run-3
+run hold4 0 safe test ref --reference 'safe://bao/database/creds/ao-ro' --hold-pid "$H3" --job-id run-4
 [ "$(accounts)" = 2 ] || fail "two accounts expected"
 SHORT="$(sed -n 's/^lease  *\([0-9a-f]\{16\}\) .*/\1/p' "$D/out/hold3.txt")"
-run revoke-one 0 safe revoke lease "${SHORT:0:8}" --reason "e2e: by name"
+run revoke-one 0 safe revoke lease --lease "${SHORT:0:8}" --reason "e2e: by name"
 has revoke-one "^revoked  *$SHORT"
 run revoke-job 0 safe revoke lease --job-id run-4
 [ "$(accounts)" = 0 ] || fail "accounts left after revoking by name and by job"
-run revoke-none 1 safe revoke lease 0000dead
+run revoke-none 1 safe revoke lease --lease 0000dead
 [ "$(tokens)" = "$((T0 + 1))" ] || fail "run-3's login should still be held (its consumer runs): $(tokens) tokens"
 kill "$H3"; wait "$H3" 2>/dev/null
 run pass-sweep 0 safe renew leases
@@ -472,7 +472,7 @@ YAML
   wait "$ENGINE" || { cat "$D/out/engine.txt" >&2; fail "the engine's run failed"; }
   [ "$(accounts)" = 0 ] || fail "the step ended and its account is still in PostgreSQL"
   [ "$(tokens)" = "$T0" ] || fail "the step ended and its login is still at OpenBao"
-  safe list leases --state all --json > "$D/out/engine-ledger.json"
+  safe list leases --state all --output json > "$D/out/engine-ledger.json"
   [ "$(python3 -c 'import json,sys; print(len([l for l in json.load(open(sys.argv[1]))["leases"] if l["closed_why"] == "the step ended" and l["status"] == "revoked" and l["renewals"] == 1]))' "$D/out/engine-ledger.json")" = 2 ] \
     || fail "the ledger should hold the step's credential and login: renewed once, revoked because the step ended"
   ok "the workflow engine as the consumer: its step logged in to PostgreSQL as $(cat "$D/engine/out/whoami.txt" | cut -c1-12)…, the pass renewed its lease and login while it ran, and both were revoked when the step ended"
@@ -482,17 +482,17 @@ fi
 
 # ── sealed: a clean backend error; unsealed: it reads again ─────────
 api PUT sys/seal $R >/dev/null || fail "seal"
-run sealed 1 safe test ref 'safe://bao/kv/ao/app/db#password'
+run sealed 1 safe test ref --reference 'safe://bao/kv/ao/app/db#password'
 has sealed 'OpenBao is sealed'; has sealed '^result  *failed'
-run sealed-tok 1 safe test ref 'safe://baotok/kv/ao/app/db#password'
+run sealed-tok 1 safe test ref --reference 'safe://baotok/kv/ao/app/db#password'
 has sealed-tok 'OpenBao is sealed'
 unseal || fail "unseal again"
-run unsealed 0 safe test ref 'safe://bao/kv/ao/app/db#password'
+run unsealed 0 safe test ref --reference 'safe://bao/kv/ao/app/db#password'
 ok "a sealed OpenBao: test ref exits 1 with \"OpenBao is sealed\", no value; after the unseal it reads again"
 
 # ── the audit: chained, every lease event there, no value anywhere ──
 run events 0 safe list events
-safe list events > "$D/out/events.txt"
+safe list events --pattern > "$D/out/events.txt"
 for w in 'ok  *lease ' 'ok  *renew ' 'ok  *revoke ' 'ok  *store ' 'ok  *probe ' 'ok  *list ' 'unrevoked  *lease '; do grep -q -- "$w" "$D/out/events.txt" || fail "the audit has no \`$w\` event"; done
 for v in "$V1" "$V2" "$U1" "$NV" "$(cat "$D/keys/token")" "$(cat "$D/keys/secret-id")" "$(cat "$ROOT")" "$(cat "$D/keys/pg-password")"; do
   if grep -rqF -- "$v" "$D/out" "$D/estate"; then fail "a secret value is in a command's output or in the estate's files"; fi

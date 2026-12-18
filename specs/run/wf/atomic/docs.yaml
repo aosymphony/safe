@@ -12,11 +12,11 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   NAME: ''  # One document by its name (commands, design …); empty = the list
-  JSON: 'false'  # As JSON — true | false
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: docs
   command: >-
-    aoex safe docs --name "${NAME}" --json "${JSON}"
+    aoex safe docs --name "${NAME}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

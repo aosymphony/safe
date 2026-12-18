@@ -50,17 +50,17 @@ tasks:
   depends_on: [a-scratch-estate]
   # first what it would do, then the two files
   command: >-
-    set -e; aoex safe create key "${KEY}"; aoex util write file --file "${WORK}/files/report" --text 'the monthly report of acme';
-    aoex safe encrypt file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/report.enc" --exists false;
-    aoex safe encrypt file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/report.enc" --min-bytes 1; aoex util check file --file "${WORK}/files/report.enc.key" --min-bytes 1
+    set -e; aoex safe create key --key "${KEY}"; aoex util write file --file "${WORK}/files/report" --text 'the monthly report of acme';
+    aoex safe encrypt file --file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/report.enc" --exists false;
+    aoex safe encrypt file --file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/report.enc" --min-bytes 1; aoex util check file --file "${WORK}/files/report.enc.key" --min-bytes 1
 - name: decrypt-file
   depends_on: [encrypt-file]
   command: >-
-    set -e; aoex safe decrypt file "${WORK}/files/report.enc" --out "${WORK}/files/back" --reason "${REASON}"; aoex util check text --file "${WORK}/files/back" --contains 'the monthly report of acme'; aoex util check file --file "${WORK}/files/back" --same-as "${WORK}/files/report"
+    set -e; aoex safe decrypt file --file "${WORK}/files/report.enc" --out "${WORK}/files/back" --reason "${REASON}"; aoex util check text --file "${WORK}/files/back" --contains 'the monthly report of acme'; aoex util check file --file "${WORK}/files/back" --same-as "${WORK}/files/report"
 - name: what-is-there-stays-and-the-header-opens-too
   depends_on: [decrypt-file]
   # the header holds the wrapped data key as well; it opens until that version of the key is ended
   command: >-
-    set -e; rc=0; aoex safe decrypt file "${WORK}/files/report.enc" --out "${WORK}/files/back" > "${WORK}/there.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/there.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/there.txt" --contains 'is there already';
-    aoex util copy file --source "${WORK}/files/report.enc" --target "${WORK}/files/lone.enc"; rc=0; aoex safe decrypt file "${WORK}/files/lone.enc" --out "${WORK}/files/none" > "${WORK}/lone.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/lone.txt"; aoex util check value --value "$rc" --eq 0; aoex util check text --file "${WORK}/lone.txt" --contains 'its key file is not there'; aoex util check file --file "${WORK}/files/none" --same-as "${WORK}/files/report";
-    aoex safe list events 'safe://lab/kek/*' > "${WORK}/events.txt"; aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'unwrap'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true
+    set -e; rc=0; aoex safe decrypt file --file "${WORK}/files/report.enc" --out "${WORK}/files/back" > "${WORK}/there.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/there.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/there.txt" --contains 'is there already';
+    aoex util copy file --source "${WORK}/files/report.enc" --target "${WORK}/files/lone.enc"; rc=0; aoex safe decrypt file --file "${WORK}/files/lone.enc" --out "${WORK}/files/none" > "${WORK}/lone.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/lone.txt"; aoex util check value --value "$rc" --eq 0; aoex util check text --file "${WORK}/lone.txt" --contains 'its key file is not there'; aoex util check file --file "${WORK}/files/none" --same-as "${WORK}/files/report";
+    aoex safe list events --pattern 'safe://lab/kek/*' > "${WORK}/events.txt"; aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'unwrap'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true

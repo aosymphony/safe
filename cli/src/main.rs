@@ -166,8 +166,8 @@ pub enum Top {
     },
     /// What safe is, and which of its commands are built.
     Info {
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// The documents of safe, or one of them.
@@ -175,8 +175,8 @@ pub enum Top {
         /// One document by its name (commands, design …); empty = the list.
         #[arg(long, value_name = "NAME")]
         name: Option<String>,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -205,7 +205,7 @@ pub enum TestCmd {
     Ref {
         /// The reference: safe://<backend>/<path>[#<field>], env:NAME,
         /// file:/path or vault:<connection>/<path>#<field>.
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "reference", value_name = "REFERENCE")]
         reference: String,
         /// Why — recorded in the audit; empty = no reason recorded.
         #[arg(long, value_name = "REASON", default_value = "")]
@@ -223,8 +223,8 @@ pub enum TestCmd {
         /// and revokes it when it ended (0 = lease and revoke at once).
         #[arg(long, value_name = "HOLD_PID", default_value_t = 0)]
         hold_pid: u32,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -243,7 +243,7 @@ pub enum CheckCmd {
     #[command(name = "access")]
     Access {
         /// The reference (any form).
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "reference", value_name = "REFERENCE")]
         reference: String,
         /// The operation: get · probe · store · lease · renew · revoke ·
         /// checkout · checkin · generate-dek · unwrap · rotate · rewrap · destroy.
@@ -275,8 +275,8 @@ pub enum CheckCmd {
         #[arg(long = "break-glass", value_name = "BREAK_GLASS", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         break_glass: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -294,10 +294,10 @@ pub enum ShowCmd {
     #[command(name = "capabilities")]
     Capabilities {
         /// One backend id (empty = every backend).
-        #[arg(value_name = "BACKEND")]
+        #[arg(long = "backend", value_name = "BACKEND")]
         backend: Option<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Show the versions of one secret — never a value.
@@ -311,10 +311,10 @@ pub enum ShowCmd {
     #[command(name = "secret")]
     Secret {
         /// The secret's reference (a field, if named, is ignored).
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "secret", value_name = "REFERENCE")]
         reference: String,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Show a key: its versions and rotations, a signing key's public key — never the key.
@@ -330,10 +330,10 @@ pub enum ShowCmd {
     #[command(name = "key")]
     Key {
         /// The key's reference: safe://<backend>/<transit mount>/<name>.
-        #[arg(value_name = "KEY_REFERENCE")]
+        #[arg(long = "key", value_name = "KEY_REFERENCE")]
         key: String,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -354,7 +354,7 @@ pub enum CreateCmd {
     #[command(name = "key")]
     Key {
         /// The key's reference: safe://<backend>/<transit mount>/<name>.
-        #[arg(value_name = "KEY_REFERENCE")]
+        #[arg(long = "key", value_name = "KEY_REFERENCE")]
         key: String,
         /// What the key does: aes-256 wraps data keys; ec-p256 (alias
         /// ecdsa-p256), ec-p384, ed25519, rsa-2048, rsa-3072 and rsa-4096
@@ -381,6 +381,12 @@ pub enum CreateCmd {
 }
 
 /// The words of `--key-algorithm`.
+/// `--output text|json` read as "JSON wanted" (the commands that took `--json`).
+fn output_json() -> impl clap::builder::TypedValueParser<Value = bool> {
+    use clap::builder::TypedValueParser as _;
+    clap::builder::PossibleValuesParser::new(["text", "json"]).map(|v| v == "json")
+}
+
 fn key_algorithm() -> clap::builder::PossibleValuesParser {
     safe_core::KeyAlgorithm::ALL
         .iter()
@@ -413,7 +419,7 @@ pub enum SignCmd {
     #[command(name = "file")]
     File {
         /// The file to sign.
-        #[arg(value_name = "FILE")]
+        #[arg(long = "file", value_name = "FILE")]
         file: std::path::PathBuf,
         /// The signing key: safe://<backend>/<transit mount>/<name>.
         #[arg(long, value_name = "KEY_REFERENCE")]
@@ -449,7 +455,7 @@ pub enum EncryptCmd {
     #[command(name = "file")]
     File {
         /// The file to encrypt.
-        #[arg(value_name = "FILE")]
+        #[arg(long = "file", value_name = "FILE")]
         file: std::path::PathBuf,
         /// The key-encryption key: safe://<backend>/<transit mount>/<name>.
         #[arg(long, value_name = "KEY_REFERENCE")]
@@ -483,7 +489,7 @@ pub enum DecryptCmd {
     #[command(name = "file")]
     File {
         /// The encrypted file.
-        #[arg(value_name = "FILE")]
+        #[arg(long = "file", value_name = "FILE")]
         file: std::path::PathBuf,
         /// The plain file; one that is there is never replaced.
         #[arg(long, value_name = "OUTPUT_FILE")]
@@ -520,7 +526,7 @@ pub enum EndCmd {
     #[command(name = "key")]
     Key {
         /// The key's reference (empty = every key of this node's ledger).
-        #[arg(value_name = "KEY_REFERENCE", default_value = "")]
+        #[arg(long = "key", value_name = "KEY_REFERENCE", default_value = "")]
         key: String,
         /// true = a file of the ledger that is gone no longer holds the old
         /// version: only for a file deleted on purpose, never for one moved.
@@ -561,8 +567,8 @@ pub enum RenderCmd {
         /// One backend id (default: every backend the policy names).
         #[arg(long)]
         backend: Option<String>,
-        /// JSON instead of YAML.
-        #[arg(long)]
+        /// text (YAML) | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -580,7 +586,7 @@ pub enum SetCmd {
     #[command(name = "secret")]
     Secret {
         /// The reference to store under.
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "secret", value_name = "REFERENCE")]
         reference: String,
         /// Why — recorded in the audit; empty = no reason recorded.
         #[arg(long, value_name = "REASON", default_value = "")]
@@ -620,7 +626,7 @@ pub enum RotateCmd {
     #[command(name = "secret")]
     Secret {
         /// The reference the key is read by now (safe://<backend>/<path>#<field>).
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "secret", value_name = "REFERENCE")]
         reference: String,
         /// The backend the new key is written through: one of the
         /// destination's kind whose login may write (the migration login
@@ -653,8 +659,8 @@ pub enum RotateCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Rotate a key-encryption key: a new version, the old one unwrapping for an overlap.
@@ -675,7 +681,7 @@ pub enum RotateCmd {
     #[command(name = "key")]
     Key {
         /// The key's reference: safe://<backend>/<transit mount>/<name>.
-        #[arg(value_name = "KEY_REFERENCE")]
+        #[arg(long = "key", value_name = "KEY_REFERENCE")]
         key: String,
         /// How long the old version still unwraps, in seconds (default: seven days).
         #[arg(long = "overlap-seconds", value_name = "OVERLAP_SECONDS", default_value_t = safe_keys::DEFAULT_OVERLAP_SECS)]
@@ -712,13 +718,13 @@ pub enum ListCmd {
     #[command(name = "events")]
     Events {
         /// A reference pattern (`*` any characters; empty = every event).
-        #[arg(value_name = "PATTERN")]
+        #[arg(long = "pattern", value_name = "PATTERN")]
         pattern: Option<String>,
         /// From this date or time on (`2026-11-21`).
         #[arg(long)]
         since: Option<String>,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// List the leases AO holds: dynamic credentials and login tokens,
@@ -749,8 +755,8 @@ pub enum ListCmd {
         /// The form: table · gauges · lines.
         #[arg(long, value_name = "EMIT", default_value = "table", value_parser = ["table", "gauges", "lines"])]
         emit: String,
-        /// The leases as JSON (with --emit table).
-        #[arg(long)]
+        /// text | json (json: the leases as JSON, with --emit table)
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// List the secrets AO knows of (the inventory), or the names below a
@@ -783,7 +789,7 @@ pub enum ListCmd {
     Secrets {
         /// The path: safe://<backend>/<mount>[/<path>] (empty = the
         /// inventory of this node and the estate store).
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "reference", value_name = "REFERENCE")]
         reference: Option<String>,
         /// The inventory: one kind only — ao-key · service-key · tls-key ·
         /// idp-client · platform-credential · connection-field ·
@@ -800,9 +806,6 @@ pub enum ListCmd {
         /// The form: text or json.
         #[arg(long, value_name = "OUTPUT", default_value = "text", value_parser = ["text", "json"])]
         output: String,
-        /// JSON instead of text (as --output json).
-        #[arg(long)]
-        json: bool,
     },
 }
 
@@ -834,8 +837,8 @@ pub enum RenewCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -857,7 +860,7 @@ pub enum RevokeCmd {
     Lease {
         /// The lease: its short name (a prefix that names one lease), or
         /// its id (empty = by --job-id or --ended).
-        #[arg(value_name = "LEASE_NAME")]
+        #[arg(long = "lease", value_name = "LEASE_NAME")]
         lease: Option<String>,
         /// Every open lease of this job (empty = not by job).
         #[arg(long, value_name = "JOB_ID")]
@@ -968,8 +971,8 @@ pub enum MoveCmd {
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,
-        /// JSON instead of text.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -984,7 +987,7 @@ pub enum ResolveCmd {
     /// safe://…` (prvd-conn), an identity provider's `client_secret_ref`,
     /// a key whose reference file stands beside it (`session.key.ref`,
     /// `access.key.ref`, `service/<name>.key.ref`, `jwt.secret.ref`) —
-    /// starts `aoex-safe resolve ref <reference> --family <family>`: the store
+    /// starts `aoex-safe resolve ref --reference <reference> --family <family>`: the store
     /// is found in the estate's backends, AO's policy decides `get` for the
     /// account this runs as (channel worker), the value is read and the
     /// access written to safe's audit before the value is written to
@@ -994,7 +997,7 @@ pub enum ResolveCmd {
     #[command(name = "ref")]
     Ref {
         /// The reference (safe://<backend>/<path>#<field>, or a legacy form).
-        #[arg(value_name = "REFERENCE")]
+        #[arg(long = "reference", value_name = "REFERENCE")]
         reference: String,
         /// The family that consumes it (user, prvd, ctpl, aoex …) — recorded
         /// in the audit. A must: the audit names a family, never a phrase

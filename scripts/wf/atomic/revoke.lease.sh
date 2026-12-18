@@ -4,7 +4,7 @@
 # every lease an ended consumer left
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --lease, --job-id, --ended, --reason, --dry-run, --time-limit,
+# --lease-name, --job-id, --ended, --reason, --dry-run, --time-limit,
 # --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -12,7 +12,7 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-LEASE="${LEASE:-}"
+LEASE_NAME="${LEASE_NAME:-}"
 JOB_ID="${JOB_ID:-}"
 ENDED="${ENDED:-false}"
 REASON="${REASON:-}"
@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --lease) LEASE="$2"; shift 2 ;;
+    --lease-name) LEASE_NAME="$2"; shift 2 ;;
     --job-id) JOB_ID="$2"; shift 2 ;;
     --ended) ENDED="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: lease"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe revoke lease "${LEASE}" --job-id "${JOB_ID}" --ended "${ENDED}" --reason "${REASON}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe revoke lease --lease "${LEASE_NAME}" --job-id "${JOB_ID}" --ended "${ENDED}" --reason "${REASON}" --dry-run "${DRY_RUN}"
 
 log "revoke lease complete."

@@ -35,27 +35,27 @@ tasks:
     printf '%s\n' 'backends:' '  lab:' '    kind: bao' '    production: false' "    address: $(cat "${WORK}/bao/url")" "    token_file: ${WORK}/bao/token" > "${AO_HOME}/config/safe/backends.yaml";
     printf '%s\n' 'policy:' '  - refs: "safe://lab/kek/acme/*"' '    operations: [create-key, rotate, list, generate-dek, unwrap]' > "${AO_HOME}/config/safe/policy.yaml";
     python3 -c 'import secrets,sys; open(sys.argv[1],"w").write(("report " + secrets.token_hex(24) + "\n") * 5000)' "${WORK}/files/report";
-    aoex safe create key safe://lab/kek/acme/files > "${WORK}/create.txt"
+    aoex safe create key --key safe://lab/kek/acme/files > "${WORK}/create.txt"
 - name: there-and-back
   depends_on: [a-scratch-estate-and-the-stand-in]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; K=safe://lab/kek/acme/files; F="${WORK}/files"; test -n "${AO_RUN_ID}";
-    rc=0; env -u AO_RUN_ID aoex-safe encrypt file "$F/report" --key $K 2> "${WORK}/hand.err" || rc=$?; test "$rc" -eq 3; grep -q 'never to the command line' "${WORK}/hand.err";
-    aoex safe encrypt file "$F/report" --key $K --dry-run > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; test "$(ls "$F")" = report;
-    aoex safe encrypt file "$F/report" --key $K > "${WORK}/enc.txt"; grep -q 'version 1' "${WORK}/enc.txt"; test "$(ls "$F" | tr '\n' ' ')" = 'report report.enc report.enc.key ';
+    rc=0; env -u AO_RUN_ID aoex-safe encrypt file --file "$F/report" --key $K 2> "${WORK}/hand.err" || rc=$?; test "$rc" -eq 3; grep -q 'never to the command line' "${WORK}/hand.err";
+    aoex safe encrypt file --file "$F/report" --key $K --dry-run > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; test "$(ls "$F")" = report;
+    aoex safe encrypt file --file "$F/report" --key $K > "${WORK}/enc.txt"; grep -q 'version 1' "${WORK}/enc.txt"; test "$(ls "$F" | tr '\n' ' ')" = 'report report.enc report.enc.key ';
     rc=0; grep -q "$(head -1 "$F/report")" "$F/report.enc" || rc=$?; test "$rc" -eq 1;
-    aoex safe decrypt file "$F/report.enc" --out "$F/back" > "${WORK}/dec.txt"; cmp "$F/report" "$F/back"; test "$(stat -c %a "$F/back")" = 600;
-    rc=0; aoex safe decrypt file "$F/report.enc" --out "$F/back" 2> "${WORK}/there.err" || rc=$?; test "$rc" -eq 1; grep -q 'is there already' "${WORK}/there.err";
+    aoex safe decrypt file --file "$F/report.enc" --out "$F/back" > "${WORK}/dec.txt"; cmp "$F/report" "$F/back"; test "$(stat -c %a "$F/back")" = 600;
+    rc=0; aoex safe decrypt file --file "$F/report.enc" --out "$F/back" 2> "${WORK}/there.err" || rc=$?; test "$rc" -eq 1; grep -q 'is there already' "${WORK}/there.err";
     head -c 9000 "$F/report.enc" > "$F/cut.enc"; cp "$F/report.enc.key" "$F/cut.enc.key";
-    rc=0; aoex safe decrypt file "$F/cut.enc" --out "$F/none" 2> "${WORK}/cut.err" || rc=$?; test "$rc" -eq 1; test ! -e "$F/none"
+    rc=0; aoex safe decrypt file --file "$F/cut.enc" --out "$F/none" 2> "${WORK}/cut.err" || rc=$?; test "$rc" -eq 1; test ! -e "$F/none"
 - name: a-rotation-leaves-the-data-alone
   depends_on: [there-and-back]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; K=safe://lab/kek/acme/files; F="${WORK}/files"; sum="$(sha256sum < "$F/report.enc")"; cp "$F/report.enc" "$F/lone.enc";
-    aoex safe rotate key $K --overlap-seconds 1 > "${WORK}/rot.txt"; sleep 2; aoex safe end key $K > "${WORK}/end.txt"; grep -q 'the versions before 2 ended' "${WORK}/end.txt";
-    rm "$F/back"; aoex safe decrypt file "$F/report.enc" --out "$F/back" > "${WORK}/dec2.txt"; grep -q 'version 2' "${WORK}/dec2.txt"; cmp "$F/report" "$F/back"; test "$(sha256sum < "$F/report.enc")" = "$sum";
-    rc=0; aoex safe decrypt file "$F/lone.enc" --out "$F/none" 2> "${WORK}/lone.err" || rc=$?; test "$rc" -eq 1; test ! -e "$F/none";
-    aoex safe list events 'safe://lab/kek/*' > "${WORK}/events.txt"; grep -q 'generate-dek' "${WORK}/events.txt"; grep -q 'unwrap' "${WORK}/events.txt";
+    aoex safe rotate key --key $K --overlap-seconds 1 > "${WORK}/rot.txt"; sleep 2; aoex safe end key --key $K > "${WORK}/end.txt"; grep -q 'the versions before 2 ended' "${WORK}/end.txt";
+    rm "$F/back"; aoex safe decrypt file --file "$F/report.enc" --out "$F/back" > "${WORK}/dec2.txt"; grep -q 'version 2' "${WORK}/dec2.txt"; cmp "$F/report" "$F/back"; test "$(sha256sum < "$F/report.enc")" = "$sum";
+    rc=0; aoex safe decrypt file --file "$F/lone.enc" --out "$F/none" 2> "${WORK}/lone.err" || rc=$?; test "$rc" -eq 1; test ! -e "$F/none";
+    aoex safe list events --pattern 'safe://lab/kek/*' > "${WORK}/events.txt"; grep -q 'generate-dek' "${WORK}/events.txt"; grep -q 'unwrap' "${WORK}/events.txt";
     test -s "${WORK}/bao/material"; mkdir "${WORK}/control"; head -1 "${WORK}/bao/material" > "${WORK}/control/planted"; grep -rqF -f "${WORK}/bao/material" "${WORK}/control";
     rc=0; grep -rlF -f "${WORK}/bao/material" "${AO_DATA}" "${AO_HOME}" "${WORK}"/*.txt "${WORK}"/*.err || rc=$?; test "$rc" -eq 1;
     kill "$(cat "${WORK}/bao/pid")"

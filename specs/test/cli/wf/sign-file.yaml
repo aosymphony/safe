@@ -41,25 +41,25 @@ tasks:
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; F="${WORK}/files";
     for a in ec-p256 ec-p384 ed25519 rsa-2048; do K=safe://lab/transit/$a;
-    aoex safe create key $K --key-algorithm $a > "${WORK}/create.txt"; grep -q "version 1 .*, $a, not exportable" "${WORK}/create.txt";
-    aoex safe show key $K --json > "${WORK}/$a.json"; python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); assert k["signs"] and not k["exportable"] and k["versions"][0]["made"] > 1700000000, k; open(sys.argv[2],"w").write(k["public_key"])' "${WORK}/$a.json" "$F/$a.pem";
-    aoex safe sign file "$F/text" --key $K --out "$F/$a.sig" > "${WORK}/sign.txt"; grep -q "with $K version 1" "${WORK}/sign.txt";
+    aoex safe create key --key $K --key-algorithm $a > "${WORK}/create.txt"; grep -q "version 1 .*, $a, not exportable" "${WORK}/create.txt";
+    aoex safe show key --key $K --output json > "${WORK}/$a.json"; python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); assert k["signs"] and not k["exportable"] and k["versions"][0]["made"] > 1700000000, k; open(sys.argv[2],"w").write(k["public_key"])' "${WORK}/$a.json" "$F/$a.pem";
+    aoex safe sign file --file "$F/text" --key $K --out "$F/$a.sig" > "${WORK}/sign.txt"; grep -q "with $K version 1" "${WORK}/sign.txt";
     case $a in ec-p384) h=-sha384;; *) h=-sha256;; esac;
     check() { if [ $a = ed25519 ]; then openssl pkeyutl -verify -rawin -pubin -inkey "$F/$a.pem" -in "$1" -sigfile "$F/$a.sig"; else openssl dgst $h -verify "$F/$a.pem" -signature "$F/$a.sig" "$1"; fi; };
     check "$F/text" > /dev/null; echo 'another text' > "$F/other"; if check "$F/other" > /dev/null 2>&1; then echo "$a: a changed text passed"; exit 1; fi; done;
-    aoex safe show key safe://lab/transit/ed25519 > "${WORK}/show.txt"; grep -q 'public key  -----BEGIN PUBLIC KEY-----' "${WORK}/show.txt";
-    aoex safe list events 'safe://lab/transit/*' --json > "${WORK}/events.json"; grep -q "sha256 $(sha256sum < "$F/text" | cut -d' ' -f1)" "${WORK}/events.json"
+    aoex safe show key --key safe://lab/transit/ed25519 > "${WORK}/show.txt"; grep -q 'public key  -----BEGIN PUBLIC KEY-----' "${WORK}/show.txt";
+    aoex safe list events --pattern 'safe://lab/transit/*' --output json > "${WORK}/events.json"; grep -q "sha256 $(sha256sum < "$F/text" | cut -d' ' -f1)" "${WORK}/events.json"
 - name: what-is-refused
   depends_on: [every-algorithm-signs]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; F="${WORK}/files"; K=safe://lab/transit/ec-p256;
-    aoex safe sign file "$F/text" --key $K --dry-run > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; test ! -e "$F/text.sig";
-    aoex safe sign file "$F/text" --key $K > /dev/null; test -s "$F/text.sig"; sum="$(sha256sum < "$F/text.sig")";
-    rc=0; aoex safe sign file "$F/text" --key $K 2> "${WORK}/there.err" || rc=$?; test "$rc" -eq 1; grep -q 'is there already' "${WORK}/there.err"; test "$(sha256sum < "$F/text.sig")" = "$sum";
-    rc=0; aoex safe sign file "$F/text" --key safe://lab/kek/other --out "$F/no.sig" 2> "${WORK}/norule.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows' "${WORK}/norule.err";
-    aoex safe create key safe://lab/transit/wraps > /dev/null; rc=0; aoex safe sign file "$F/text" --key safe://lab/transit/wraps --out "$F/no.sig" 2> "${WORK}/wraps.err" || rc=$?; test "$rc" -eq 1; grep -q 'is no signing key' "${WORK}/wraps.err";
-    rc=0; aoex safe rotate key $K 2> "${WORK}/rotate.err" || rc=$?; test "$rc" -eq 1; grep -q 'create another key and move to it; nothing rotated' "${WORK}/rotate.err";
-    rc=0; aoex safe create key safe://lab/transit/x --key-algorithm dsa 2> "${WORK}/alg.err" || rc=$?; test "$rc" -eq 2;
-    printf '%s\n' 'policy:' '  - refs: "safe://lab/*"' > "${AO_HOME}/config/safe/policy.yaml"; rc=0; aoex safe sign file "$F/text" --key $K --out "$F/no.sig" 2> "${WORK}/unnamed.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows .* sign on' "${WORK}/unnamed.err"; test ! -e "$F/no.sig";
+    aoex safe sign file --file "$F/text" --key $K --dry-run > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; test ! -e "$F/text.sig";
+    aoex safe sign file --file "$F/text" --key $K > /dev/null; test -s "$F/text.sig"; sum="$(sha256sum < "$F/text.sig")";
+    rc=0; aoex safe sign file --file "$F/text" --key $K 2> "${WORK}/there.err" || rc=$?; test "$rc" -eq 1; grep -q 'is there already' "${WORK}/there.err"; test "$(sha256sum < "$F/text.sig")" = "$sum";
+    rc=0; aoex safe sign file --file "$F/text" --key safe://lab/kek/other --out "$F/no.sig" 2> "${WORK}/norule.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows' "${WORK}/norule.err";
+    aoex safe create key --key safe://lab/transit/wraps > /dev/null; rc=0; aoex safe sign file --file "$F/text" --key safe://lab/transit/wraps --out "$F/no.sig" 2> "${WORK}/wraps.err" || rc=$?; test "$rc" -eq 1; grep -q 'is no signing key' "${WORK}/wraps.err";
+    rc=0; aoex safe rotate key --key $K 2> "${WORK}/rotate.err" || rc=$?; test "$rc" -eq 1; grep -q 'create another key and move to it; nothing rotated' "${WORK}/rotate.err";
+    rc=0; aoex safe create key --key safe://lab/transit/x --key-algorithm dsa 2> "${WORK}/alg.err" || rc=$?; test "$rc" -eq 2;
+    printf '%s\n' 'policy:' '  - refs: "safe://lab/*"' > "${AO_HOME}/config/safe/policy.yaml"; rc=0; aoex safe sign file --file "$F/text" --key $K --out "$F/no.sig" 2> "${WORK}/unnamed.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows .* sign on' "${WORK}/unnamed.err"; test ! -e "$F/no.sig";
     sed -n 2p "${WORK}/bao/signing/transit_ec-p256" > "${WORK}/bao/key-line"; test -s "${WORK}/bao/key-line"; if grep -rqF -f "${WORK}/bao/key-line" "${AO_DATA}" "${AO_HOME}" "$F" "${WORK}"/*.txt "${WORK}"/*.err "${WORK}"/*.json; then echo "the private key was written"; exit 1; fi;
     kill "$(cat "${WORK}/bao/pid")"

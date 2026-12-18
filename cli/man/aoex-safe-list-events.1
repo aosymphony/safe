@@ -4,21 +4,31 @@
 .SH NAME
 aoex\-safe\-list\-events \- List the audit events: who used which reference, how, when, with what result
 .SH SYNOPSIS
-\fBaoex\-safe\-list\-events\fR [\fB\-\-since\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIPATTERN\fR] 
+\fBaoex\-safe\-list\-events\fR [\fB\-\-pattern\fR] [\fB\-\-since\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 List the audit events: who used which reference, how, when, with what result.
 .PP
 The family\*(Aqs audit, `$AO_DATA/state/safe/audit.jsonl`: one hash\-chained line per access (never a value). With a reference pattern (`safe://bao/*`), its events only; `\-\-since` a date or time (RFC 3339 prefix). The chain is checked: a removed or edited line is reported (exit 1).
 .SH OPTIONS
 .TP
+\fB\-\-pattern\fR \fI<PATTERN>\fR
+A reference pattern (`*` any characters; empty = every event)
+.TP
 \fB\-\-since\fR \fI<SINCE>\fR
 From this date or time on (`2026\-11\-21`)
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-[\fIPATTERN\fR]
-A reference pattern (`*` any characters; empty = every event)

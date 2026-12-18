@@ -4,12 +4,15 @@
 .SH NAME
 aoex\-safe\-encrypt\-file \- Encrypt a file under a data key of its own
 .SH SYNOPSIS
-\fBaoex\-safe\-encrypt\-file\fR <\fB\-\-key\fR> [\fB\-\-out\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIFILE\fR> 
+\fBaoex\-safe\-encrypt\-file\fR <\fB\-\-file\fR> <\fB\-\-key\fR> [\fB\-\-out\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Encrypt a file under a data key of its own.
 .PP
 The backend of `\-\-key` makes the data key (AES\-256\-GCM) and wraps it; the key\-encryption key never leaves it. Two files come out: the encrypted one and `<file>.key`, the wrapped data key, which `end key` wraps anew after a rotation without touching the data. Both belong together. The plain file stays; a file that is there is never replaced. Runs as a step of a workflow: the policy hands a data key to a worker executing a job (job kind safe.encrypt\-file), never to a command typed by hand. Needs a rule for the operation generate\-dek; recorded in the audit. Exit 0, 1 the file or the backend failed, 2 a backend without a keys plane, 3 refused.
 .SH OPTIONS
+.TP
+\fB\-\-file\fR \fI<FILE>\fR
+The file to encrypt
 .TP
 \fB\-\-key\fR \fI<KEY_REFERENCE>\fR
 The key\-encryption key: safe://<backend>/<transit mount>/<name>
@@ -35,6 +38,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-<\fIFILE\fR>
-The file to encrypt

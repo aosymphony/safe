@@ -15,7 +15,7 @@ description: |-
 runner: shell
 variables:
   COMMAND: ''    # --command: empty — every command's policies
-  JSON: 'false'  # --json: text; a later step shows the JSON
+  JSON: 'false'  # --output json: text; a later step shows the JSON
   NAME: ''       # --name: empty — every policy; a later step names one
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:

@@ -144,34 +144,34 @@ fn end(mut c: Child) {
 #[test]
 fn the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown() {
     let Some(b) = Bao::start() else { return };
-    let o = b.run(&["show", "capabilities", "bao"]);
+    let o = b.run(&["show", "capabilities", "--backend", "bao"]);
     assert!(code(&o) == 0 && text(&o).contains("secrets  get, lease, store, list, versions"), "{}", text(&o));
-    let o = b.run(&["test", "ref", "safe://bao/kv/ao/app/db#password"]);
+    let o = b.run(&["test", "ref", "--reference", "safe://bao/kv/ao/app/db#password"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert!(text(&o).contains("readable") && !text(&o).contains("kv-value-41"), "{}", text(&o));
-    assert_eq!(code(&b.run(&["test", "ref", "safe://baotok/kv/ao/app/db#password"])), 0, "a token login");
-    assert_eq!(code(&b.run(&["test", "ref", "safe://bao/kv/ao/app/db#serial"])), 1, "no such field");
-    let o = b.run(&["test", "ref", "safe://bao/kv/closed/x#p"]);
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://baotok/kv/ao/app/db#password"])), 0, "a token login");
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/kv/ao/app/db#serial"])), 1, "no such field");
+    let o = b.run(&["test", "ref", "--reference", "safe://bao/kv/closed/x#p"]);
     assert!(code(&o) == 1 && text(&o).contains("permission denied"), "allowed by AO, refused by the vault: {}", text(&o));
-    assert_eq!(code(&b.run(&["test", "ref", "safe://bao/kv/other/x#p"])), 3, "refused by AO's policy");
-    let o = b.run(&["test", "ref", "safe://baobad/kv/ao/app/db#password"]);
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/kv/other/x#p"])), 3, "refused by AO's policy");
+    let o = b.run(&["test", "ref", "--reference", "safe://baobad/kv/ao/app/db#password"]);
     assert!(code(&o) == 1 && text(&o).contains("invalid role or secret ID") && !text(&o).contains("sid-wrong"), "{}", text(&o));
     // a write is a new version and keeps the other field
-    let o = b.run_in(&["set", "secret", "safe://bao/kv/ao/app/db#password"], b"written-value-7\n");
+    let o = b.run_in(&["set", "secret", "--secret", "safe://bao/kv/ao/app/db#password"], b"written-value-7\n");
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert!(!text(&o).contains("written-value-7"));
-    let o = b.run(&["show", "secret", "safe://bao/kv/ao/app/db", "--json"]);
+    let o = b.run(&["show", "secret", "--secret", "safe://bao/kv/ao/app/db", "--output", "json"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["versions"].as_array().unwrap().len(), 2);
     assert_eq!(v["versions"][1]["current"], true);
-    assert_eq!(code(&b.run(&["test", "ref", "safe://bao/kv/ao/app/db#username"])), 0, "the other field is still there");
-    let o = b.run(&["list", "secrets", "safe://bao/kv/ao"]);
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/kv/ao/app/db#username"])), 0, "the other field is still there");
+    let o = b.run(&["list", "secrets", "--reference", "safe://bao/kv/ao"]);
     assert_eq!((code(&o), String::from_utf8_lossy(&o.stdout).trim()), (0, "app/\nnet/"), "{}", text(&o));
-    let o = b.run(&["list", "secrets", "safe://bao/kv/ao/app", "--json"]);
+    let o = b.run(&["list", "secrets", "--reference", "safe://bao/kv/ao/app", "--output", "json"]);
     assert_eq!(serde_json::from_slice::<serde_json::Value>(&o.stdout).unwrap()["names"], serde_json::json!(["api", "db"]));
-    assert_eq!(code(&b.run(&["list", "secrets", "safe://bao/kv/ao/none"])), 1);
-    assert_eq!(code(&b.run(&["show", "secret", "safe://bao/kv/ao/none"])), 1);
+    assert_eq!(code(&b.run(&["list", "secrets", "--reference", "safe://bao/kv/ao/none"])), 1);
+    assert_eq!(code(&b.run(&["show", "secret", "--secret", "safe://bao/kv/ao/none"])), 1);
     // no login outlives its command; no value anywhere
     assert_eq!(b.state()["tokens"], 0, "every AppRole command ended its own session");
     let all = b.everything();
@@ -186,13 +186,13 @@ fn the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown() {
 fn a_lease_lives_with_its_consumer_alert_and_revocation() {
     let Some(b) = Bao::start() else { return };
     // leased and revoked at once
-    let o = b.run(&["test", "ref", "safe://bao/database/creds/ro"]);
+    let o = b.run(&["test", "ref", "--reference", "safe://bao/database/creds/ro"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert!(text(&o).contains("revoked at once"), "{}", text(&o));
     assert_eq!((b.state()["accounts"].as_u64(), b.state()["tokens"].as_u64()), (Some(0), Some(0)));
     // held by a running consumer, with the login that took it
     let c = consumer();
-    let o = b.run(&["test", "ref", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-1", "--job-kind", "prot.backup"]);
+    let o = b.run(&["test", "ref", "--reference", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-1", "--job-kind", "prot.backup"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert_eq!((b.state()["accounts"].as_u64(), b.state()["tokens"].as_u64()), (Some(1), Some(1)));
     let o = b.run(&["list", "leases"]);
@@ -230,26 +230,26 @@ fn a_lease_lives_with_its_consumer_alert_and_revocation() {
     assert_eq!(b.gauges()["safe.leases.unrevoked"], 0);
     // the pass alone revokes what an ended consumer left
     let c = consumer();
-    assert_eq!(code(&b.run(&["test", "ref", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-2"])), 0);
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-2"])), 0);
     end(c);
     let o = b.run(&["renew", "leases"]);
     assert!(code(&o) == 0 && text(&o).contains("revoked 2, unrevoked found 2"), "{}", text(&o));
     assert_eq!((b.state()["accounts"].as_u64(), b.state()["tokens"].as_u64()), (Some(0), Some(0)));
     // an operator revokes one lease by its short name, a job's leases by the job
     let c = consumer();
-    let o = b.run(&["test", "ref", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-3", "--json"]);
+    let o = b.run(&["test", "ref", "--reference", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-3", "--output", "json"]);
     let short = serde_json::from_slice::<serde_json::Value>(&o.stdout).unwrap()["lease"].as_str().unwrap()[..16].to_string();
-    assert_eq!(code(&b.run(&["test", "ref", "safe://bao/database/creds/rw", "--hold-pid", &c.id().to_string(), "--job-id", "run-4"])), 0);
-    let o = b.run(&["revoke", "lease", &short[..8]]);
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/database/creds/rw", "--hold-pid", &c.id().to_string(), "--job-id", "run-4"])), 0);
+    let o = b.run(&["revoke", "lease", "--lease", &short[..8]]);
     assert!(code(&o) == 0 && text(&o).contains(&short), "{}", text(&o));
     assert_eq!(code(&b.run(&["revoke", "lease", "--job-id", "run-4"])), 0);
     assert_eq!(b.state()["accounts"], 0);
-    assert_eq!(code(&b.run(&["revoke", "lease", "0000dead"])), 1, "no such lease");
+    assert_eq!(code(&b.run(&["revoke", "lease", "--lease", "0000dead"])), 1, "no such lease");
     assert_eq!(code(&b.run(&["revoke", "lease"])), 2, "nothing named");
     end(c);
     assert_eq!(code(&b.run(&["renew", "leases"])), 0);
     assert_eq!(b.state()["tokens"], 0, "run-3's login went with its consumer");
-    let o = b.run(&["list", "leases", "--state", "all", "--json"]);
+    let o = b.run(&["list", "leases", "--state", "all", "--output", "json"]);
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert!(v["leases"].as_array().unwrap().iter().all(|l| l["status"] == "revoked" || l["status"] == "gone"), "{v}");
     assert_eq!(code(&b.run(&["list", "events"])), 0, "the audit chain is whole");
@@ -261,11 +261,11 @@ fn a_lease_lives_with_its_consumer_alert_and_revocation() {
 fn a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost() {
     let Some(b) = Bao::start() else { return };
     let c = consumer();
-    assert_eq!(code(&b.run(&["test", "ref", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-9"])), 0);
+    assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", "run-9"])), 0);
     end(c);
     // the fault: OpenBao seals
     std::fs::write(b.dir.path().join("bao/sealed"), "").unwrap();
-    let o = b.run(&["test", "ref", "safe://bao/kv/ao/app/db#password"]);
+    let o = b.run(&["test", "ref", "--reference", "safe://bao/kv/ao/app/db#password"]);
     assert!(code(&o) == 1 && text(&o).contains("OpenBao is sealed") && !text(&o).contains("kv-value-41"), "{}", text(&o));
     let o = b.run(&["renew", "leases"]);
     assert_eq!(code(&o), 1, "the revocations fail and the pass says so: {}", text(&o));
@@ -289,7 +289,7 @@ fn concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole() {
     // twelve leases left by ended consumers (each with its login)
     for i in 0..12 {
         let c = consumer();
-        assert_eq!(code(&b.run(&["test", "ref", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", &format!("run-{i}")])), 0);
+        assert_eq!(code(&b.run(&["test", "ref", "--reference", "safe://bao/database/creds/ro", "--hold-pid", &c.id().to_string(), "--job-id", &format!("run-{i}")])), 0);
         end(c);
     }
     assert_eq!((b.state()["accounts"].as_u64(), b.state()["tokens"].as_u64()), (Some(12), Some(12)));
@@ -299,7 +299,7 @@ fn concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole() {
         let args: &[&str] = match i % 4 {
             0 | 1 => &["renew", "leases"],
             2 => &["revoke", "lease", "--ended"],
-            _ => &["list", "leases", "--state", "all", "--json"],
+            _ => &["list", "leases", "--state", "all", "--output", "json"],
         };
         children.push(b.cmd().args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
     }
@@ -309,7 +309,7 @@ fn concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole() {
     // whatever raced, one more pass leaves nothing
     assert_eq!(code(&b.run(&["renew", "leases"])), 0);
     assert_eq!((b.state()["accounts"].as_u64(), b.state()["tokens"].as_u64()), (Some(0), Some(0)));
-    let o = b.run(&["list", "leases", "--state", "all", "--json"]);
+    let o = b.run(&["list", "leases", "--state", "all", "--output", "json"]);
     assert_eq!(code(&o), 0, "every record parses, none is open: {}", text(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["leases"].as_array().unwrap().len(), 24);
@@ -337,33 +337,33 @@ fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
     more("policy.yaml", "  - refs: \"safe://lab/kek/**\"\n    operations: [create-key, rotate, list]\n  - refs: \"safe://baotok/kek/**\"\n    operations: [create-key, rotate, list]\n".replace("**", "*").as_str());
     let k = "safe://lab/kek/acme/r10y";
     let key = |b: &Bao| b.state()["keys"]["kek/acme/r10y"].clone();
-    let o = b.run(&["show", "key", k]);
+    let o = b.run(&["show", "key", "--key", k]);
     assert_eq!(code(&o), 1, "{}", text(&o));
-    let o = b.run(&["create", "key", k, "--dry-run"]);
+    let o = b.run(&["create", "key", "--key", k, "--dry-run"]);
     assert!(code(&o) == 0 && text(&o).contains("DRY RUN") && key(&b).is_null(), "{}", text(&o));
-    let o = b.run(&["create", "key", k]);
+    let o = b.run(&["create", "key", "--key", k]);
     assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
-    let o = b.run(&["create", "key", k]);
+    let o = b.run(&["create", "key", "--key", k]);
     assert!(code(&o) == 1 && text(&o).contains("exists already"), "{}", text(&o));
 
     // the same key through a production backend: nobody else approved it
-    let o = b.run(&["rotate", "key", "safe://baotok/kek/acme/r10y"]);
+    let o = b.run(&["rotate", "key", "--key", "safe://baotok/kek/acme/r10y"]);
     assert!(code(&o) == 3 && text(&o).contains("four eyes") && text(&o).contains("aoex usrm request approval --for \"aoex safe rotate key"), "{}", text(&o));
-    let o = b.run(&["rotate", "key", "safe://baotok/kek/acme/r10y", "--changes-approval", "ap-1"]);
+    let o = b.run(&["rotate", "key", "--key", "safe://baotok/kek/acme/r10y", "--changes-approval", "ap-1"]);
     assert!(code(&o) == 3 && key(&b)["latest"] == 1, "{}", text(&o));
 
-    let o = b.run(&["rotate", "key", k, "--dry-run"]);
+    let o = b.run(&["rotate", "key", "--key", k, "--dry-run"]);
     assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
-    let o = b.run(&["rotate", "key", k]);
+    let o = b.run(&["rotate", "key", "--key", k]);
     assert!(code(&o) == 0 && key(&b) == serde_json::json!({"latest": 2, "oldest_usable": 1}), "{}", text(&o));
     // the overlap runs (seven days unless said): nothing ended, exit 1
-    let o = b.run(&["end", "key", k]);
+    let o = b.run(&["end", "key", "--key", k]);
     assert!(code(&o) == 1 && text(&o).contains("the overlap runs until") && key(&b)["oldest_usable"] == 1, "{}", text(&o));
     // a second rotation within the overlap; then one without any
-    let o = b.run(&["rotate", "key", k, "--overlap-seconds", "0"]);
+    let o = b.run(&["rotate", "key", "--key", k, "--overlap-seconds", "0"]);
     println!("{}", text(&o));
     assert!(code(&o) == 0 && key(&b)["latest"] == 3, "{}", text(&o));
-    let o = b.run(&["show", "key", k]);
+    let o = b.run(&["show", "key", "--key", k]);
     assert!(code(&o) == 0 && text(&o).contains("overlap"), "{}", text(&o));
     println!("{}", text(&o));
     let o = b.run(&["end", "key"]);

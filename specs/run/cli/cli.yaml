@@ -53,6 +53,12 @@ commands:
           from a backend and nothing is recorded: it is the question, not
           the access. Exit 0 allowed, 3 refused, 2 a malformed request.
         parameters:
+          reference:
+            help: |-
+              The reference (any form)
+            type: string
+            value: REFERENCE
+            required: true
           operation:
             help: |-
               The operation: get · probe · store · lease · renew
@@ -109,19 +115,15 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: reference
-          help: |-
-            The reference (any form)
-          type: string
-          required: true
+            - text
+            - json
   create:
     about: |-
       Create: key — a key-encryption key or a signing key in its
@@ -144,6 +146,13 @@ commands:
           the audit. Exit 0, 1 it exists already or the backend failed, 2
           a backend without a keys plane, 3 refused.
         parameters:
+          key:
+            help: |-
+              The key's reference: safe://<backend>/<transit
+              mount>/<name>
+            type: string
+            value: KEY_REFERENCE
+            required: true
           key-algorithm:
             help: |-
               What the key does: aes-256 wraps data keys; ec-p256
@@ -190,13 +199,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: key
-          help: |-
-            The key's reference: safe://<backend>/<transit
-            mount>/<name>
-          type: string
-          required: true
   decrypt:
     about: 'Decrypt: file — an encrypted file back into a plain one'
     compiled: true
@@ -216,6 +218,12 @@ commands:
           audit. Exit 0, 1 the file or the backend failed, 2 a backend
           without a keys plane, 3 refused.
         parameters:
+          file:
+            help: |-
+              The encrypted file
+            type: path
+            value: FILE
+            required: true
           out:
             help: |-
               The plain file; one that is there is never replaced
@@ -239,12 +247,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: file
-          help: |-
-            The encrypted file
-          type: path
-          required: true
   delete:
     about: Delete a named policy (`delete policy`)
     compiled: true
@@ -297,13 +299,15 @@ commands:
           the list
         type: string
         value: NAME
-      json:
+      output:
         help: |-
-          As JSON
-        value: JSON
+          text | json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   encrypt:
     about: |-
       Encrypt: file — a file under a data key of its own, wrapped by
@@ -327,6 +331,12 @@ commands:
           0, 1 the file or the backend failed, 2 a backend without a keys
           plane, 3 refused.
         parameters:
+          file:
+            help: |-
+              The file to encrypt
+            type: path
+            value: FILE
+            required: true
           key:
             help: |-
               The key-encryption key: safe://<backend>/<transit
@@ -356,12 +366,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: file
-          help: |-
-            The file to encrypt
-          type: path
-          required: true
   end:
     about: |-
       End: key — the old versions of a rotated key whose overlap is
@@ -390,6 +394,13 @@ commands:
           Exit 0, 1 files left behind, the overlap of the named key still
           running, or the backend failed, 2 usage, 3 refused.
         parameters:
+          key:
+            help: |-
+              The key's reference (empty = every key of this node's
+              ledger)
+            type: string
+            value: KEY_REFERENCE
+            default: ''
           forget-missing:
             help: |-
               true = a file of the ledger that is gone no longer holds
@@ -431,12 +442,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: key
-          help: |-
-            The key's reference (empty = every key of this node's
-            ledger)
-          type: string
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -486,13 +491,15 @@ commands:
   info:
     about: What safe is, and which of its commands are built
     parameters:
-      json:
+      output:
         help: |-
-          As JSON
-        value: JSON
+          text | json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   list:
     about: |-
       List: events — the audit of every access, hash-chained; leases
@@ -515,24 +522,26 @@ commands:
           time (RFC 3339 prefix). The chain is checked: a removed or
           edited line is reported (exit 1).
         parameters:
+          pattern:
+            help: |-
+              A reference pattern (`*` any characters; empty = every
+              event)
+            type: string
+            value: PATTERN
           since:
             help: |-
               From this date or time on (`2026-11-21`)
             type: string
             value: SINCE
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: pattern
-          help: |-
-            A reference pattern (`*` any characters; empty = every
-            event)
-          type: string
+            - text
+            - json
       leases:
         about: |-
           List the leases AO holds: dynamic credentials and login tokens,
@@ -583,13 +592,16 @@ commands:
             - table
             - gauges
             - lines
-          json:
+          output:
             help: |-
-              The leases as JSON (with --emit table)
-            value: JSON
+              text | json (json: the leases as JSON, with --emit
+              table)
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       secrets:
         about: |-
           List the secrets AO knows of (the inventory), or the names below
@@ -625,6 +637,12 @@ commands:
           backend that cannot list (or a filter with a reference), 3
           refused by policy.
         parameters:
+          reference:
+            help: |-
+              The path: safe://<backend>/<mount>[/<path>] (empty = the
+              inventory of this node and the estate store)
+            type: string
+            value: REFERENCE
           kind:
             help: |-
               The inventory: one kind only — ao-key · service-key
@@ -655,19 +673,6 @@ commands:
             possible_values:
             - text
             - json
-          json:
-            help: |-
-              JSON instead of text (as --output json)
-            value: JSON
-            possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: reference
-          help: |-
-            The path: safe://<backend>/<mount>[/<path>] (empty = the
-            inventory of this node and the estate store)
-          type: string
   move:
     about: |-
       Move: secrets — AO's file secrets into the estate's secret
@@ -820,13 +825,15 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   render:
     about: |-
       Render: manifest — what AO needs inside each backend (paths,
@@ -851,13 +858,15 @@ commands:
               One backend id (default: every backend the policy names)
             type: string
             value: BACKEND
-          json:
+          output:
             help: |-
-              JSON instead of YAML
-            value: JSON
+              text (YAML) | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   renew:
     about: |-
       Renew: leases — one pass of the lease tracker: renew what a
@@ -909,13 +918,15 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   resolve:
     about: |-
       Resolve: ref — read one reference for a family that consumes
@@ -939,16 +950,23 @@ commands:
           safe://…` (prvd-conn), an identity provider's
           `client_secret_ref`, a key whose reference file stands beside it
           (`session.key.ref`, `access.key.ref`, `service/<name>.key.ref`,
-          `jwt.secret.ref`) — starts `aoex-safe resolve ref <reference>
-          --family <family>`: the store is found in the estate's backends,
-          AO's policy decides `get` for the account this runs as (channel
-          worker), the value is read and the access written to safe's
-          audit before the value is written to stdout, as stored, no
-          newline added. Refused when stdout is a terminal. Exit 0, 1 the
-          store failed or has no such secret, 2 usage, 3 refused by
-          policy.
+          `jwt.secret.ref`) — starts `aoex-safe resolve ref --reference
+          <reference> --family <family>`: the store is found in the
+          estate's backends, AO's policy decides `get` for the account
+          this runs as (channel worker), the value is read and the access
+          written to safe's audit before the value is written to stdout,
+          as stored, no newline added. Refused when stdout is a terminal.
+          Exit 0, 1 the store failed or has no such secret, 2 usage, 3
+          refused by policy.
         micro: true
         parameters:
+          reference:
+            help: |-
+              The reference (safe://<backend>/<path>#<field>, or a
+              legacy form)
+            type: string
+            value: REFERENCE
+            required: true
           family:
             help: |-
               The family that consumes it (user, prvd, ctpl, aoex …)
@@ -964,13 +982,6 @@ commands:
             type: string
             value: REASON
             default: ''
-        positionals:
-        - name: reference
-          help: |-
-            The reference (safe://<backend>/<path>#<field>, or a
-            legacy form)
-          type: string
-          required: true
   revoke:
     about: 'Revoke: lease — end a lease at its backend now'
     compiled: true
@@ -993,6 +1004,12 @@ commands:
           gone. Exit 0, 1 no such lease or the backend failed, 2 nothing
           named, 3 refused by policy.
         parameters:
+          lease:
+            help: |-
+              The lease: its short name (a prefix that names one
+              lease), or its id (empty = by --job-id or --ended)
+            type: string
+            value: LEASE_NAME
           job-id:
             help: |-
               Every open lease of this job (empty = not by job)
@@ -1024,12 +1041,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: lease
-          help: |-
-            The lease: its short name (a prefix that names one
-            lease), or its id (empty = by --job-id or --ended)
-          type: string
   rotate:
     about: |-
       Rotate: secret — a new key for a secret AO owns in the store
@@ -1062,6 +1073,13 @@ commands:
           backend without a keys plane, 3 refused by policy or without
           four eyes.
         parameters:
+          key:
+            help: |-
+              The key's reference: safe://<backend>/<transit
+              mount>/<name>
+            type: string
+            value: KEY_REFERENCE
+            required: true
           overlap-seconds:
             help: |-
               How long the old version still unwraps, in seconds
@@ -1100,13 +1118,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: key
-          help: |-
-            The key's reference: safe://<backend>/<transit
-            mount>/<name>
-          type: string
-          required: true
       secret:
         about: |-
           Rotate a secret AO owns that moved into the store: a new key,
@@ -1136,6 +1147,13 @@ commands:
           configuration names the reference, 2 usage or a kind safe does
           not rotate, 3 refused by policy.
         parameters:
+          secret:
+            help: |-
+              The reference the key is read by now
+              (safe://<backend>/<path>#<field>)
+            type: string
+            value: REFERENCE
+            required: true
           via:
             help: |-
               The backend the new key is written through: one of the
@@ -1194,20 +1212,15 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: reference
-          help: |-
-            The reference the key is read by now
-            (safe://<backend>/<path>#<field>)
-          type: string
-          required: true
+            - text
+            - json
   set:
     about: |-
       Set: secret — store a value read from stdin (the development
@@ -1291,6 +1304,7 @@ commands:
               Check an access against AO's policy: allowed by which rule, or
               refused and why
             parameters:
+            - reference
             - operation
             - principal
             - assurance
@@ -1300,10 +1314,11 @@ commands:
             - approver
             - channel
             - break-glass
-            - json
+            - output
           create key:
             about: Create a key in its backend, which it never leaves
             parameters:
+            - key
             - key-algorithm
             - changes-approval
             - reason
@@ -1311,15 +1326,17 @@ commands:
           decrypt file:
             about: Decrypt a file that `encrypt file` made
             parameters:
+            - file
             - out
             - reason
           docs:
             about: The documents of safe, or one of them
             parameters:
-            - json
+            - output
           encrypt file:
             about: Encrypt a file under a data key of its own
             parameters:
+            - file
             - key
             - out
             - reason
@@ -1327,6 +1344,7 @@ commands:
             about: |-
               End the old versions of a rotated key once their overlap is over
             parameters:
+            - key
             - forget-missing
             - changes-approval
             - reason
@@ -1334,14 +1352,15 @@ commands:
           info:
             about: What safe is, and which of its commands are built
             parameters:
-            - json
+            - output
           list events:
             about: |-
               List the audit events: who used which reference, how, when, with
               what result
             parameters:
+            - pattern
             - since
-            - json
+            - output
           list leases:
             about: |-
               List the leases AO holds: dynamic credentials and login tokens,
@@ -1350,17 +1369,17 @@ commands:
             - state
             - near-seconds
             - emit
-            - json
+            - output
           list secrets:
             about: |-
               List the secrets AO knows of (the inventory), or the names below
               a path of a secret store — never a value
             parameters:
+            - reference
             - kind
             - check
             - family
             - output
-            - json
           move secrets:
             about: |-
               Move AO's file secrets into the secret store and rewrite the
@@ -1377,12 +1396,12 @@ commands:
             - back
             - replace
             - reason
-            - json
+            - output
           render manifest:
             about: 'Render the manifest: what AO needs inside each backend'
             parameters:
             - backend
-            - json
+            - output
           renew leases:
             about: |-
               One pass of the lease tracker: renew, revoke what was left,
@@ -1390,12 +1409,13 @@ commands:
             parameters:
             - before-seconds
             - revoke-ended
-            - json
+            - output
           revoke lease:
             about: |-
               Revoke a lease at its backend now: one lease, a job's leases, or
               every lease an ended consumer left
             parameters:
+            - lease
             - job-id
             - ended
             - reason
@@ -1404,6 +1424,7 @@ commands:
               Rotate a key-encryption key: a new version, the old one
               unwrapping for an overlap
             parameters:
+            - key
             - overlap-seconds
             - changes-approval
             - reason
@@ -1413,6 +1434,7 @@ commands:
               Rotate a secret AO owns that moved into the store: a new key,
               the old one verifying for a grace time
             parameters:
+            - secret
             - via
             - grace-seconds
             - home
@@ -1420,31 +1442,36 @@ commands:
             - confirm-by
             - reason
             - ticket
-            - json
+            - output
           set policy:
             about: Set a parameter policy as its next version
           set secret:
             about: |-
               Store a secret read from stdin — the development driver only
             parameters:
+            - secret
             - reason
           show capabilities:
             about: Show the backends and what each can do
             parameters:
-            - json
+            - backend
+            - output
           show key:
             about: |-
               Show a key: its versions and rotations, a signing key's public
               key — never the key
             parameters:
-            - json
+            - key
+            - output
           show secret:
             about: Show the versions of one secret — never a value
             parameters:
-            - json
+            - secret
+            - output
           sign file:
             about: Sign a file with a key that never leaves its backend
             parameters:
+            - file
             - key
             - out
             - reason
@@ -1453,11 +1480,12 @@ commands:
               Test a reference: parse it, find its backend, check the policy
               and read the value once without showing it
             parameters:
+            - reference
             - reason
             - job-id
             - job-kind
             - hold-pid
-            - json
+            - output
       secret:
         about: Store a secret read from stdin — the development driver only
         about_long: |-
@@ -1471,6 +1499,12 @@ commands:
           policy rule that names the operation store. Recorded in the
           audit.
         parameters:
+          secret:
+            help: |-
+              The reference to store under
+            type: string
+            value: REFERENCE
+            required: true
           reason:
             help: |-
               Why — recorded in the audit; empty = no reason
@@ -1489,12 +1523,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: reference
-          help: |-
-            The reference to store under
-          type: string
-          required: true
   show:
     about: |-
       Show: capabilities — the backends of this estate, their kinds,
@@ -1516,18 +1544,20 @@ commands:
           (wrap, generate-dek, rotate, destroy, versions). With a backend
           id, that backend only.
         parameters:
-          json:
+          backend:
             help: |-
-              JSON instead of text
-            value: JSON
+              One backend id (empty = every backend)
+            type: string
+            value: BACKEND
+          output:
+            help: |-
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: backend
-          help: |-
-            One backend id (empty = every backend)
-          type: string
+            - text
+            - json
       key:
         about: |-
           Show a key: its versions and rotations, a signing key's public
@@ -1546,20 +1576,22 @@ commands:
           recorded in the audit. Exit 0, 1 no such key or the backend
           failed, 2 a backend without a keys plane, 3 refused by policy.
         parameters:
-          json:
+          key:
             help: |-
-              JSON instead of text
-            value: JSON
+              The key's reference: safe://<backend>/<transit
+              mount>/<name>
+            type: string
+            value: KEY_REFERENCE
+            required: true
+          output:
+            help: |-
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: key
-          help: |-
-            The key's reference: safe://<backend>/<transit
-            mount>/<name>
-          type: string
-          required: true
+            - text
+            - json
       secret:
         about: Show the versions of one secret — never a value
         about_long: |-
@@ -1572,19 +1604,21 @@ commands:
           audit. Exit 0, 1 no such secret or the backend failed, 2 a
           backend without versions, 3 refused by policy.
         parameters:
-          json:
+          secret:
             help: |-
-              JSON instead of text
-            value: JSON
+              The secret's reference (a field, if named, is ignored)
+            type: string
+            value: REFERENCE
+            required: true
+          output:
+            help: |-
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: reference
-          help: |-
-            The secret's reference (a field, if named, is ignored)
-          type: string
-          required: true
+            - text
+            - json
   sign:
     about: 'Sign: file — with a key that never leaves its backend'
     compiled: true
@@ -1605,6 +1639,12 @@ commands:
           file's SHA-256. Exit 0, 1 the file or the backend failed or the
           key signs nothing, 2 a backend without a keys plane, 3 refused.
         parameters:
+          file:
+            help: |-
+              The file to sign
+            type: path
+            value: FILE
+            required: true
           key:
             help: |-
               The signing key: safe://<backend>/<transit mount>/<name>
@@ -1633,12 +1673,6 @@ commands:
             possible_values:
             - 'true'
             - 'false'
-        positionals:
-        - name: file
-          help: |-
-            The file to sign
-          type: path
-          required: true
   test:
     about: |-
       Test: ref — parse a reference, find its backend, check the
@@ -1670,6 +1704,14 @@ commands:
           names a process that holds it, which tests the lease's whole
           life (renewed while the process lives, revoked when it ended).
         parameters:
+          reference:
+            help: |-
+              The reference: safe://<backend>/<path>[#<field>],
+              env:NAME, file:/path or
+              vault:<connection>/<path>#<field>
+            type: string
+            value: REFERENCE
+            required: true
           reason:
             help: |-
               Why — recorded in the audit; empty = no reason
@@ -1699,18 +1741,12 @@ commands:
             type: uint
             value: HOLD_PID
             default: '0'
-          json:
+          output:
             help: |-
-              JSON instead of text
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: reference
-          help: |-
-            The reference: safe://<backend>/<path>[#<field>],
-            env:NAME, file:/path or
-            vault:<connection>/<path>#<field>
-          type: string
-          required: true
+            - text
+            - json

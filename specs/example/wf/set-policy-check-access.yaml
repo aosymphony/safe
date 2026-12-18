@@ -57,5 +57,5 @@ tasks:
   depends_on: [set-policy]
   # the same question for two references: one the access policy allows, one it does not
   command: >-
-    set -e; aoex safe check access safe://bao/database/creds/oracle-rman-prod --policy "${NAME}" > "${WORK}/oracle.txt" && aoex util show file --file "${WORK}/oracle.txt"; aoex util check text --file "${WORK}/oracle.txt" --matches '^allowed';
-    rc=0; aoex safe check access safe://bao/database/creds/mssql-prod --policy "${NAME}" > "${WORK}/mssql.txt" || rc=$?; aoex util show file --file "${WORK}/mssql.txt"; aoex util check value --value "$rc" --eq 3
+    set -e; aoex safe check access --reference safe://bao/database/creds/oracle-rman-prod --policy "${NAME}" > "${WORK}/oracle.txt" && aoex util show file --file "${WORK}/oracle.txt"; aoex util check text --file "${WORK}/oracle.txt" --matches '^allowed';
+    rc=0; aoex safe check access --reference safe://bao/database/creds/mssql-prod --policy "${NAME}" > "${WORK}/mssql.txt" || rc=$?; aoex util show file --file "${WORK}/mssql.txt"; aoex util check value --value "$rc" --eq 3

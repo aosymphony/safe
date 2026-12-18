@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-safe\-list\-leases \- List the leases AO holds: dynamic credentials and login tokens, each with its consumer and its time left
 .SH SYNOPSIS
-\fBaoex\-safe\-list\-leases\fR [\fB\-\-state\fR] [\fB\-\-near\-seconds\fR] [\fB\-\-emit\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-safe\-list\-leases\fR [\fB\-\-state\fR] [\fB\-\-near\-seconds\fR] [\fB\-\-emit\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 List the leases AO holds: dynamic credentials and login tokens, each with its consumer and its time left.
 .PP
@@ -42,8 +42,18 @@ gauges
 lines
 .RE
 .TP
-\fB\-\-json\fR
-The leases as JSON (with \-\-emit table)
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json (json: the leases as JSON, with \-\-emit table)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

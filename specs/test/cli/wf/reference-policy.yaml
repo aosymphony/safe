@@ -40,7 +40,7 @@ tasks:
   depends_on: [a-scratch-estate]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
-    SAFE_SC_PASS=sc-value-1 aoex safe test ref env:SAFE_SC_PASS > "${WORK}/test.txt";
+    SAFE_SC_PASS=sc-value-1 aoex safe test ref --reference env:SAFE_SC_PASS > "${WORK}/test.txt";
     grep -q 'safe://env/SAFE_SC_PASS' "${WORK}/test.txt";
     grep -q 'readable' "${WORK}/test.txt";
     ! grep -q 'sc-value-1' "${WORK}/test.txt" || exit 1;
@@ -49,17 +49,17 @@ tasks:
   depends_on: [a-legacy-reference-tested]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
-    aoex safe check access safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind prot.backup > "${WORK}/allow.txt";
+    aoex safe check access --reference safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind prot.backup > "${WORK}/allow.txt";
     grep -q '^allowed' "${WORK}/allow.txt";
-    rc=0; aoex safe check access safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind migr.copy > "${WORK}/deny.txt" || rc=$?;
+    rc=0; aoex safe check access --reference safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind migr.copy > "${WORK}/deny.txt" || rc=$?;
     test "$rc" -eq 3 && grep -q 'the job is migr.copy' "${WORK}/deny.txt" || exit 1;
-    rc=0; aoex safe check access safe://bao/database/creds/oracle-rman --operation get --channel cli > "${WORK}/cli.txt" || rc=$?;
+    rc=0; aoex safe check access --reference safe://bao/database/creds/oracle-rman --operation get --channel cli > "${WORK}/cli.txt" || rc=$?;
     test "$rc" -eq 3 && grep -q 'released only to a worker' "${WORK}/cli.txt"
 - name: capabilities-and-manifest
   depends_on: [the-policy-allows-and-refuses]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
-    aoex safe show capabilities > "${WORK}/caps.txt";
+    aoex safe show capabilities --backend > "${WORK}/caps.txt";
     grep -q 'not built yet — Phase 3' "${WORK}/caps.txt";
     grep -q 'secrets  get, lease, store, list, versions' "${WORK}/caps.txt";
     grep -q 'plain' "${WORK}/caps.txt";
@@ -70,7 +70,7 @@ tasks:
   depends_on: [capabilities-and-manifest]
   command: >-
     unset AO_SAFE_CONFIG_DIR;
-    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y 2> "${WORK}/rot.err" || rc=$?;
+    rc=0; aoex safe rotate key --key safe://bao/kek/acme/retention-10y 2> "${WORK}/rot.err" || rc=$?;
     test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/rot.err" || exit 1;
-    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --dry-run > "${WORK}/dry.out" 2> "${WORK}/dry.err" || rc=$?;
+    rc=0; aoex safe rotate key --key safe://bao/kek/acme/retention-10y --dry-run > "${WORK}/dry.out" 2> "${WORK}/dry.err" || rc=$?;
     test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/dry.err"
