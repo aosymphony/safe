@@ -1,0 +1,61 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example sign-file
+#
+# A FILE SIGNED BY A KEY THAT NEVER LEAVES ITS BACKEND: `aoex safe create key
+# --key-algorithm` makes the key in OpenBao's transit engine, `show key`
+# prints its public key, `sign file` writes <file>.sig. `aoex cert` has its
+# certificate requests signed the same way (a key store `safe://…`).
+# The OpenBao here is a stand-in on 127.0.0.1 (fixtures/openbao-stand-in.py);
+# the real one: specs/test/e2e/openbao-keys-e2e.sh.
+
+name: sign-file
+kind: atomic
+group: execute
+card: sign file
+description: |-
+  A signing key made in a stand-in OpenBao, its public key shown and a file signed with it; a dry run, a signature that is there already (exit 1), and a key no rule lets sign (exit 3).
+runner: shell
+variables:
+  KEY: 'safe://lab/transit/releases'  # --key: the signing key's reference: backend lab, transit mount transit, key releases. A must
+  KEY_ALGORITHM: 'ed25519'            # --key-algorithm of create key: ec-p256, ec-p384, ed25519, rsa-2048, rsa-3072, rsa-4096 sign
+  REASON: 'example: the release notes' # --reason: why — recorded in the audit
+  WORK: ''                            # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the stand-in ends by itself after 300 s
+  command: >-
+    set -e; aoex util create directory --directory "${WORK}/bao" && aoex util create directory --directory "${WORK}/files" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; };
+    ( umask 077; aoex util create token --bytes 16 > "${WORK}/bao/token" );
+    { setsid python3 "${FIXTURES}/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    aoex util wait --file "${WORK}/bao/pid" --timeout 10s;
+    aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text "backends:
+        lab:
+          kind: bao
+          production: false
+          address: $(aoex util show file --file "${WORK}/bao/url")
+          token_file: ${WORK}/bao/token"; aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://lab/transit/*"
+          operations: [create-key, sign, list]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+- name: sign-file
+  depends_on: [a-scratch-estate]
+  # first what it would do, then the signature beside the file
+  command: >-
+    set -e; aoex safe create key "${KEY}" --key-algorithm "${KEY_ALGORITHM}"; aoex safe show key "${KEY}" > "${WORK}/key.txt"; aoex util show file --file "${WORK}/key.txt"; aoex util check text --file "${WORK}/key.txt" --contains 'BEGIN PUBLIC KEY';
+    aoex util write file --file "${WORK}/files/notes" --text 'the release notes';
+    aoex safe sign file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/notes.sig" --exists false;
+    aoex safe sign file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/notes.sig" --min-bytes 64
+- name: what-is-refused
+  depends_on: [sign-file]
+  command: >-
+    set -e; rc=0; aoex safe sign file "${WORK}/files/notes" --key "${KEY}" > "${WORK}/there.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/there.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/there.txt" --contains 'is there already';
+    rc=0; aoex safe sign file "${WORK}/files/notes" --key safe://lab/kek/acme/files --out "${WORK}/files/other.sig" > "${WORK}/norule.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/norule.txt"; aoex util check value --value "$rc" --eq 3; aoex util check text --file "${WORK}/norule.txt" --contains 'no rule allows'; aoex util check file --file "${WORK}/files/other.sig" --exists false;
+    aoex safe list events 'safe://lab/transit/*' > "${WORK}/events.txt"; aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'sign'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true

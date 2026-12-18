@@ -323,6 +323,36 @@ fn a_sealed_or_unreachable_member_is_passed_over_for_the_next() {
 }
 
 #[test]
+fn a_signing_key_gives_its_public_key_and_signatures_only() {
+    use safe_core::{KeyAlgorithm, KeyBackend, KeyRef, KeyVersion};
+    let d = tempfile::tempdir().unwrap();
+    let (addr, seen) = stand_in(|m, p, _, _| match (m, p) {
+        ("GET", "/v1/transit/keys/web") => (200, r#"{"data":{"type":"ed25519","exportable":false,"latest_version":2,"min_decryption_version":1,"keys":{"1":{"creation_time":"2024-02-29T00:00:01.5Z","public_key":"x"},"2":{"creation_time":"1970-01-02T00:00:00Z","public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}}}"#.into()),
+        ("GET", "/v1/transit/keys/late") => (200, r#"{"data":{"type":"ecdsa-p256","latest_version":2,"keys":{"2":{"public_key":"-----BEGIN PUBLIC KEY-----\nAA==\n-----END PUBLIC KEY-----\n"}}}}"#.into()),
+        ("GET", "/v1/transit/keys/kek") => (200, r#"{"data":{"type":"aes256-gcm96","latest_version":1,"keys":{"1":5}}}"#.into()),
+        ("GET", _) => (404, r#"{"errors":[]}"#.into()),
+        (_, "/v1/transit/sign/web") => (200, r#"{"data":{"signature":"vault:v2:c2lnbmVk"}}"#.into()),
+        (_, "/v1/transit/sign/late") => (200, r#"{"data":{"signature":"vault:v1:c2lnbmVk"}}"#.into()),
+        _ => (204, String::new()),
+    });
+    let b = token_backend(&addr, d.path(), "");
+    let k = |s: &str| KeyRef::parse(&format!("safe://bao/transit/{s}")).unwrap();
+    let s = pollster::block_on(b.state(&k("web"), &ctx())).unwrap();
+    assert!(s.signs());
+    assert_eq!(s.versions, [(KeyVersion(1), 1_709_164_801), (KeyVersion(2), 86_400)]);
+    assert_eq!(s.public_key.unwrap(), "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n-----END PUBLIC KEY-----\n");
+    assert_eq!(pollster::block_on(b.sign(&k("web"), b"text", &ctx())).unwrap(), (KeyVersion(2), b"signed".to_vec()));
+    let e = pollster::block_on(b.sign(&k("late"), b"text", &ctx())).unwrap_err().to_string();
+    assert!(e.contains("no signature of version 2"), "another version's signature: {e}");
+    let e = pollster::block_on(b.sign(&k("kek"), b"text", &ctx())).unwrap_err().to_string();
+    assert!(e.contains("is no signing key"), "{e}");
+    assert!(!format!("{:?}", seen.lock().unwrap()).contains("sign/kek"), "not asked");
+    assert!(matches!(pollster::block_on(b.create(&k("new"), KeyAlgorithm::EcP256, &ctx())), Err(SafeError::NotFound { .. })), "this stand-in makes nothing");
+    let asked = format!("{:?}", seen.lock().unwrap());
+    assert!(asked.contains("ecdsa-p256") && asked.contains("exportable"), "{asked}");
+}
+
+#[test]
 fn a_transit_key_is_named_by_its_mount_and_is_never_made_twice() {
     use safe_core::{KeyBackend, KeyRef, KeyVersion};
     let d = tempfile::tempdir().unwrap();
@@ -341,7 +371,7 @@ fn a_transit_key_is_named_by_its_mount_and_is_never_made_twice() {
     assert_eq!(b.key_target(&key).unwrap(), ("kek/acme", "r10y"));
     let s = pollster::block_on(b.state(&key, &ctx())).unwrap();
     assert_eq!((s.latest, s.oldest_usable, s.oldest_kept, s.versions.len()), (KeyVersion(3), KeyVersion(2), KeyVersion(1), 2));
-    assert!(pollster::block_on(b.create(&key, &ctx())).unwrap_err().to_string().contains("exists already"));
+    assert!(pollster::block_on(b.create(&key, safe_core::KeyAlgorithm::Aes256, &ctx())).unwrap_err().to_string().contains("exists already"));
     assert!(pollster::block_on(KeyBackend::destroy(&b, &key, KeyVersion(2), &ctx())).is_err(), "a version that unwraps is not destroyed");
     assert!(pollster::block_on(b.end_before(&key, KeyVersion(4), &ctx())).unwrap_err().to_string().contains("does not exist"));
     let e = match pollster::block_on(b.generate_dek(&key, &ctx())) { Err(e) => e.to_string(), Ok(_) => panic!("a short data key") };

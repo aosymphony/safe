@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # create key.sh — standalone shell form of ../../../specs/run/wf/atomic/create.key.yaml.
-# Create a key-encryption key in its backend, which it never leaves
+# Create a key in its backend, which it never leaves
 # 1 step(s).
 # Required (export as environment variables): KEY
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --changes-approval, --reason, --ticket, --dry-run, --time-limit,
-# --memory-limit
+# --key-algorithm, --changes-approval, --reason, --ticket, --dry-run,
+# --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -14,6 +14,7 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
+KEY_ALGORITHM="${KEY_ALGORITHM:-aes-256}"
 CHANGES_APPROVAL="${CHANGES_APPROVAL:-}"
 REASON="${REASON:-}"
 TICKET="${TICKET:-}"
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
+    --key-algorithm) KEY_ALGORITHM="$2"; shift 2 ;;
     --changes-approval) CHANGES_APPROVAL="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
     --ticket) TICKET="$2"; shift 2 ;;
@@ -39,6 +41,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: key"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe create key "${KEY}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe create key "${KEY}" --key-algorithm "${KEY_ALGORITHM}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
 
 log "create key complete."

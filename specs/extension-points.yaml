@@ -20,9 +20,9 @@ points:
     external: false
   - id: safe.key-backend
     contract: 1
-    what: "the keys plane: a key-encryption key that never leaves the product — data keys generated and wrapped by it, rotation, destruction, versions"
+    what: "the keys plane: a key that never leaves the product — a key-encryption key (data keys generated and wrapped by it, rotation, destruction, versions) or a signing key (its public key read, signatures made)"
     rust: safe_core::KeyBackend
-    protocol: {operations: [wrap, generate, rotate, destroy, versions]}
+    protocol: {operations: [wrap, generate, rotate, destroy, versions, sign]}
     selection: "the backend's `kind` in $AO_HOME/config/safe/backends.yaml; built: bao (OpenBao's transit engine)"
     external: false
   - id: safe.manifest

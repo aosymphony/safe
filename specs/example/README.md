@@ -47,6 +47,7 @@ aoex sdlc run example --family safe --name check-access-fail-closed
 | `show-secret` | `show secret` | the versions of a KV v2 secret; `set secret` writes a field as a new version and keeps the others; never a value |
 | `rotate-key` | `rotate key` | a key made (`create key`), rotated with an overlap, shown (`show key`), its old version ended (`end key`); the overlap that still runs (exit 1); a production backend refused without four eyes (exit 3) |
 | `encrypt-file` | `encrypt file` | a file encrypted under a data key of its own (`encrypt file`) and opened again (`decrypt file`): a dry run; a target that is there already (exit 1); a file without its key file, opened by its header |
+| `sign-file` | `sign file` | a signing key made (`create key --key-algorithm`), its public key shown, a file signed: a dry run; a signature that is there already (exit 1); a key no rule lets sign (exit 3) |
 | `list-leases` | `list leases` | the lease ledger: a held dynamic credential and its login as table, JSON, gauges and line protocol; the consumer ends — unrevoked, exit 1; revoked, closed |
 | `renew-leases` | `renew leases` | the tracker's pass: nothing due, a dry run, a renewal; the consumer ends — the alert once per lease, then the pass revokes |
 | `resolve-ref` | `resolve ref` | a family's secret through safe's resolver: the value onto a pipe as stored, audited for the family (never the value); a reference no rule allows refused (exit 3), nothing on stdout |

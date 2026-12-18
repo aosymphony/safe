@@ -52,7 +52,7 @@ aoex\-safe\-revoke(1)
 Revoke: lease — end a lease at its backend now
 .TP
 aoex\-safe\-create(1)
-Create: key — a key\-encryption key in its backend, which it never leaves
+Create: key — a key\-encryption key or a signing key in its backend, which it never leaves
 .TP
 aoex\-safe\-end(1)
 End: key — the old versions of a rotated key whose overlap is over
@@ -62,6 +62,9 @@ Encrypt: file — a file under a data key of its own, wrapped by a key\-encrypti
 .TP
 aoex\-safe\-decrypt(1)
 Decrypt: file — an encrypted file back into a plain one
+.TP
+aoex\-safe\-sign(1)
+Sign: file — with a key that never leaves its backend
 .TP
 aoex\-safe\-move(1)
 Move: secrets — AO\*(Aqs file secrets into the estate\*(Aqs secret store (OpenBao), the configuration naming each rewritten to the reference

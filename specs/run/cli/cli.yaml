@@ -124,27 +124,42 @@ commands:
           required: true
   create:
     about: |-
-      Create: key — a key-encryption key in its backend, which it
-      never leaves
+      Create: key — a key-encryption key or a signing key in its
+      backend, which it never leaves
     compiled: true
     commands:
       key:
-        about: |-
-          Create a key-encryption key in its backend, which it never
-          leaves
+        about: Create a key in its backend, which it never leaves
         about_long: |-
-          Create a key-encryption key in its backend, which it never
-          leaves.
+          Create a key in its backend, which it never leaves.
 
-          A new AES-256-GCM key of OpenBao's transit engine: not
-          exportable, no plaintext backup. An existing key is refused,
-          never replaced. Data keys are wrapped under it; the key itself
-          is never read, printed or written by AO. Needs a policy rule
-          that names the operation create-key (four eyes where the rule
-          says `approval: dual`); recorded in the audit. Exit 0, 1 it
-          exists already or the backend failed, 2 a backend without a keys
-          plane, 3 refused.
+          A new key of OpenBao's transit engine: not exportable, no
+          plaintext backup. An existing key is refused, never replaced. An
+          aes-256 key is a key-encryption key: data keys are wrapped under
+          it (`encrypt file`). A key of another algorithm signs (`sign
+          file`, a certificate request of `aoex cert`); `show key` prints
+          its public key. The key itself is never read, printed or written
+          by AO. Needs a policy rule that names the operation create-key
+          (four eyes where the rule says `approval: dual`); recorded in
+          the audit. Exit 0, 1 it exists already or the backend failed, 2
+          a backend without a keys plane, 3 refused.
         parameters:
+          key-algorithm:
+            help: |-
+              What the key does: aes-256 wraps data keys; ec-p256
+              (alias ecdsa-p256), ec-p384, ed25519, rsa-2048, rsa-3072
+              and rsa-4096 sign
+            type: enum
+            value: KEY_ALGORITHM
+            default: aes-256
+            possible_values:
+            - aes-256
+            - ec-p256
+            - ec-p384
+            - ed25519
+            - rsa-2048
+            - rsa-3072
+            - rsa-4096
           changes-approval:
             help: |-
               The approval of exactly this change by another account
@@ -1226,6 +1241,7 @@ commands:
             - end key
             - encrypt file
             - decrypt file
+            - sign file
             - move secrets
             - info
             - docs
@@ -1276,10 +1292,9 @@ commands:
             - break-glass
             - json
           create key:
-            about: |-
-              Create a key-encryption key in its backend, which it never
-              leaves
+            about: Create a key in its backend, which it never leaves
             parameters:
+            - key-algorithm
             - changes-approval
             - reason
             - ticket
@@ -1409,14 +1424,20 @@ commands:
             - json
           show key:
             about: |-
-              Show a key-encryption key: its versions and rotations — never
-              the key
+              Show a key: its versions and rotations, a signing key's public
+              key — never the key
             parameters:
             - json
           show secret:
             about: Show the versions of one secret — never a value
             parameters:
             - json
+          sign file:
+            about: Sign a file with a key that never leaves its backend
+            parameters:
+            - key
+            - out
+            - reason
           test ref:
             about: |-
               Test a reference: parse it, find its backend, check the policy
@@ -1499,21 +1520,21 @@ commands:
           type: string
       key:
         about: |-
-          Show a key-encryption key: its versions and rotations — never
-          the key
+          Show a key: its versions and rotations, a signing key's public
+          key — never the key
         about_long: |-
-          Show a key-encryption key: its versions and rotations — never
-          the key.
+          Show a key: its versions and rotations, a signing key's public
+          key — never the key.
 
           Asked of the key's backend (OpenBao's transit engine): every
           version with when it was made and whether it is in use, still
           unwraps (the overlap of a rotation) or ended; whether the key
           could be exported. From this node's ledger: the rotations with
           their overlap and approval, and the files that hold a data key
-          wrapped under it. Metadata only. Needs a policy rule that allows
-          the operation list; recorded in the audit. Exit 0, 1 no such key
-          or the backend failed, 2 a backend without a keys plane, 3
-          refused by policy.
+          wrapped under it. Of a signing key its public key too. No
+          secret. Needs a policy rule that allows the operation list;
+          recorded in the audit. Exit 0, 1 no such key or the backend
+          failed, 2 a backend without a keys plane, 3 refused by policy.
         parameters:
           json:
             help: |-
@@ -1553,6 +1574,60 @@ commands:
           help: |-
             The secret's reference (a field, if named, is ignored)
           type: string
+          required: true
+  sign:
+    about: 'Sign: file — with a key that never leaves its backend'
+    compiled: true
+    commands:
+      file:
+        about: Sign a file with a key that never leaves its backend
+        about_long: |-
+          Sign a file with a key that never leaves its backend.
+
+          The backend of `--key` signs the file with the key's newest
+          version and gives the signature: ECDSA as DER (SHA-256 for
+          ec-p256, SHA-384 for ec-p384), RSA as PKCS#1 v1.5 with SHA-256,
+          Ed25519 as its 64 bytes — the forms a certificate request
+          carries. `show key` prints the public key it is checked with.
+          The signature goes into a file of its own; one that is there is
+          never replaced. A file of at most 16 MiB. Needs a policy rule
+          that names the operation sign; recorded in the audit with the
+          file's SHA-256. Exit 0, 1 the file or the backend failed or the
+          key signs nothing, 2 a backend without a keys plane, 3 refused.
+        parameters:
+          key:
+            help: |-
+              The signing key: safe://<backend>/<transit mount>/<name>
+            type: string
+            value: KEY_REFERENCE
+            required: true
+          out:
+            help: |-
+              The signature's file (empty = the file's name with .sig)
+            type: path
+            value: OUTPUT_FILE
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          dry-run:
+            help: |-
+              true = a DRY RUN: the policy, the files and the key
+              checked; nothing signed, nothing written
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+        positionals:
+        - name: file
+          help: |-
+            The file to sign
+          type: path
           required: true
   test:
     about: |-

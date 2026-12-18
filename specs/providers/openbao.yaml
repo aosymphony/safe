@@ -45,6 +45,6 @@ contributes:
     name: bao
     load: builtin
     crate: safe-drv-bao
-    operations: [wrap, generate, rotate, destroy, versions]
+    operations: [wrap, generate, rotate, destroy, versions, sign]
     state: live
-    note: "lib/drv-bao/src/transit.rs: key-encryption keys of the transit engine (aes256-gcm96, not exportable, no plaintext backup) — data keys generated, unwrapped and wrapped anew, a new version, the versions before one ended (min_decryption_version, read back), ended versions trimmed. Live: specs/test/e2e/openbao-keys-e2e.sh (scenario openbao-keys-live) against OpenBao 2.7.3 in a container, under the OpenBao policy `aoex safe render manifest` writes. Not proven: a cluster and a leader change, HashiCorp Vault. No command calls the trim. Not built: signing keys"
+    note: "lib/drv-bao/src/transit.rs: key-encryption keys of the transit engine (aes256-gcm96, not exportable, no plaintext backup) — data keys generated, unwrapped and wrapped anew, a new version, the versions before one ended (min_decryption_version, read back), ended versions trimmed. Live: specs/test/e2e/openbao-keys-e2e.sh (scenario openbao-keys-live) against OpenBao 2.7.3 in a container, under the OpenBao policy `aoex safe render manifest` writes. Not proven: a cluster and a leader change, HashiCorp Vault. No command calls the trim. Signing keys (ECDSA P-256 and P-384, Ed25519, RSA; not exportable) made, their public key read, signatures checked outside OpenBao. Not built: ML-DSA keys, RSA-PSS"

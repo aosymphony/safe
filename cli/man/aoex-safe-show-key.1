@@ -2,13 +2,13 @@
 .el .ds Aq '
 .TH aoex-safe-show-key 1  "aoex-safe-show-key " 
 .SH NAME
-aoex\-safe\-show\-key \- Show a key\-encryption key: its versions and rotations — never the key
+aoex\-safe\-show\-key \- Show a key: its versions and rotations, a signing key\*(Aqs public key — never the key
 .SH SYNOPSIS
 \fBaoex\-safe\-show\-key\fR [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
 .SH DESCRIPTION
-Show a key\-encryption key: its versions and rotations — never the key.
+Show a key: its versions and rotations, a signing key\*(Aqs public key — never the key.
 .PP
-Asked of the key\*(Aqs backend (OpenBao\*(Aqs transit engine): every version with when it was made and whether it is in use, still unwraps (the overlap of a rotation) or ended; whether the key could be exported. From this node\*(Aqs ledger: the rotations with their overlap and approval, and the files that hold a data key wrapped under it. Metadata only. Needs a policy rule that allows the operation list; recorded in the audit. Exit 0, 1 no such key or the backend failed, 2 a backend without a keys plane, 3 refused by policy.
+Asked of the key\*(Aqs backend (OpenBao\*(Aqs transit engine): every version with when it was made and whether it is in use, still unwraps (the overlap of a rotation) or ended; whether the key could be exported. From this node\*(Aqs ledger: the rotations with their overlap and approval, and the files that hold a data key wrapped under it. Of a signing key its public key too. No secret. Needs a policy rule that allows the operation list; recorded in the audit. Exit 0, 1 no such key or the backend failed, 2 a backend without a keys plane, 3 refused by policy.
 .SH OPTIONS
 .TP
 \fB\-\-json\fR

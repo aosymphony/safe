@@ -95,7 +95,7 @@ policy:
 |---|---|
 | `refs` | a reference pattern; `*` matches any run of characters, `/` included |
 | `principals` | account names, or `svc:<name>` for a service account; patterns allowed; absent = anyone |
-| `operations` | `get` `probe` `list` `store` `lease` `renew` `revoke` `checkout` `checkin` `create-key` `generate-dek` `unwrap` `rotate` `rewrap` `destroy`; absent = every operation except `create-key`, `rotate`, `destroy` and `store` |
+| `operations` | `get` `probe` `list` `store` `lease` `renew` `revoke` `checkout` `checkin` `create-key` `generate-dek` `unwrap` `rotate` `rewrap` `destroy` `sign`; absent = every operation except `create-key`, `rotate`, `destroy`, `store` and `sign` |
 | `require.job_kind` | the job's kind is one of these (`<family>.<activity>`) |
 | `require.assurance` | at least `aal1`, `aal2` or `aal3` |
 | `require.approval` | `dual`: four eyes, an approver other than the principal |

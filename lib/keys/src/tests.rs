@@ -61,7 +61,7 @@ impl KeyBackend for Mem {
     }
     async fn state(&self, _: &KeyRef, _: &AccessContext) -> Result<KeyState> {
         let (l, o) = *self.s.lock().unwrap();
-        Ok(KeyState { latest: KeyVersion(l), oldest_usable: KeyVersion(o), oldest_kept: KeyVersion(1), algorithm: "x".into(), exportable: false, versions: vec![] })
+        Ok(KeyState { latest: KeyVersion(l), oldest_usable: KeyVersion(o), oldest_kept: KeyVersion(1), algorithm: "x".into(), exportable: false, versions: vec![], public_key: None })
     }
     async fn rotate(&self, _: &KeyRef, _: &AccessContext) -> Result<KeyVersion> {
         let mut s = self.s.lock().unwrap();

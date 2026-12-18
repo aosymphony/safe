@@ -122,7 +122,8 @@ pub enum Top {
         #[command(subcommand)]
         cmd: RevokeCmd,
     },
-    /// Create: key — a key-encryption key in its backend, which it never leaves.
+    /// Create: key — a key-encryption key or a signing key in its backend,
+    /// which it never leaves.
     Create {
         #[command(subcommand)]
         cmd: CreateCmd,
@@ -142,6 +143,11 @@ pub enum Top {
     Decrypt {
         #[command(subcommand)]
         cmd: DecryptCmd,
+    },
+    /// Sign: file — with a key that never leaves its backend.
+    Sign {
+        #[command(subcommand)]
+        cmd: SignCmd,
     },
     /// Move: secrets — AO's file secrets into the estate's secret store
     /// (OpenBao), the configuration naming each rewritten to the reference.
@@ -311,14 +317,14 @@ pub enum ShowCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Show a key-encryption key: its versions and rotations — never the key.
+    /// Show a key: its versions and rotations, a signing key's public key — never the key.
     ///
     /// Asked of the key's backend (OpenBao's transit engine): every version
     /// with when it was made and whether it is in use, still unwraps (the
     /// overlap of a rotation) or ended; whether the key could be exported.
     /// From this node's ledger: the rotations with their overlap and
-    /// approval, and the files that hold a data key wrapped under it.
-    /// Metadata only. Needs a policy rule that allows the operation list;
+    /// approval, and the files that hold a data key wrapped under it. Of a
+    /// signing key its public key too. No secret. Needs a policy rule that allows the operation list;
     /// recorded in the audit. Exit 0, 1 no such key or the backend failed, 2
     /// a backend without a keys plane, 3 refused by policy.
     #[command(name = "key")]
@@ -334,12 +340,14 @@ pub enum ShowCmd {
 
 #[derive(Subcommand)]
 pub enum CreateCmd {
-    /// Create a key-encryption key in its backend, which it never leaves.
+    /// Create a key in its backend, which it never leaves.
     ///
-    /// A new AES-256-GCM key of OpenBao's transit engine: not exportable, no
-    /// plaintext backup. An existing key is refused, never replaced. Data
-    /// keys are wrapped under it; the key itself is never read, printed or
-    /// written by AO. Needs a policy rule that names the operation
+    /// A new key of OpenBao's transit engine: not exportable, no plaintext
+    /// backup. An existing key is refused, never replaced. An aes-256 key is
+    /// a key-encryption key: data keys are wrapped under it (`encrypt file`).
+    /// A key of another algorithm signs (`sign file`, a certificate request
+    /// of `aoex cert`); `show key` prints its public key. The key itself is
+    /// never read, printed or written by AO. Needs a policy rule that names the operation
     /// create-key (four eyes where the rule says `approval: dual`); recorded
     /// in the audit. Exit 0, 1 it exists already or the backend failed, 2 a
     /// backend without a keys plane, 3 refused.
@@ -348,6 +356,11 @@ pub enum CreateCmd {
         /// The key's reference: safe://<backend>/<transit mount>/<name>.
         #[arg(value_name = "KEY_REFERENCE")]
         key: String,
+        /// What the key does: aes-256 wraps data keys; ec-p256 (alias
+        /// ecdsa-p256), ec-p384, ed25519, rsa-2048, rsa-3072 and rsa-4096
+        /// sign.
+        #[arg(long = "key-algorithm", value_name = "KEY_ALGORITHM", default_value = "aes-256", value_parser = key_algorithm())]
+        algorithm: String,
         /// The approval of exactly this change by another account (`aoex usrm
         /// request approval --for …` — the dry run prints the line); empty =
         /// none. Used once.
@@ -361,6 +374,58 @@ pub enum CreateCmd {
         ticket: Option<String>,
         /// true = a DRY RUN: the policy checked, the backend asked whether
         /// the name is free; nothing made.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+/// The words of `--key-algorithm`.
+fn key_algorithm() -> clap::builder::PossibleValuesParser {
+    safe_core::KeyAlgorithm::ALL
+        .iter()
+        .map(|a| {
+            let v = clap::builder::PossibleValue::new(a.as_str());
+            match a.as_str() {
+                "ec-p256" => v.alias("ecdsa-p256"),
+                "ec-p384" => v.alias("ecdsa-p384"),
+                _ => v,
+            }
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
+#[derive(Subcommand)]
+pub enum SignCmd {
+    /// Sign a file with a key that never leaves its backend.
+    ///
+    /// The backend of `--key` signs the file with the key's newest version
+    /// and gives the signature: ECDSA as DER (SHA-256 for ec-p256, SHA-384
+    /// for ec-p384), RSA as PKCS#1 v1.5 with SHA-256, Ed25519 as its 64
+    /// bytes — the forms a certificate request carries. `show key` prints
+    /// the public key it is checked with. The signature goes into a file of
+    /// its own; one that is there is never replaced. A file of at most
+    /// 16 MiB. Needs a policy rule that names the operation sign; recorded in
+    /// the audit with the file's SHA-256. Exit 0, 1 the file or the backend
+    /// failed or the key signs nothing, 2 a backend without a keys plane, 3
+    /// refused.
+    #[command(name = "file")]
+    File {
+        /// The file to sign.
+        #[arg(value_name = "FILE")]
+        file: std::path::PathBuf,
+        /// The signing key: safe://<backend>/<transit mount>/<name>.
+        #[arg(long, value_name = "KEY_REFERENCE")]
+        key: String,
+        /// The signature's file (empty = the file's name with .sig).
+        #[arg(long, value_name = "OUTPUT_FILE")]
+        out: Option<std::path::PathBuf>,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// true = a DRY RUN: the policy, the files and the key checked;
+        /// nothing signed, nothing written.
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,

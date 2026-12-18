@@ -53,10 +53,11 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 |---|---|
 | file (2) | `encrypt file` · `decrypt file` |
 
-### Decide (2) — approve, sign, hand over
+### Decide (3) — approve, sign, hand over
 
 | Object | Commands |
 |---|---|
+| file (1) | `sign file` |
 | lease (1) | `revoke lease` |
 | ref (1) | `resolve ref` |
 
@@ -86,12 +87,13 @@ The command line never shows a value.
 | `aoex safe renew leases` | one pass of the lease tracker: renew what a living consumer holds, raise the alert for and revoke what an ended consumer left, close what expired | 0 · 1 a renewal or revocation failed, or an unrevoked lease was left standing |
 | `aoex safe revoke lease [LEASE_NAME]` | revoke at the backend now: one lease, a job's leases (`--job-id`), or every lease an ended consumer left (`--ended`) | 0 · 1 no such lease or backend failure · 2 nothing named · 3 refused |
 | `aoex safe rotate secret <REFERENCE> [--via B] [--grace-seconds N]` | a new key for a secret AO owns in the store (the session key, the access key, ctpl's secret): stored at a new path through `--via`, read back, the reference file names it with the old one under `previous:` until the grace ends, the consumer asked to load it (a failure puts the file back); any other kind refused with the way it is rotated ([moves.md](moves.md) §7) | 0 · 1 failed (as before) or nothing names it · 2 usage or a kind safe does not rotate · 3 refused |
-| `aoex safe create key <KEY_REFERENCE>` | a new key-encryption key in its backend, not exportable; a key that exists is refused | 1 exists or refused by the backend, 2 usage, 3 refused by the policy |
-| `aoex safe show key <KEY_REFERENCE>` | its versions and which of them unwrap, the rotations and the number of wrapped data keys this node knows; never a key | 1 not found |
+| `aoex safe create key <KEY_REFERENCE> [--key-algorithm A]` | a new key in its backend, not exportable: a key-encryption key (`aes-256`, the default) or a signing key; a key that exists is refused | 1 exists or refused by the backend, 2 usage, 3 refused by the policy |
+| `aoex safe show key <KEY_REFERENCE>` | its versions and which of them unwrap, a signing key's public key, the rotations and the number of wrapped data keys this node knows; never a key | 1 not found |
 | `aoex safe rotate key <KEY_REFERENCE> [--overlap-seconds N]` | a new version; the version before it unwraps until the overlap is over ([key-rotation.md](key-rotation.md)); four eyes on a production backend | 1 the backend, 2 usage, 3 refused (policy, four eyes) |
 | `aoex safe end key [KEY_REFERENCE]` | the old versions ended after their overlap, the wrapped data keys this node knows wrapped anew before; no reference = every key of this node's ledger | 1 the overlap still runs or a data key could not be wrapped anew |
 | `aoex safe encrypt file <FILE> --key REF [--out F]` | the file under a data key of its own ([envelope.md](envelope.md)): the encrypted file and its key file; the plain one stays; as a step of a workflow | 1 a file or the backend, 2 no keys plane, 3 refused by the policy or typed by hand |
 | `aoex safe decrypt file <FILE> --out F` | an encrypted file back into a plain one, whole or not at all; as a step of a workflow | 1 a file changed, cut or there already, the backend, 2 no keys plane, 3 refused by the policy or typed by hand |
+| `aoex safe sign file <FILE> --key REF [--out F]` | the signature of the file, made in the key's backend, into a file of its own ([signing-keys.md](signing-keys.md)) | 1 a file or the backend, or a key that signs nothing, 2 no keys plane, 3 refused by the policy |
 | `aoex safe move secrets [--to T] [--via B] [--kind K]` | AO's file secrets into the store (every kind but the access key, which moves only with `--kind access-key`): the plan (move · held · stays · moved) with every line and reference file that changes; each move stored through `--via`, read back through the destination's own login, its configuration line rewritten (or its key's reference file written) and its consumer asked (a failure puts it back); the old file kept; `--remove-old` the second pass, `--back` the reverse, both by `--kind` ([`moves.md`](moves.md)) | 0 · 1 a move failed (left as it was) · 2 usage · 3 refused |
 | `aoex safe resolve ref <REFERENCE> --family FAMILY` | A STEP, NO COMMAND OF ITS OWN (no card, not in `--help`: a card run would put the value into the engine's step output) — SAFE'S RESOLVER FOR A FAMILY: the value of one reference onto the pipe of the program that started it (a family reading its own secret: prvd-conn, user, ctpl, the access key), as stored, no newline added — after AO's policy (`get`, channel worker, this account) and safe's audit line; never onto a terminal; a dynamic credential is not handed out here ([moves.md](moves.md) §5) | 0 · 1 not there or backend failure · 2 a terminal, or malformed · 3 refused |
 | `aoex safe list events [PATTERN]` | the audit, filtered by a reference pattern and `--since`; the hash chain checked | 0 · 1 broken chain |
@@ -106,6 +108,7 @@ The command line never shows a value.
 | `REFERENCE` | test ref, check access, set secret, list secrets, show secret, rotate secret | a reference in any form ([references.md](references.md)); list secrets without one lists the inventory |
 | `LEASE_NAME` | revoke lease | a lease's short name in the ledger (a prefix that names one lease), or its id |
 | `KEY_REFERENCE` | create key, show key, rotate key, end key | a key reference: `safe://<backend>/<path>`, no field |
+| `--key-algorithm` | create key | `aes-256` (default: wraps data keys) · `ec-p256` · `ec-p384` · `ed25519` · `rsa-2048` · `rsa-3072` · `rsa-4096` (sign) |
 | `--operation` | check access | the operation asked (default `get`) |
 | `--principal` | check access | an account, or `svc:<name>` (default: you) |
 | `--assurance` | check access | `aal1` (default) · `aal2` · `aal3` |
@@ -121,15 +124,15 @@ The command line never shows a value.
 | `--overlap-seconds` | rotate key | how long the version before still unwraps (default 604800, seven days) |
 | `--changes-approval` | rotate key, end key | the approval of another account for exactly this change (`aoex usrm request approval`); needed unless the backend says `production: false` |
 | `--forget-missing` | end key | a wrapped data key whose file is gone does not hold the old version |
-| `FILE` | encrypt file, decrypt file | the file to encrypt, the encrypted file |
-| `--key` | encrypt file | the key-encryption key: `safe://<backend>/<transit mount>/<name>` |
-| `--out` | encrypt file, decrypt file | the file written (encrypt: default the file's name with `.enc`); one that is there is never replaced |
+| `FILE` | encrypt file, decrypt file, sign file | the file to encrypt, the encrypted file, the file to sign |
+| `--key` | encrypt file, sign file | the key-encryption key, the signing key: `safe://<backend>/<transit mount>/<name>` |
+| `--out` | encrypt file, decrypt file, sign file | the file written (default: the file's name with `.enc`, with `.sig`; decrypt: named); one that is there is never replaced |
 | `--ticket` | check access, create key, rotate key, end key, rotate secret | a change or incident reference |
 | `--approver` | check access | an approver; repeat for more |
 | `--channel` | check access | `worker` (default) · `cli` · `gui` |
 | `--break-glass` | check access | the break-glass path |
-| `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the verb's name) |
-| `--dry-run` | set secret, create key, rotate key, end key, rotate secret, renew leases, revoke lease, move secrets, encrypt file, decrypt file | report, change nothing |
+| `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, sign file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the verb's name) |
+| `--dry-run` | set secret, create key, rotate key, end key, rotate secret, renew leases, revoke lease, move secrets, encrypt file, decrypt file, sign file | report, change nothing |
 | `--backend` | render manifest | one backend |
 | `--to` | move secrets | the store and the KV path below which every secret goes (default `safe://bao/kv/ao`) |
 | `--via` | move secrets, rotate secret | the backend the values are written through, of the destination's kind (the migration login `bao-migrate`; default: the destination's own) |
