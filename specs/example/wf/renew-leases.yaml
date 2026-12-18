@@ -23,7 +23,7 @@ variables:
   BEFORE_SECONDS: '0'   # --before-seconds: 0 — a lease is due at a third of its time to live; a later step passes more
   REVOKE_ENDED: 'true'  # --revoke-ended: what an ended consumer left is revoked; a later step passes false
   DRY_RUN_FLAG: 'false' # --dry-run: the real pass; a later step passes true
-  JSON: 'false'         # --json: text
+  JSON: 'false'         # --output json: text
   WORK: ''              # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -62,12 +62,12 @@ tasks:
 - name: a-lease-held-by-a-consumer
   depends_on: [the-stand-in-openbao]
   command: >-
-    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-4711 | aoex util check text --file - --matches '^(lease|result)'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 1 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 1
+    set -e; { setsid sleep 120 >/dev/null 2>&1 < /dev/null & aoex util write file --file "${WORK}/consumer.pid" --text $!; }; aoex safe test ref --reference safe://bao/database/creds/ao-ro --hold-pid "$(aoex util show file --file "${WORK}/consumer.pid")" --job-id run-4711 | aoex util check text --file - --matches '^(lease|result)'; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 1 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 1
 - name: renew-leases
   depends_on: [a-lease-held-by-a-consumer]
   # 60 s to live, just taken: nothing is due
   command: >-
-    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN_FLAG}" --json "${JSON}" > "${WORK}/pass.txt" && aoex util show file --file "${WORK}/pass.txt"; aoex util check text --file "${WORK}/pass.txt" --matches '^renewed 0, revoked 0, unrevoked found 0, expired 0, failed 0'
+    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN_FLAG}" --output json "${JSON}" > "${WORK}/pass.txt" && aoex util show file --file "${WORK}/pass.txt"; aoex util check text --file "${WORK}/pass.txt" --matches '^renewed 0, revoked 0, unrevoked found 0, expired 0, failed 0'
 - name: a-dry-run-then-the-renewal
   depends_on: [renew-leases]
   # --before-seconds 3600 makes both due: the dry run names them, the pass renews the credential and the login
@@ -75,7 +75,7 @@ tasks:
     set -e; aoex safe renew leases --before-seconds 3600 --dry-run true > "${WORK}/dry.txt" 2>&1 && aoex util show file --file "${WORK}/dry.txt"; aoex util check value --value "$(grep -c 'would be renewed' "${WORK}/dry.txt")" --eq 2; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
     python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["renewed"] == 0' "${WORK}/bao/state.json";
     aoex safe renew leases --before-seconds 3600 > "${WORK}/renew.txt" && aoex util show file --file "${WORK}/renew.txt"; aoex util check text --file "${WORK}/renew.txt" --matches '^renewed 2, revoked 0'; python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["renewed"] == 2' "${WORK}/bao/state.json";
-    aoex safe list leases --json true | python3 -c 'import json,sys; l=json.load(sys.stdin)["leases"]; print([(x["kind"], x["renewals"], x["seconds_left"]) for x in l]); assert all(x["renewals"] == 1 for x in l)'
+    aoex safe list leases --output json | python3 -c 'import json,sys; l=json.load(sys.stdin)["leases"]; print([(x["kind"], x["renewals"], x["seconds_left"]) for x in l]); assert all(x["renewals"] == 1 for x in l)'
 - name: the-consumer-ends-the-alert-stands
   depends_on: [a-dry-run-then-the-renewal]
   # --revoke-ended false: the alert is raised (ONE event per lease, however often the pass runs) and left to an operator — exit 1

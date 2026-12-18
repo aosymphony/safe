@@ -37,6 +37,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: file"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe encrypt file "${FILE}" --key "${KEY_REFERENCE}" --out "${OUTPUT_FILE}" --reason "${REASON}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe encrypt file --file "${FILE}" --key "${KEY_REFERENCE}" --out "${OUTPUT_FILE}" --reason "${REASON}" --dry-run "${DRY_RUN}"
 
 log "encrypt file complete."

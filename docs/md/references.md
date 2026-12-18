@@ -63,7 +63,7 @@ The workflow engine wfen is the first consumer: it links `safe-core`, `safe-poli
 - The order is fixed: the store is found, the policy decides, the driver reads, the audit line is written; the value is handed over only after its audit line.
 - A refusal is audited with its outcome (`invalid` for an unknown store, `denied`, `not-found`, `failed`) and fails the step before it starts.
 - `aoex wfen test credential` on a `safe://` reference is a probe (operation `probe`, channel `cli`): read once and dropped.
-- A variable of a card is not resolved: it keeps the reference, so a command that takes a reference (`aoex safe test ref "${REFERENCE}"`) receives the reference.
+- A variable of a card is not resolved: it keeps the reference, so a command that takes a reference (`aoex safe test ref --reference "${REFERENCE}"`) receives the reference.
 - A dry run asks no store and writes no audit line: the reference is what is shown.
 - The value goes into the step's private directory (0700, an env file 0600 sourced by the step's shell, overwritten and removed when the step ends) and is redacted from the step's output; the engine's records keep the reference.
 - The store kinds wfen can read are the built ones: `file` (development builds), `env`, `plain`, `vault-kv`; a planned kind answers "not built yet".

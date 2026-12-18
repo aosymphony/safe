@@ -28,13 +28,13 @@ Nothing here runs by itself: AO ships no schedule for a rotation or for its end.
 
 ## 3. The run
 
-1. `aoex safe show key <KEY_REFERENCE>`: the versions, and that no rotation is open.
-2. `aoex safe rotate key <KEY_REFERENCE> --ticket CHG-… --dry-run`: what it would do, and the line an approval is requested for.
+1. `aoex safe show key --key <KEY_REFERENCE>`: the versions, and that no rotation is open.
+2. `aoex safe rotate key --key <KEY_REFERENCE> --ticket CHG-… --dry-run`: what it would do, and the line an approval is requested for.
 3. `aoex usrm request approval --for "<that line>"`: the request; another account grants it with `aoex usrm grant approval <ID>`.
-4. `aoex safe rotate key <KEY_REFERENCE> --ticket CHG-… --changes-approval <ID>`: the new version; the answer names the end of the overlap.
-5. After the overlap, on every OTHER node that holds data keys of this key: `aoex safe end key <KEY_REFERENCE>`: it wraps them anew and ends nothing.
-6. Then on the node that rotated: `aoex safe end key <KEY_REFERENCE> --dry-run`, and without `--dry-run`.
-7. `aoex safe show key <KEY_REFERENCE>`: the old version is `ended`.
+4. `aoex safe rotate key --key <KEY_REFERENCE> --ticket CHG-… --changes-approval <ID>`: the new version; the answer names the end of the overlap.
+5. After the overlap, on every OTHER node that holds data keys of this key: `aoex safe end key --key <KEY_REFERENCE>`: it wraps them anew and ends nothing.
+6. Then on the node that rotated: `aoex safe end key --key <KEY_REFERENCE> --dry-run`, and without `--dry-run`.
+7. `aoex safe show key --key <KEY_REFERENCE>`: the old version is `ended`.
 
 - EACH NODE HAS ITS OWN LEDGER (`$AO_DATA/state/safe/keys/`): the node that rotated does not know what another node holds. Step 5 before step 6, else the other node's data keys unwrap nothing until the way back below.
 - ONE KEY, ONE REFERENCE: a key named through two backends has two entries in the ledger; its end under one name does not know the files noted under the other.

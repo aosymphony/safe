@@ -5,14 +5,14 @@ AO sends what is to be signed and gets the signature; the public key is open.
 
 ## 1. The key
 
-- `aoex safe create key <KEY_REFERENCE> --key-algorithm ec-p256` makes it: not exportable, no plaintext backup.
+- `aoex safe create key --key <KEY_REFERENCE> --key-algorithm ec-p256` makes it: not exportable, no plaintext backup.
 - The algorithms: `ec-p256`, `ec-p384`, `ed25519`, `rsa-2048`, `rsa-3072`, `rsa-4096`.
-- `aoex safe show key <KEY_REFERENCE>` prints the public key; `--json` holds it as `public_key` (PEM).
+- `aoex safe show key --key <KEY_REFERENCE>` prints the public key; `--output json` holds it as `public_key` (PEM).
 - A signing key is not rotated: a signature and a certificate name one key. Create another key and move to it.
 
 ## 2. The signature
 
-- `aoex safe sign file <FILE> --key <KEY_REFERENCE>` writes it into `<FILE>.sig`, or the file `--out` names; a file that is there is never replaced.
+- `aoex safe sign file --file <FILE> --key <KEY_REFERENCE>` writes it into `<FILE>.sig`, or the file `--out` names; a file that is there is never replaced.
 
 | algorithm | signature |
 |---|---|

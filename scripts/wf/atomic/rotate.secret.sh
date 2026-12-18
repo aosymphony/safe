@@ -6,7 +6,8 @@
 # Required (export as environment variables): REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --via, --grace-seconds, --home-arg, --data-root, --confirm-by,
-# --reason, --ticket, --dry-run, --json, --time-limit, --memory-limit
+# --reason, --ticket, --dry-run, --output, --time-limit, --memory-
+# limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -23,7 +24,7 @@ CONFIRM_BY="${CONFIRM_BY:-consumer}"
 REASON="${REASON:-}"
 TICKET="${TICKET:-}"
 DRY_RUN="${DRY_RUN:-false}"
-JSON="${JSON:-false}"
+OUTPUT="${OUTPUT:-text}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -39,7 +40,7 @@ while [ $# -gt 0 ]; do
     --reason) REASON="$2"; shift 2 ;;
     --ticket) TICKET="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
+    --output) OUTPUT="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -50,6 +51,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: secret"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate secret "${REFERENCE}" --via "${VIA}" --grace-seconds "${GRACE_SECONDS}" --home "${HOME_ARG}" --data-root "${DATA_ROOT}" --confirm-by "${CONFIRM_BY}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate secret --secret "${REFERENCE}" --via "${VIA}" --grace-seconds "${GRACE_SECONDS}" --home "${HOME_ARG}" --data-root "${DATA_ROOT}" --confirm-by "${CONFIRM_BY}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
 
 log "rotate secret complete."

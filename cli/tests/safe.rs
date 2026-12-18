@@ -77,12 +77,12 @@ fn store_then_test_a_dev_secret_never_showing_it() {
         return;
     }
     let e = Estate::new();
-    let o = e.run(&["test", "ref", "safe://dev/app/db#password"]);
+    let o = e.run(&["test", "ref", "--reference", "safe://dev/app/db#password"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(text(&o).contains("not-found"));
-    let o = e.run_in(&["set", "secret", "safe://dev/app/db#password"], b"correct horse\n");
+    let o = e.run_in(&["set", "secret", "--secret", "safe://dev/app/db#password"], b"correct horse\n");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    let o = e.run(&["test", "ref", "safe://dev/app/db#password"]);
+    let o = e.run(&["test", "ref", "--reference", "safe://dev/app/db#password"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let t = text(&o);
     assert!(t.contains("readable") && t.contains("allowed by rule 1"), "{t}");
@@ -90,13 +90,13 @@ fn store_then_test_a_dev_secret_never_showing_it() {
     let audit = e.audit();
     assert!(!audit.contains("correct horse"), "{audit}");
     assert_eq!(audit.lines().count(), 3);
-    let o = e.run(&["list", "events", "safe://dev/*", "--json"]);
+    let o = e.run(&["list", "events", "--pattern", "safe://dev/*", "--output", "json"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["events"].as_array().unwrap().len(), 3);
     assert!(v["chain_breaks"].as_array().unwrap().is_empty());
     // a dry run stores nothing and reads no stdin
-    let o = e.run(&["set", "secret", "safe://dev/other", "--dry-run"]);
+    let o = e.run(&["set", "secret", "--secret", "safe://dev/other", "--dry-run"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert!(text(&o).contains("DRY RUN: nothing changed"));
     assert!(!e.dir.path().join("data/state/safe/file/dev/other").exists());
@@ -111,7 +111,7 @@ fn store_then_test_a_dev_secret_never_showing_it() {
 #[test]
 fn resolve_ref_without_its_family_is_refused() {
     let e = Estate::new();
-    let o = e.cmd().args(["resolve", "ref", "safe://env/SAFE_T_GETME"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
+    let o = e.cmd().args(["resolve", "ref", "--reference", "safe://env/SAFE_T_GETME"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(o.stdout.is_empty(), "{}", text(&o));
     assert!(text(&o).contains("missing needed parameter(s): --family"), "{}", text(&o));
@@ -121,17 +121,17 @@ fn resolve_ref_without_its_family_is_refused() {
 #[test]
 fn resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit() {
     let e = Estate::new();
-    let o = e.cmd().args(["resolve", "ref", "safe://env/SAFE_T_GETME", "--family", "user", "--reason", "the test"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
+    let o = e.cmd().args(["resolve", "ref", "--reference", "safe://env/SAFE_T_GETME", "--family", "user", "--reason", "the test"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert_eq!(o.stdout, b"v-resolved", "as stored, no newline added");
-    let o = e.cmd().args(["resolve", "ref", "env:SAFE_T_GETME", "--family", "prvd"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
+    let o = e.cmd().args(["resolve", "ref", "--reference", "env:SAFE_T_GETME", "--family", "prvd"]).env("SAFE_T_GETME", "v-resolved").stdin(Stdio::null()).output().unwrap();
     assert_eq!((o.status.code(), o.stdout.as_slice()), (Some(0), &b"v-resolved"[..]), "{}", text(&o));
     // the policy gives probe only on the others: refused, nothing on stdout
-    let o = e.cmd().args(["resolve", "ref", "safe://env/SAFE_T_OTHER", "--family", "user"]).env("SAFE_T_OTHER", "v-other").stdin(Stdio::null()).output().unwrap();
+    let o = e.cmd().args(["resolve", "ref", "--reference", "safe://env/SAFE_T_OTHER", "--family", "user"]).env("SAFE_T_OTHER", "v-other").stdin(Stdio::null()).output().unwrap();
     assert_eq!(o.status.code(), Some(3), "{}", text(&o));
     assert!(o.stdout.is_empty() && !text(&o).contains("v-other"), "{}", text(&o));
     // not there: exit 1
-    let o = e.run(&["resolve", "ref", "safe://env/SAFE_T_GETNONE", "--family", "user"]);
+    let o = e.run(&["resolve", "ref", "--reference", "safe://env/SAFE_T_GETNONE", "--family", "user"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     let audit = e.audit();
     assert!(audit.contains("resolved for user") && audit.contains("resolved for prvd"), "{audit}");
@@ -142,7 +142,7 @@ fn resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit() {
 #[test]
 fn a_legacy_reference_is_shown_with_its_canonical_form() {
     let e = Estate::new();
-    let o = e.cmd().args(["test", "ref", "env:SAFE_T_PASS", "--json"]).env("SAFE_T_PASS", "v").stdin(Stdio::null()).output().unwrap();
+    let o = e.cmd().args(["test", "ref", "--reference", "env:SAFE_T_PASS", "--output", "json"]).env("SAFE_T_PASS", "v").stdin(Stdio::null()).output().unwrap();
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["reference"], "safe://env/SAFE_T_PASS");
@@ -155,23 +155,23 @@ fn a_legacy_reference_is_shown_with_its_canonical_form() {
 fn refusals_carry_the_fleet_exit_codes() {
     let e = Estate::new();
     // malformed (and a pasted value is not echoed)
-    let o = e.run(&["test", "ref", "hunter2"]);
+    let o = e.run(&["test", "ref", "--reference", "hunter2"]);
     assert_eq!(o.status.code(), Some(2));
     assert!(!text(&o).contains("hunter2"));
     // no rule
-    let o = e.run(&["test", "ref", "safe://bao/kv/x#p"]);
+    let o = e.run(&["test", "ref", "--reference", "safe://bao/kv/x#p"]);
     assert_eq!(o.status.code(), Some(3), "{}", text(&o));
     // a driver of a later phase (allowed by policy first)
     std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://conjur/*\"\n").unwrap();
-    let o = e.run(&["test", "ref", "safe://conjur/kv/x#p"]);
+    let o = e.run(&["test", "ref", "--reference", "safe://conjur/kv/x#p"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("not built yet — Phase 3"), "{}", text(&o));
     // unknown backend
-    let o = e.run(&["test", "ref", "safe://nope/x"]);
+    let o = e.run(&["test", "ref", "--reference", "safe://nope/x"]);
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     // a driver that is not built stores nothing
     std::fs::write(e.dir.path().join("cfg/policy.yaml"), "policy:\n  - refs: \"safe://*/*\"\n    operations: [store]\n").unwrap();
-    let o = e.run_in(&["set", "secret", "safe://conjur/kv/x#p"], b"v\n");
+    let o = e.run_in(&["set", "secret", "--secret", "safe://conjur/kv/x#p"], b"v\n");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     // every attempt is in the audit
     assert_eq!(e.audit().lines().count(), 3, "{}", e.audit());
@@ -180,17 +180,17 @@ fn refusals_carry_the_fleet_exit_codes() {
 #[test]
 fn check_access_answers_the_policy_question() {
     let e = Estate::new();
-    let ok = e.run(&["check", "access", "safe://bao/database/creds/oracle-x", "--operation", "lease", "--principal", "svc:ao-prot-worker", "--job-kind", "prot.backup"]);
+    let ok = e.run(&["check", "access", "--reference", "safe://bao/database/creds/oracle-x", "--operation", "lease", "--principal", "svc:ao-prot-worker", "--job-kind", "prot.backup"]);
     assert_eq!(ok.status.code(), Some(0), "{}", text(&ok));
     assert!(text(&ok).contains("allowed") && text(&ok).contains("rule 3"));
-    let no = e.run(&["check", "access", "safe://bao/database/creds/oracle-x", "--operation", "lease", "--principal", "svc:ao-prot-worker", "--job-kind", "migr.copy"]);
+    let no = e.run(&["check", "access", "--reference", "safe://bao/database/creds/oracle-x", "--operation", "lease", "--principal", "svc:ao-prot-worker", "--job-kind", "migr.copy"]);
     assert_eq!(no.status.code(), Some(3));
     assert!(text(&no).contains("the job is migr.copy"));
-    let cli = e.run(&["check", "access", "safe://bao/database/creds/oracle-x", "--operation", "get", "--channel", "cli"]);
+    let cli = e.run(&["check", "access", "--reference", "safe://bao/database/creds/oracle-x", "--operation", "get", "--channel", "cli"]);
     assert_eq!(cli.status.code(), Some(3));
-    let bad = e.run(&["check", "access", "safe://bao/x", "--operation", "explode"]);
+    let bad = e.run(&["check", "access", "--reference", "safe://bao/x", "--operation", "explode"]);
     assert_eq!(bad.status.code(), Some(2));
-    let four = e.run(&["check", "access", "safe://bao/kek/acme", "--operation", "rotate", "--assurance", "aal3", "--approver", "ben", "--ticket", "CHG-1", "--principal", "anna", "--json"]);
+    let four = e.run(&["check", "access", "--reference", "safe://bao/kek/acme", "--operation", "rotate", "--assurance", "aal3", "--approver", "ben", "--ticket", "CHG-1", "--principal", "anna", "--output", "json"]);
     assert_eq!(four.status.code(), Some(0), "{}", text(&four));
     // a question, not an access: no audit
     assert!(e.audit().is_empty());
@@ -201,18 +201,18 @@ fn rotate_key_asks_the_policy_first() {
     // aal3, four eyes and a ticket by the rule: refused before OpenBao is asked
     let e = Estate::new();
     for dry in [&[][..], &["--dry-run"][..]] {
-        let o = e.run(&[&["rotate", "key", "safe://bao/kek/acme/r10y"], dry].concat());
+        let o = e.run(&[&["rotate", "key", "--key", "safe://bao/kek/acme/r10y"], dry].concat());
         assert_eq!(o.status.code(), Some(3), "{}", text(&o));
         assert!(text(&o).contains("aal3"), "{}", text(&o));
     }
-    let o = e.run(&["rotate", "key", "safe://bao/kek/acme/r10y#f", "--dry-run"]);
+    let o = e.run(&["rotate", "key", "--key", "safe://bao/kek/acme/r10y#f", "--dry-run"]);
     assert_eq!(o.status.code(), Some(2));
 }
 
 #[test]
 fn capabilities_and_manifest() {
     let e = Estate::new();
-    let o = e.run(&["show", "capabilities", "--json"]);
+    let o = e.run(&["show", "capabilities", "--output", "json"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     let ids: Vec<&str> = v["backends"].as_array().unwrap().iter().map(|b| b["backend"].as_str().unwrap()).collect();
@@ -235,7 +235,7 @@ fn capabilities_and_manifest() {
 fn a_broken_audit_chain_is_reported() {
     let e = Estate::new();
     for _ in 0..2 {
-        e.run(&["test", "ref", "safe://bao/kv/x#p", "--reason", "tamper check"]);
+        e.run(&["test", "ref", "--reference", "safe://bao/kv/x#p", "--reason", "tamper check"]);
     }
     let f = e.dir.path().join("data/state/safe/audit.jsonl");
     let t = std::fs::read_to_string(&f).unwrap();

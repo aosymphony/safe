@@ -61,7 +61,7 @@ For each `move`, in this order:
    | session-key, access-key | `aoex usrm check keys --output json` | the key it loaded has the file's fingerprint |
    | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
    | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
-   | ai-key, docs-secret, estate-node-key, arti-read-token, provider-credential | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref <reference> --family fgui` · `--family docs` · `--family vvft` · the provider file's family: `vvft`, `prot`; none has a command of its own) | what it hands over has the value's fingerprint |
+   | ai-key, docs-secret, estate-node-key, arti-read-token, provider-credential | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref --reference <reference> --family fgui` · `--family docs` · `--family vvft` · the provider file's family: `vvft`, `prot`; none has a command of its own) | what it hands over has the value's fingerprint |
 
    `--confirm-by store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
@@ -94,7 +94,7 @@ For each `move`, in this order:
 ## 5. How a family reads the store: safe's resolver
 
 - `aoex safe resolve ref` is a STEP (`step: true` in the spec, hidden from `--help`, no card): it hands a value to the program that started it, and a card run would put that value into the engine's step output.
-- A consumer links no store driver and no policy code: it starts `aoex-safe resolve ref <reference> --family <family>` (command-spec `safe_ref`; prvd-conn's own copy of it) — `AO_SAFE_BIN`, else `aoex-safe` in `AO_PLUGIN_DIR`, beside the program, on PATH.
+- A consumer links no store driver and no policy code: it starts `aoex-safe resolve ref --reference <reference> --family <family>` (command-spec `safe_ref`; prvd-conn's own copy of it) — `AO_SAFE_BIN`, else `aoex-safe` in `AO_PLUGIN_DIR`, beside the program, on PATH.
 - The resolver finds the store in `backends.yaml`, asks AO's policy for `get` on channel worker for the account the consumer runs as, writes safe's audit line (`resolved for <family>`) and hands the value over the pipe; never onto a terminal.
 - The step token is not handed on (the account's own check); inside the resolver (`AO_SAFE_RESOLVING`) no `safe://` reference is followed again.
 - A KEY is LOADED ONCE PER PROCESS (a service at its start, a command at its first check): a verification never waits on the store; each process that loads one is a line of safe's audit.
@@ -116,19 +116,19 @@ For each `move`, in this order:
 
 ## 7. Rotation
 
-`aoex safe rotate secret <reference>` gives a key AO made itself, read through its reference file, a new value:
+`aoex safe rotate secret --secret <reference>` gives a key AO made itself, read through its reference file, a new value:
 
 | kind | rotated by | after it |
 |---|---|---|
-| `session-key` | `aoex safe rotate secret safe://…/user/session#key --via bao-migrate` | the services of the node restarted (they loaded the old key at start); sessions of the old key verify for `--grace-seconds` |
-| `access-key` | one node alone: `aoex safe rotate secret safe://…/user/access#key --via bao-migrate`; several nodes with one key: `access-key.sh next`, `learn`, `use` (op/ao `fleet/nodes/install`) | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
-| `ctpl-jwt-secret` | `aoex safe rotate secret safe://…/ctpl#jwt --via bao-migrate` | ao-ctpl restarted; ctpl checks with the current secret only — its sessions end |
+| `session-key` | `aoex safe rotate secret --secret safe://…/user/session#key --via bao-migrate` | the services of the node restarted (they loaded the old key at start); sessions of the old key verify for `--grace-seconds` |
+| `access-key` | one node alone: `aoex safe rotate secret --secret safe://…/user/access#key --via bao-migrate`; several nodes with one key: `access-key.sh next`, `learn`, `use` (op/ao `fleet/nodes/install`) | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
+| `ctpl-jwt-secret` | `aoex safe rotate secret --secret safe://…/ctpl#jwt --via bao-migrate` | ao-ctpl restarted; ctpl checks with the current secret only — its sessions end |
 | `service-key` | `aoex usrm rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
 | `openbao-login` | the OpenBao kit: `openbao-init.sh approle --node <member> [--role …] --destroy-old --apply` on ao01, the wrap taken to the member by `openbao-node.sh approle --apply` | a node cannot mint its own secret id: a stolen one could otherwise renew itself past its revocation |
-| `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret <reference> --backend bao-migrate` (stdin), then `aoex usrm check identity` | — |
-| `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | the other system first, then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
-| `estate-node-key` | a new key (32 random bytes as hex): `aoex safe set secret <reference> --backend bao-migrate` (stdin) | the GUI daemons of every node restarted; between the first and the last restart the nodes' calls are refused |
-| `arti-read-token` | `arti-node.sh token --rotate` (the new token issued, the old revoked), then `aoex safe set secret <reference> --backend bao-migrate` (stdin) | vvft reads it at its next fetch; the dnf files from the kit's dnf step |
+| `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin), then `aoex usrm check identity` | — |
+| `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | the other system first, then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
+| `estate-node-key` | a new key (32 random bytes as hex): `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | the GUI daemons of every node restarted; between the first and the last restart the nodes' calls are refused |
+| `arti-read-token` | `arti-node.sh token --rotate` (the new token issued, the old revoked), then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | vvft reads it at its next fetch; the dnf files from the kit's dnf step |
 
 - The new key: 32 random bytes — base64 for the session and access keys, hex for ctpl's secret — stored through `--via` at a NEW path, the old path with `-<UTC stamp>` (`…/user/session-20261127T101500Z#key`), and read back with the daemons' login.
 - The reference file is rewritten (0600, beside and renamed): `ref:` the new reference, the old one first under `previous:` with `until:` now + `--grace-seconds` (default 86400), the previous keys still in their time after it; expired ones are dropped. The old value stays in the store under its path.
@@ -141,7 +141,7 @@ For each `move`, in this order:
 
 - Each such file gets a REFERENCE FILE beside it (`<file>.ref`, 0600, `ref: <reference>`); the consumer reads the store when the reference file is there, the file otherwise.
 - prot: an ONTAP account's default password `config/prot/ontap/<cluster>.password` — with `<cluster>.password.ref` beside it, the default reference is the store's (`password=` on the target still names any other).
-- vvft's provider recipe `ontap-sim-vm.sh`: `admin.password.ref` and `aoprot.password.ref` are resolved as vvft (`aoex-safe resolve ref … --family vvft`) into a private file for the setup's run, removed after it.
+- vvft's provider recipe `ontap-sim-vm.sh`: `admin.password.ref` and `aoprot.password.ref` are resolved as vvft (`aoex-safe resolve ref --reference … --family vvft`) into a private file for the setup's run, removed after it.
 - The estate's node key: vvft and the fgui daemons load `node.key.ref` once per process (command-spec `safe_ref::load`); no node makes a new `node.key` while the reference file is there. The estate store is shared: move it once (from one node), after every node's GUI daemons and vvft read the reference; `--remove-old` only then.
 - arti's node read token: vvft reads `read-token.ref` at each fetch of an `arti:` source; the dnf repository files (`arti-node.sh dnf`, root's) keep their copy — a token change goes through the kit.
 - AO's policy must give each consumer `get` on its path (OpenBao: the kit's policies, `openbao-init.sh policies`).

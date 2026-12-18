@@ -21,7 +21,7 @@ description: |-
 runner: shell
 variables:
   BACKEND: ''    # the backend (positional): empty — all of them; a later step names one
-  JSON: 'false'  # --json: text; a later step shows the JSON
+  JSON: 'false'  # --output json: text; a later step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -39,23 +39,23 @@ tasks:
 - name: show-capabilities
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe show capabilities "${BACKEND}" --json "${JSON}" | tee "${WORK}/caps.txt";
+    aoex safe show capabilities --backend "${BACKEND}" --output json "${JSON}" | tee "${WORK}/caps.txt";
     grep -q 'bao  (bao, configured)' "${WORK}/caps.txt" && grep -q 'secrets  get, lease, store, list, versions' "${WORK}/caps.txt" && grep -q 'not built yet — Phase 3' "${WORK}/caps.txt" && grep -q 'plain  (plain, built-in)' "${WORK}/caps.txt"
 - name: one-backend-as-json
   depends_on: [show-capabilities]
   command: >-
-    aoex safe show capabilities bao --json true > "${WORK}/bao.json";
+    aoex safe show capabilities --backend bao --output json > "${WORK}/bao.json";
     python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))["backends"][0]; print(b["backend"], b["kind"], "secrets:", b["secrets"], "keys:", b["keys"])' "${WORK}/bao.json"
 - name: an-inline-secret-refuses-the-file
   depends_on: [one-backend-as-json]
   # a `token:` with a value (random, of this run) instead of token_file / token_env / a reference
   command: >-
     cp "${AO_HOME}/config/safe/backends.yaml" "${WORK}/backends.good"; printf '    token: %s\n' "$(openssl rand -hex 12)" >> "${AO_HOME}/config/safe/backends.yaml";
-    rc=0; aoex safe show capabilities 2> "${WORK}/inline.err" || rc=$?; cat "${WORK}/inline.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
+    rc=0; aoex safe show capabilities --backend 2> "${WORK}/inline.err" || rc=$?; cat "${WORK}/inline.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
     test "$rc" -eq 1 && grep -q '`token` holds a secret inline' "${WORK}/inline.err"
 - name: a-built-in-id-cannot-be-configured
   depends_on: [an-inline-secret-refuses-the-file]
   command: >-
     printf '%s\n' 'backends:' '  env:' '    kind: file' > "${AO_HOME}/config/safe/backends.yaml";
-    rc=0; aoex safe show capabilities 2> "${WORK}/builtin.err" || rc=$?; cat "${WORK}/builtin.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
+    rc=0; aoex safe show capabilities --backend 2> "${WORK}/builtin.err" || rc=$?; cat "${WORK}/builtin.err"; cp "${WORK}/backends.good" "${AO_HOME}/config/safe/backends.yaml";
     test "$rc" -eq 1 && grep -q '`env` is built in' "${WORK}/builtin.err"

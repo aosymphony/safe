@@ -11,7 +11,7 @@ runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  LEASE: ''  # The lease: its short name (a prefix that names one lease), or its id (empty = by --job-id or --ended)
+  LEASE_NAME: ''  # The lease: its short name (a prefix that names one lease), or its id (empty = by --job-id or --ended)
   JOB_ID: ''  # Every open lease of this job (empty = not by job)
   ENDED: 'false'  # true = every lease whose consumer ended — true | false
   REASON: ''  # Why — recorded in the audit; empty = no reason recorded
@@ -21,5 +21,5 @@ variables:
 tasks:
 - name: lease
   command: >-
-    aoex safe revoke lease "${LEASE}" --job-id "${JOB_ID}" --ended "${ENDED}" --reason "${REASON}" --dry-run "${DRY_RUN}"
+    aoex safe revoke lease --lease "${LEASE_NAME}" --job-id "${JOB_ID}" --ended "${ENDED}" --reason "${REASON}" --dry-run "${DRY_RUN}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

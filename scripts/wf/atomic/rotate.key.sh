@@ -3,7 +3,7 @@
 # Rotate a key-encryption key: a new version, the old one unwrapping
 # for an overlap
 # 1 step(s).
-# Required (export as environment variables): KEY
+# Required (export as environment variables): KEY_REFERENCE
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --overlap-seconds, --changes-approval, --reason, --ticket, --dry-
 # run, --time-limit, --memory-limit
@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-: "${KEY:?required — set the KEY environment variable}"
+: "${KEY_REFERENCE:?required — set the KEY_REFERENCE environment variable}"
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
@@ -42,6 +42,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: key"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex safe rotate key --key "${KEY_REFERENCE}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run "${DRY_RUN}"
 
 log "rotate key complete."

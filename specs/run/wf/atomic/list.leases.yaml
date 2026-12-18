@@ -14,11 +14,11 @@ variables:
   STATE: 'open'  # Which leases: open (still at their backend) or all (the closed ones of the last days too)
   NEAR_SECONDS: '300'  # A lease is near its expiry with this many seconds left, or fewer
   EMIT: 'table'  # The form: table · gauges · lines — table | gauges | lines
-  JSON: 'false'  # The leases as JSON (with --emit table) — true | false
+  OUTPUT: 'text'  # text | json (json: the leases as JSON, with --emit table)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: leases
   command: >-
-    aoex safe list leases --state "${STATE}" --near-seconds "${NEAR_SECONDS}" --emit "${EMIT}" --json "${JSON}"
+    aoex safe list leases --state "${STATE}" --near-seconds "${NEAR_SECONDS}" --emit "${EMIT}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

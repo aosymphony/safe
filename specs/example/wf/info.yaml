@@ -12,7 +12,7 @@ description: |-
   What safe is and which of its commands are built, as text and as JSON.
 runner: shell
 variables:
-  JSON: 'false'  # --json: text; the second step shows the JSON
+  JSON: 'false'  # --output json: text; the second step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -30,8 +30,8 @@ tasks:
 - name: info
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe info --json "${JSON}" > "${WORK}/info.txt" && aoex util show file --file "${WORK}/info.txt"; aoex util check text --file "${WORK}/info.txt" --matches 'test ref  *built'
+    aoex safe info --output json "${JSON}" > "${WORK}/info.txt" && aoex util show file --file "${WORK}/info.txt"; aoex util check text --file "${WORK}/info.txt" --matches 'test ref  *built'
 - name: as-json
   depends_on: [info]
   command: >-
-    aoex safe info --json true > "${WORK}/info.json"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d))' "${WORK}/info.json"
+    aoex safe info --output json > "${WORK}/info.json"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d))' "${WORK}/info.json"

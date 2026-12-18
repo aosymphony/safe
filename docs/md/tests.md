@@ -17,17 +17,17 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 5 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 4 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 131 |
+| unit tests | `#[test]` in the crates' `src/` | 134 |
 | integration tests | `#[test]` in the crates' `tests/` | 22 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 46 | 20 | 0 |
+| `aoex-safe` | 48 | 20 | 0 |
 | `safe-audit` | 7 | 0 | 0 |
 | `safe-core` | 30 | 0 | 0 |
-| `safe-drv-bao` | 10 | 1 | 0 |
+| `safe-drv-bao` | 11 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-prvd` | 3 | 0 | 0 |
 | `safe-envelope` | 2 | 0 | 0 |
@@ -37,7 +37,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-25 commands; 22 have every test kind their class requires.
+26 commands; 22 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -54,6 +54,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `create key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
 | `create key` | failure | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `create key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
+| `create key` | integration | `cert:sign-through-safe` | live-unverified | a certificate request signed with a key that never leaves OpenBao's transit engine, through aoex safe, and the certificate issued and renewed by OpenBao's PKI, live in podman |
 | `decrypt file` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `decrypt file` | unit | `aoex-safe` `what_the_policy_refuses_writes_nothing_and_is_recorded` | test | what the policy refuses writes nothing and is recorded |
 | `decrypt file` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
@@ -84,6 +85,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list events` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list events` | cli, integration, failure | `cert:acme-account-key` | live-unverified | the ACME account key in OpenBao through safe, live against Pebble — made there at the first order, never in a file |
+| `list events` | cli, integration | `cert:sign-through-safe` | live-unverified | a certificate request signed with a key that never leaves OpenBao's transit engine, through aoex safe, and the certificate issued and renewed by OpenBao's PKI, live in podman |
 | `list leases` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list leases` | unit | `aoex-safe` `list_leases_shows_the_ledger_and_exits_1_on_a_lease_left_unrevoked` | test | list leases shows the ledger and exits 1 on a lease left unrevoked |
 | `list leases` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
@@ -114,6 +116,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `move secrets` | cli, integration | `move-secrets-live` | live-unverified | move secrets against a real OpenBao (rootless podman) — every kind moved and read back by its own consumer through safe's resolver, the store paused is a refusal, remove-old, back byte for byte, no value anywhere. |
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
 | `render manifest` | unit | `aoex-safe` `render_manifest_writes_the_vault_policies_from_the_rules` | test | render manifest writes the vault policies from the rules |
+| `render manifest` | unit | `aoex-safe` `a_narrow_path_keeps_what_a_wider_one_grants` | test | a narrow path keeps what a wider one grants |
 | `render manifest` | integration | `aoex-safe` `capabilities_and_manifest` | test | capabilities and manifest |
 | `render manifest` | cli, integration | `vault-kv-live` | live-unverified | Scenario (live): a vault: reference read through a prvd vault connection from a real HashiCorp Vault (a development server of the case), under the Vault policy aoex safe render manifest writes |
 | `renew leases` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
@@ -172,10 +175,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `show key` | unit | `safe-keys` `the_ledger_is_private_and_holds_no_key` | test | the ledger is private and holds no key |
 | `show key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
 | `show key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
+| `show key` | cli, integration | `cert:sign-through-safe` | live-unverified | a certificate request signed with a key that never leaves OpenBao's transit engine, through aoex safe, and the certificate issued and renewed by OpenBao's PKI, live in podman |
 | `show secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `show secret` | unit | `aoex-safe` `show_secret_needs_a_rule_and_a_versioned_store` | test | show secret needs a rule and a versioned store |
 | `show secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `show secret` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `sign file` | unit | `aoex-safe` `a_signature_needs_a_rule_that_names_it_and_replaces_nothing` | test | a signature needs a rule that names it and replaces nothing |
 | `test ref` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
 | `test ref` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
@@ -194,7 +199,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 ## 3. Not tested yet
 
-Every command has every required kind.
+A required kind without a test, and the rule that requires it.
+
+| command | missing | required because |
+|---|---|---|
+| `sign file` | cli | every command |
 
 ## 4. Called, the result not checked
 

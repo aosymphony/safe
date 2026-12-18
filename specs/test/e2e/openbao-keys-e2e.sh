@@ -80,7 +80,7 @@ safe() { "$SAFE" "$@"; }
 usrm() { "$USRM" "$@"; }
 
 # ── what an OpenBao owner sets up: from AO's own manifest ───────────
-safe render manifest --backend bao --json > "$D/out/manifest.json" || fail "render manifest"
+safe render manifest --backend bao --output json > "$D/out/manifest.json" || fail "render manifest"
 python3 -I - "$D/out/manifest.json" "$D/out/policy.json" <<'PY' || fail "the manifest's OpenBao policy"
 import json, sys
 pols = json.load(open(sys.argv[1]))["manifest"]["backends"]["bao"]["openbao_policies"]
@@ -97,8 +97,8 @@ secret_out "$D/keys/role-id.json" data.role_id "$D/keys/role-id"; secret_out "$D
 ok "the owner's setup: a transit engine at kek/estate and the policy AO's own manifest names — nothing more"
 
 usrm define login-policy --factors 1 >/dev/null || fail "login policy"
-account() { printf '%s\n' "$2" | AO_SESSION="${ADMIN:-}" usrm add local-account --user "$1" ${3:+--account-role "$3"} --password-stdin >/dev/null; }
-login() { printf '%s\n' "$2" | env -u AO_SESSION AO_SESSION_FILE="$D/estate/s-$1" "$USRM" login --user "$1" --password-stdin --print-token 2>/dev/null | sed -n 's/^export AO_SESSION=//p'; }
+account() { printf '%s\n' "$2" | AO_SESSION="${ADMIN:-}" usrm add local-account --user "$1" ${3:+--account-role "$3"} --password-stdin true >/dev/null; }
+login() { printf '%s\n' "$2" | env -u AO_SESSION AO_SESSION_FILE="$D/estate/s-$1" "$USRM" login --user "$1" --password-stdin true --print-token true 2>/dev/null | sed -n 's/^export AO_SESSION=//p'; }
 account root Root-pass-1 && ADMIN="$(login root Root-pass-1)" && account bob Bobs-pass-1 operator && account ann Anns-pass-1 approver || fail "the accounts"
 BOB="$(login bob Bobs-pass-1)"; ANN="$(login ann Anns-pass-1)"
 [ -n "$BOB" ] && [ -n "$ANN" ] || fail "the sessions"
@@ -111,12 +111,12 @@ want() { want_it "$@"; }
 bao_min() { api GET "kek/estate/keys/retention-10y" $R > "$D/out/k.json" && jget "$D/out/k.json" data.min_decryption_version; }
 latest() { api GET "kek/estate/keys/retention-10y" $R > "$D/out/k.json" && jget "$D/out/k.json" data.latest_version; }
 
-want 1 "not found" show key $K
-want 3 "a ticket reference" create key $K
-want 0 "DRY RUN: nothing changed" create key $K --ticket CHG-1 --dry-run
-want 1 "not found" show key $K
-want 0 "version 1" create key $K --ticket CHG-1
-want 1 "exists already" create key $K --ticket CHG-1
+want 1 "not found" show key --key $K
+want 3 "a ticket reference" create key --key $K
+want 0 "DRY RUN: nothing changed" create key --key $K --ticket CHG-1 --dry-run
+want 1 "not found" show key --key $K
+want 0 "version 1" create key --key $K --ticket CHG-1
+want 1 "exists already" create key --key $K --ticket CHG-1
 [ "$(jget <(api GET kek/estate/keys/retention-10y $R) data.exportable)" = False ] || fail "the key is exportable"
 ok "create key: the policy's ticket asked for, made once, not exportable"
 
@@ -127,85 +127,85 @@ decrypts "$D/keys/wrapped.json" || fail "version 1 unwraps"
 
 # ── a file under a data key of its own ──────────────────────────────
 F="$D/files"; mkdir -p "$F"; python3 -I -c 'import secrets,sys; open(sys.argv[1],"w").write(("line " + secrets.token_hex(32) + "\n") * 4000)' "$F/plain"
-opens() { rm -f "$F/back"; want 0 "data key of $K version $2" decrypt file "$1" --out "$F/back"; cmp -s "$F/plain" "$F/back" || fail "$1 does not open to the plain file"; }
-want 3 "never to the command line" encrypt file "$F/plain" --key $K
+opens() { rm -f "$F/back"; want 0 "data key of $K version $2" decrypt file --file "$1" --out "$F/back"; cmp -s "$F/plain" "$F/back" || fail "$1 does not open to the plain file"; }
+want 3 "never to the command line" encrypt file --file "$F/plain" --key $K
 [ "$(ls "$F")" = plain ] || fail "a refused command wrote something"
 # as a step of a run: the engine names it in AO_RUN_ID
 want() { local job=""; case "$3" in encrypt|decrypt) job=files-drill ;; esac; AO_RUN_ID="$job" want_it "$@"; }
-want 0 "DRY RUN: nothing changed" encrypt file "$F/plain" --key $K --dry-run
+want 0 "DRY RUN: nothing changed" encrypt file --file "$F/plain" --key $K --dry-run
 [ "$(ls "$F")" = plain ] || fail "the dry run wrote something"
-want 0 "under $K version 1" encrypt file "$F/plain" --key $K
-want 1 "is there already" encrypt file "$F/plain" --key $K
-want 1 "encrypted already" encrypt file "$F/plain.enc" --key $K
+want 0 "under $K version 1" encrypt file --file "$F/plain" --key $K
+want 1 "is there already" encrypt file --file "$F/plain" --key $K
+want 1 "encrypted already" encrypt file --file "$F/plain.enc" --key $K
 grep -qF "$(head -1 "$F/plain" | cut -c6-40)" "$F/plain.enc" "$F/plain.enc.key" && fail "the plain text lies in the encrypted file"
 [ "$(stat -c %a "$F/plain.enc")" = 600 ] || fail "the encrypted file is not private"
 opens "$F/plain.enc" 1
-want 1 "is there already" decrypt file "$F/plain.enc" --out "$F/back"
+want 1 "is there already" decrypt file --file "$F/plain.enc" --out "$F/back"
 python3 -I - "$F/plain.enc" "$F/changed.enc" <<'PY'
 import sys
 b = bytearray(open(sys.argv[1], "rb").read()); b[len(b) // 2] ^= 1; open(sys.argv[2], "wb").write(b)
 PY
-want 1 "changed.enc" decrypt file "$F/changed.enc" --out "$F/none"; [ ! -e "$F/none" ] || fail "a changed file left something"
+want 1 "changed.enc" decrypt file --file "$F/changed.enc" --out "$F/none"; [ ! -e "$F/none" ] || fail "a changed file left something"
 api POST kek/estate/keys/files $R --data '{"type":"aes256-gcm96"}' >/dev/null || fail "a second key, made by the engine's owner"
-want 0 "version 1" encrypt file "$F/plain" --key safe://lab/kek/estate/files --out "$F/sealed.enc"
-want 3 "no rule allows" decrypt file "$F/sealed.enc" --out "$F/none"
-want 0 "1 wrapped data key(s)" show key $K
+want 0 "version 1" encrypt file --file "$F/plain" --key safe://lab/kek/estate/files --out "$F/sealed.enc"
+want 3 "no rule allows" decrypt file --file "$F/sealed.enc" --out "$F/none"
+want 0 "1 wrapped data key(s)" show key --key $K
 cp "$F/plain.enc" "$F/lone.enc"; SUM="$(sha256sum < "$F/plain.enc")"
 ok "a file encrypted under a data key of its own opens again; typed by hand it is refused, a changed file, an existing target and a key the policy does not open leave nothing"
 
 # ── four eyes ───────────────────────────────────────────────────────
-want 3 "four eyes" rotate key $K --ticket CHG-2 --overlap-seconds 6
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6
 grep -qF 'aoex usrm request approval --for "aoex safe rotate key --from-version=1 --key=safe://bao/kek/estate/retention-10y --overlap-seconds=6"' "$D/out/last" || fail "the refusal does not say how to ask"
-want 3 "four eyes" rotate key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval ap-none
-want 0 "four eyes another account approves it" rotate key $K --ticket CHG-2 --overlap-seconds 6 --dry-run
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval ap-none
+want 0 "four eyes another account approves it" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --dry-run
 [ "$(latest)" = 1 ] || fail "rotated without four eyes"
 request() { AO_SESSION="$BOB" usrm request approval --for "$1" --reason drill --output json > "$D/out/req.json" && jget "$D/out/req.json" id; }
 CALL="aoex safe rotate key --from-version=1 --key=$K --overlap-seconds=6"
 ID="$(request "$CALL")" || fail "request approval"
-want 3 "four eyes" rotate key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval "$ID"
-AO_SESSION="$BOB" usrm grant approval "$ID" >/dev/null 2>&1 && fail "bob granted his own request"
-AO_SESSION="$ANN" usrm grant approval "$ID" >/dev/null || fail "ann grants"
-want 3 "four eyes" rotate key $K --ticket CHG-2 --overlap-seconds 60 --changes-approval "$ID"
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval "$ID"
+AO_SESSION="$BOB" usrm grant approval --request "$ID" >/dev/null 2>&1 && fail "bob granted his own request"
+AO_SESSION="$ANN" usrm grant approval --request "$ID" >/dev/null || fail "ann grants"
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 60 --changes-approval "$ID"
 [ "$(latest)" = 1 ] || fail "rotated under another change's approval"
 ok "refused without four eyes: no approval, an unknown one, one not granted, one's own, one for another overlap — still version 1"
 
-want 0 "version 2 is in use; version 1 unwraps until" rotate key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval "$ID"
+want 0 "version 2 is in use; version 1 unwraps until" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval "$ID"
 [ "$(latest)" = 2 ] && [ "$(bao_min)" = 1 ] || fail "not in the overlap"
 decrypts "$D/keys/wrapped.json" || fail "the old version does not unwrap in the overlap"
-want 3 "four eyes" rotate key $K --ticket CHG-3 --overlap-seconds 6 --changes-approval "$ID"
-want 0 "unwraps (overlap)" show key $K
+want 3 "four eyes" rotate key --key $K --ticket CHG-3 --overlap-seconds 6 --changes-approval "$ID"
+want 0 "unwraps (overlap)" show key --key $K
 opens "$F/plain.enc" 1
-want 1 "the overlap runs until" end key $K --ticket CHG-2
+want 1 "the overlap runs until" end key --key $K --ticket CHG-2
 opens "$F/plain.enc" 2; opens "$F/lone.enc" 1
 [ "$(bao_min)" = 1 ] || fail "ended within the overlap"
 ok "rotated with another account's approval, used once; old and new version unwrap, end key ends nothing yet"
 
 sleep 7
-want 0 "DRY RUN: nothing changed" end key $K --dry-run
+want 0 "DRY RUN: nothing changed" end key --key $K --dry-run
 [ "$(bao_min)" = 1 ] || fail "a dry run ended the old version"
 want 0 "the versions before 2 ended" end key
 [ "$(bao_min)" = 2 ] || fail "the old version did not end"
 decrypts "$D/keys/wrapped.json" && fail "the old version still unwraps"
-want 0 "ended" show key $K
-want 0 "nothing to end" end key $K --ticket CHG-2
+want 0 "ended" show key --key $K
+want 0 "nothing to end" end key --key $K --ticket CHG-2
 opens "$F/plain.enc" 2; [ "$(sha256sum < "$F/plain.enc")" = "$SUM" ] || fail "the data was encrypted again"
-want 1 "would be refused" decrypt file "$F/lone.enc" --out "$F/none" --dry-run
-AO_RUN_ID=files-drill run decrypt file "$F/lone.enc" --out "$F/none" && fail "a copy without its key file opened under an ended version"
+want 1 "would be refused" decrypt file --file "$F/lone.enc" --out "$F/none" --dry-run
+AO_RUN_ID=files-drill run decrypt file --file "$F/lone.enc" --out "$F/none" && fail "a copy without its key file opened under an ended version"
 [ ! -e "$F/none" ] || fail "a copy without its key file opened under an ended version"
 ok "after the overlap the old version is ended in OpenBao: it unwraps nothing ($(cut -c1-110 "$D/out/decrypt.err"))"
 
 # a lab backend (production: false) rotates alone; the policy still decides
 L=safe://lab/kek/estate/retention-10y
-want 0 "version 3 is in use" rotate key $L --overlap-seconds 0
-want 3 "no rule allows" create key safe://lab/kek/estate/x
-want 0 "generate-dek" show capabilities bao
+want 0 "version 3 is in use" rotate key --key $L --overlap-seconds 0
+want 3 "no rule allows" create key --key safe://lab/kek/estate/x
+want 0 "generate-dek" show capabilities --backend bao
 # a key that signs: every algorithm, each signature checked outside OpenBao with the public key it gives
 printf 'a text to sign\n' > "$F/text"; printf 'another text\n' > "$F/other"
 for a in ec-p256 ec-p384 ed25519 rsa-2048 rsa-3072 rsa-4096; do
   S=safe://bao/kek/estate/sign-$a
-  want 0 "$a, not exportable" create key $S --key-algorithm $a --ticket CHG-5
-  want 0 '"signs": true' show key $S --json; jget "$D/out/last" public_key > "$F/$a.pem"
-  want 0 "with $S version 1" sign file "$F/text" --key $S --out "$F/$a.sig"
+  want 0 "$a, not exportable" create key --key $S --key-algorithm $a --ticket CHG-5
+  want 0 '"signs": true' show key --key $S --output json; jget "$D/out/last" public_key > "$F/$a.pem"
+  want 0 "with $S version 1" sign file --file "$F/text" --key $S --out "$F/$a.sig"
   case $a in
     ed25519) checks() { openssl pkeyutl -verify -rawin -pubin -inkey "$F/$a.pem" -in "$1" -sigfile "$F/$a.sig" > /dev/null 2>&1; } ;;
     ec-p384) checks() { openssl dgst -sha384 -verify "$F/$a.pem" -signature "$F/$a.sig" "$1" > /dev/null 2>&1; } ;;
@@ -214,12 +214,12 @@ for a in ec-p256 ec-p384 ed25519 rsa-2048 rsa-3072 rsa-4096; do
   checks "$F/text" || fail "$a: the signature does not check"
   checks "$F/other" && fail "$a: the signature checks for another text"
 done
-want 3 "no rule allows" sign file "$F/text" --key $K --out "$F/none.sig"
-want 1 "nothing rotated" rotate key safe://bao/kek/estate/sign-ed25519 --ticket CHG-5
+want 3 "no rule allows" sign file --file "$F/text" --key $K --out "$F/none.sig"
+want 1 "nothing rotated" rotate key --key safe://bao/kek/estate/sign-ed25519 --ticket CHG-5
 ok "a signing key of every algorithm made, its signatures checked outside OpenBao; only a rule that names sign signs"
 
 # an estate without accounts has no second person
-( export AO_USERS_FILE="$D/estate/nobody.toml"; AO_SESSION="" safe rotate key $K --ticket CHG-4 --changes-approval x ) > "$D/out/last" 2>&1; [ $? = 3 ] || fail "an estate without accounts rotated: $(cat "$D/out/last")"
+( export AO_USERS_FILE="$D/estate/nobody.toml"; AO_SESSION="" safe rotate key --key $K --ticket CHG-4 --changes-approval x ) > "$D/out/last" 2>&1; [ $? = 3 ] || fail "an estate without accounts rotated: $(cat "$D/out/last")"
 [ "$(latest)" = 3 ] || fail "rotated without accounts"
 ok "production: false rotates without a second person; an estate without accounts never counts as one"
 
@@ -244,6 +244,6 @@ for base in ("out", "estate"):
             b = open(p, "rb").read()
             assert not any(s.encode() in b for s in secrets), p
 PY
-want 0 "rotate" list events "safe://bao/kek/*"
+want 0 "rotate" list events --pattern "safe://bao/kek/*"
 ok "no token and no data key in any output, ledger or audit; the audit chain holds"
 echo "openbao keys e2e: ok ($N checks)"

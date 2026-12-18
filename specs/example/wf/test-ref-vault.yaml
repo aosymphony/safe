@@ -21,7 +21,7 @@ variables:
   REFERENCE: 'vault:lab/ao/storage/ontap-lab01#password'  # the reference (positional): connection lab, KV path ao/storage/ontap-lab01, field password. A must
   JOB_ID: ''                                              # --job-id: empty — the run this example is (AO_RUN_ID), else no job
   JOB_KIND: ''                                            # --job-kind: empty — no job kind is claimed
-  JSON: 'false'                                           # --json: text; a later step shows the JSON
+  JSON: 'false'                                           # --output json: text; a later step shows the JSON
   REASON: 'example'                                       # --reason: why — recorded in the audit
   WORK: ''                                                # the run's scratch (bound by the sandbox)
 sandbox:
@@ -55,23 +55,23 @@ tasks:
       address: $(aoex util show file --file "${WORK}/vault/url")
       kv_mount: secret
       auth: token
-      token_file: ${WORK}/vault/token"; aoex util show file --file "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; aoex safe show capabilities lab
+      token_file: ${WORK}/vault/token"; aoex util show file --file "${AO_CONNECTIONS_DIR}/vault/lab.yaml"; aoex safe show capabilities --backend lab
 - name: test-ref
   depends_on: [the-vault-connection]
   command: >-
-    aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
     aoex util check text --file "${WORK}/test.txt" --matches '^reference  *safe://lab/ao/storage/ontap-lab01#password' && grep -q '^backend  *lab (vault-kv, vault connection)' "${WORK}/test.txt"
     && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'
 - name: the-canonical-form-is-the-same-reference
   depends_on: [test-ref]
   # written as safe://, it is the same backend and the same read
   command: >-
-    aoex safe test ref "safe://lab/ao/storage/ontap-lab01#username" > "${WORK}/canonical.txt" && aoex util show file --file "${WORK}/canonical.txt"; aoex util check text --file "${WORK}/canonical.txt" --matches '^result  *readable'
+    aoex safe test ref --reference "safe://lab/ao/storage/ontap-lab01#username" > "${WORK}/canonical.txt" && aoex util show file --file "${WORK}/canonical.txt"; aoex util check text --file "${WORK}/canonical.txt" --matches '^result  *readable'
 - name: a-field-and-a-path-that-are-not-there
   depends_on: [the-canonical-form-is-the-same-reference]
   # the vault's own answer, exit 1
   command: >-
-    set -e; refused() { rc=0; aoex safe test ref "$4" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
+    set -e; refused() { rc=0; aoex safe test ref --reference "$4" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused no-field 1 'has no field `serial`' 'vault:lab/ao/storage/ontap-lab01#serial';
     refused no-path  1 'http 404' 'vault:lab/ao/storage/ontap-lab99#password'
 - name: stop-the-stand-in

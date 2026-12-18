@@ -22,7 +22,7 @@ variables:
   REFERENCE: 'safe://dev/app/db#password'  # the reference (positional): backend dev, path app/db, field password. A must
   JOB_ID: ''                               # --job-id: empty — the run this example is (AO_RUN_ID), else no job
   JOB_KIND: ''                             # --job-kind: empty — no job kind is claimed
-  JSON: 'false'                            # --json: text; a later step shows the JSON
+  JSON: 'false'                            # --output json: text; a later step shows the JSON
   REASON: 'example'                        # --reason: why — recorded in the audit
   WORK: ''                                 # the run's scratch (bound by the sandbox)
 sandbox:
@@ -51,21 +51,21 @@ tasks:
   depends_on: [a-scratch-estate]
   # allowed by its rule, but the conjur driver is Phase 3: unsupported, exit 2
   command: >-
-    rc=0; aoex safe test ref "safe://conjur/lab/ontap-lab01#password" > "${WORK}/conjur.txt" || rc=$?; aoex util show file --file "${WORK}/conjur.txt";
+    rc=0; aoex safe test ref --reference "safe://conjur/lab/ontap-lab01#password" > "${WORK}/conjur.txt" || rc=$?; aoex util show file --file "${WORK}/conjur.txt";
     aoex util check value --value "$rc" --eq 2 && aoex util check text --file "${WORK}/conjur.txt" --matches '^result  *unsupported'
 - name: an-unknown-backend
   depends_on: [a-driver-not-built-yet]
   command: >-
-    rc=0; aoex safe test ref "safe://cyberark/Safe-AO-Storage/ontap-lab01" 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err";
+    rc=0; aoex safe test ref --reference "safe://cyberark/Safe-AO-Storage/ontap-lab01" 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err";
     aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/unknown.err" --contains 'no backend `cyberark`'
 - name: store-a-development-secret
   depends_on: [an-unknown-backend]
   # a random value from stdin; a production build refuses the driver (exit 3) — as it must
   command: >-
-    if ! printf x | systemd-creds --user encrypt --name=probe - "${WORK}/probe.cred" 2>/dev/null; then echo "systemd-creds --user is not usable on this host — SKIP"; exit 77; fi; rc=0; aoex util create token --bytes 12 | aoex safe set secret "${REFERENCE}" --reason "${REASON}" > "${WORK}/set.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/set.txt";
+    if ! printf x | systemd-creds --user encrypt --name=probe - "${WORK}/probe.cred" 2>/dev/null; then echo "systemd-creds --user is not usable on this host — SKIP"; exit 77; fi; rc=0; aoex util create token --bytes 12 | aoex safe set secret --secret "${REFERENCE}" --reason "${REASON}" > "${WORK}/set.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/set.txt";
     if aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/set.txt" --contains 'production build'; then touch "${WORK}/production-build"; exit 0; fi; aoex util check value --value "$rc" --eq 0
 - name: test-ref
   depends_on: [store-a-development-secret]
   command: >-
-    if aoex util check file --file "${WORK}/production-build" --exists true; then echo "a production build: the development driver stays closed"; exit 0; fi; aoex safe test ref "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    if aoex util check file --file "${WORK}/production-build" --exists true; then echo "a production build: the development driver stays closed"; exit 0; fi; aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
     grep -q '^backend  *dev (file, configured)' "${WORK}/test.txt" && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'

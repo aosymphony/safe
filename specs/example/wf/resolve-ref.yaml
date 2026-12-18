@@ -41,7 +41,7 @@ tasks:
   depends_on: [a-scratch-estate]
   command: >-
     set -e; unset AO_SAFE_RESOLVING;
-    aoex safe resolve ref "${REFERENCE}" --family "${FAMILY}" --reason "${REASON}" > "${WORK}/value";
+    aoex safe resolve ref --reference "${REFERENCE}" --family "${FAMILY}" --reason "${REASON}" > "${WORK}/value";
     aoex util check file --file "${WORK}/value" --same-as "${WORK}/store/session-key";
     aoex util check text --file "${AO_DATA}/state/safe/audit.jsonl" --contains "resolved for ${FAMILY}";
     if aoex util check text --file "${AO_DATA}/state/safe/audit.jsonl" --contains "$(aoex util show file --file "${WORK}/value")"; then echo "the value is in the audit" >&2; exit 1; fi
@@ -49,5 +49,5 @@ tasks:
   depends_on: [resolve-ref]
   command: >-
     set -e; unset AO_SAFE_RESOLVING;
-    rc=0; aoex safe resolve ref "safe://plain${WORK}/elsewhere" --family "${FAMILY}" > "${WORK}/refused.out" 2> "${WORK}/refused.err" || rc=$?; aoex util show file --file "${WORK}/refused.err";
+    rc=0; aoex safe resolve ref --reference "safe://plain${WORK}/elsewhere" --family "${FAMILY}" > "${WORK}/refused.out" 2> "${WORK}/refused.err" || rc=$?; aoex util show file --file "${WORK}/refused.err";
     aoex util check value --value "$rc" --eq 3; test ! -s "${WORK}/refused.out"

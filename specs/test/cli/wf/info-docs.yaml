@@ -17,7 +17,7 @@ tier: single
 tasks:
 - name: info-says-what-is-built
   command: >-
-    aoex safe info --json > "${WORK}/info.json"
+    aoex safe info --output json > "${WORK}/info.json"
     && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); c={x["command"]: x for x in v["commands"]};
     assert v["family"]==sys.argv[2] and v["binary"]=="aoex-"+sys.argv[2] and v["version"], v;
     assert v["built"]==sum(1 for x in c.values() if x["built"]) and {"info", "docs"} <= {k for k, x in c.items() if x["built"]}, v;
@@ -28,7 +28,7 @@ tasks:
     && grep -Eq '^ +info +built ' "${WORK}/info.txt"
 - name: docs-lists-and-prints
   command: >-
-    aoex safe docs --json > "${WORK}/docs.json"
+    aoex safe docs --output json > "${WORK}/docs.json"
     && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); d={x["name"]: x["title"] for x in v["documents"]};
     assert {"commands", "configs"} <= set(d) and all(d.values()), d; assert v["dir"].endswith("docs/md"), v["dir"]' "${WORK}/docs.json"
     && aoex safe docs > "${WORK}/docs.txt"

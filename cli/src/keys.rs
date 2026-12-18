@@ -223,7 +223,7 @@ pub(crate) fn rotate_key(env: &Env, overlap: u64, a: Args) -> R<u8> {
     match pollster::block_on(safe_keys::rotate(&Ledger::of_data(&env.ao_data), d.as_ref(), &k, overlap, s.latest, &who, &p.ctx)) {
         Ok(r) => {
             audit(env, Event::of(k.reference(), op, &p.ctx).result("ok", &format!("rule {} — version {} → {}, overlap until {}", p.rule, r.from.0, r.to.0, versions(r.overlap_until))))?;
-            println!("rotated {k}: version {} is in use; version {} unwraps until {} — then `aoex safe end key {k}`{}", r.to.0, r.from.0, versions(r.overlap_until), if r.approval.is_empty() { String::new() } else { format!(" ({})", r.approval) });
+            println!("rotated {k}: version {} is in use; version {} unwraps until {} — then `aoex safe end key --key {k}`{}", r.to.0, r.from.0, versions(r.overlap_until), if r.approval.is_empty() { String::new() } else { format!(" ({})", r.approval) });
             Ok(0)
         }
         Err(e) => refused(env, &k, op, &a, e),

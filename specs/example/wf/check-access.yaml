@@ -26,7 +26,7 @@ variables:
   CHANNEL: 'worker'                                        # --channel: where the value would go — worker · cli · gui
   JOB_ID: 'run-2026-0417'                                  # --job-id: the job's id
   JOB_KIND: 'prot.backup'                                  # --job-kind: the kind of the job that asks (<family>.<activity>)
-  JSON: 'false'                                            # --json: text; a later step shows the JSON
+  JSON: 'false'                                            # --output json: text; a later step shows the JSON
   OPERATION: 'lease'                                       # --operation: lease — a dynamic credential for the length of the job
   PRINCIPAL: 'svc:ao-prot-worker'                          # --principal: an account, or svc:<name> for a service account
   TICKET: ''                                               # --ticket: empty — no change or incident reference
@@ -58,12 +58,12 @@ tasks:
   depends_on: [a-scratch-estate]
   # the worker, a backup job, a lease: rule 1
   command: >-
-    aoex safe check access "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: svc:ao-prot-worker lease .* rule 1'
+    aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: svc:ao-prot-worker lease .* rule 1'
 - name: refused-with-the-reason
   depends_on: [allowed]
   # each request differs from the allowed one in one thing
   command: >-
-    set -e; refused() { rc=0; aoex safe check access "${REFERENCE}" "${@:4}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
+    set -e; refused() { rc=0; aoex safe check access --reference "${REFERENCE}" "${@:4}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused another-job        3 'the job is migr.copy'       --operation lease --principal svc:ao-prot-worker --job-kind migr.copy;
     refused no-job             3 'the request names no job'   --operation lease --principal svc:ao-prot-worker;
     refused a-person           3 'no rule allows alice lease' --operation lease --principal alice --job-kind prot.backup;
@@ -73,12 +73,12 @@ tasks:
   # `get` hands the value over: a worker executing a job may have it, a command line or a GUI never
   command: >-
     set -e; for ch in cli gui; do rc=0;
-    aoex safe check access "${REFERENCE}" --operation get --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --channel "$ch" > "${WORK}/$ch.txt" || rc=$?;
+    aoex safe check access --reference "${REFERENCE}" --operation get --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --channel "$ch" > "${WORK}/$ch.txt" || rc=$?;
     cat "${WORK}/$ch.txt"; test "$rc" -eq 3; grep -q 'released only to a worker executing a job' "${WORK}/$ch.txt"; done
 - name: as-json
   depends_on: [never-to-a-terminal]
   command: >-
-    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --json true > "${WORK}/allowed.json" && aoex util show file --file "${WORK}/allowed.json"; aoex util check text --file "${WORK}/allowed.json" --contains '"verdict": "allowed"'
+    aoex safe check access --reference "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --job-kind "${JOB_KIND}" --output json > "${WORK}/allowed.json" && aoex util show file --file "${WORK}/allowed.json"; aoex util check text --file "${WORK}/allowed.json" --contains '"verdict": "allowed"'
 - name: nothing-was-read-nothing-audited
   depends_on: [as-json]
   # check access is a question to the policy only

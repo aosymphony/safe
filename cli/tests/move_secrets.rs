@@ -353,20 +353,20 @@ fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
     let o = e.run(&["move", "secrets", "--kind", "session-key", "--kind", "service-key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     // the old key file still there: refused
-    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/user/session#key"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("--remove-old"), "{}", text(&o));
     let o = e.run(&["move", "secrets", "--remove-old", "--kind", "session-key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let before = std::fs::read_to_string(&rf).unwrap();
     // the dry run: the lines before and after, nothing stored or written
-    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/user/session#key", "--dry-run"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key", "--dry-run"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("would rotate") && t.contains("- ref: safe://bao/kv/ao/user/session#key") && t.contains("+   - ref: safe://bao/kv/ao/user/session#key"), "{t}");
     assert_eq!(std::fs::read_to_string(&rf).unwrap(), before);
     // the rotation: a new path, the old one under previous:, the consumer loads the new key
-    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/user/session#key", "--grace-seconds", "600"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key", "--grace-seconds", "600"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("rotated") && t.contains("the consumer loads the new key") && t.contains("restart them"), "{t}");
@@ -378,25 +378,25 @@ fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
     // a second rotation keeps the first key's time and adds the second
     let new1 = kr[0].trim_start_matches("ref: ").to_string();
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let o = e.run(&["rotate", "secret", &new1, "--grace-seconds", "600"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", &new1, "--grace-seconds", "600"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let now2 = std::fs::read_to_string(&rf).unwrap();
     assert!(now2.contains(&format!("  - ref: {new1}")) && now2.contains("  - ref: safe://bao/kv/ao/user/session#key"), "{now2}");
     // the kinds safe does not rotate say how they are
-    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/service/wfen#key"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/service/wfen#key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("aoex usrm rotate service-account wfen"), "{}", text(&o));
-    let o = e.run(&["rotate", "secret", "safe://bao/kv/ao/nothing#here"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/nothing#here"], "aoex-ok");
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(text(&o).contains("openbao-init.sh approle"), "{}", text(&o));
-    let o = e.run(&["rotate", "secret", &new1, "--grace-seconds", "0"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", &new1, "--grace-seconds", "0"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     // a consumer that does not load the new key: the reference file put back
     let before = std::fs::read_to_string(&rf).unwrap();
     let cur = before.lines().next().unwrap().trim_start_matches("ref: ").to_string();
     // (a rotation's path has a second's stamp: not two within one second)
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let o = e.run(&["rotate", "secret", &cur], "aoex-old");
+    let o = e.run(&["rotate", "secret", "--secret", &cur], "aoex-old");
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     assert!(text(&o).contains("the reference file is put back"), "{}", text(&o));
     assert_eq!(std::fs::read_to_string(&rf).unwrap(), before);

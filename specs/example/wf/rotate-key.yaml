@@ -63,27 +63,27 @@ tasks:
 - name: create-key
   depends_on: [a-scratch-estate]
   command: >-
-    set -e; aoex safe create key "${KEY}" --ticket "${TICKET}"; aoex safe show key "${KEY}" > "${WORK}/made.txt"; aoex util show file --file "${WORK}/made.txt"; aoex util check text --file "${WORK}/made.txt" --contains 'never leaves its backend'
+    set -e; aoex safe create key --key "${KEY}" --ticket "${TICKET}"; aoex safe show key --key "${KEY}" > "${WORK}/made.txt"; aoex util show file --file "${WORK}/made.txt"; aoex util check text --file "${WORK}/made.txt" --contains 'never leaves its backend'
 - name: rotate-key
   depends_on: [create-key]
   # first what it would do, then the rotation; both versions unwrap now
   command: >-
-    set -e; aoex safe rotate key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
+    set -e; aoex safe rotate key --key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
     aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 1;
-    aoex safe rotate key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}";
-    aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 2; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 1; aoex safe show key "${KEY}"
+    aoex safe rotate key --key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}";
+    aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 2; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 1; aoex safe show key --key "${KEY}"
 - name: end-key-after-the-overlap
   depends_on: [rotate-key]
   command: >-
-    set -e; sleep "$((OVERLAP_SECONDS + 1))"; aoex safe end key "${KEY}" --ticket "${TICKET}" > "${WORK}/end.txt"; aoex util show file --file "${WORK}/end.txt"; aoex util check text --file "${WORK}/end.txt" --contains 'the versions before 2 ended'; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 2
+    set -e; sleep "$((OVERLAP_SECONDS + 1))"; aoex safe end key --key "${KEY}" --ticket "${TICKET}" > "${WORK}/end.txt"; aoex util show file --file "${WORK}/end.txt"; aoex util check text --file "${WORK}/end.txt" --contains 'the versions before 2 ended'; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 2
 - name: the-overlap-runs-and-a-production-system-refuses
   depends_on: [end-key-after-the-overlap]
   # a second rotation with the overlap of seven days: end key ends nothing (exit 1); the same key on a production backend: exit 3
   command: >-
-    set -e; aoex safe rotate key "${KEY}" --ticket "${TICKET}"; rc=0; aoex safe end key "${KEY}" --ticket "${TICKET}" > "${WORK}/early.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/early.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/early.txt" --contains 'the overlap runs until';
-    rc=0; aoex safe rotate key safe://bao/kek/acme/retention-10y --ticket "${TICKET}" > "${WORK}/prod.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/prod.txt"; aoex util check value --value "$rc" --eq 3; aoex util check text --file "${WORK}/prod.txt" --contains 'four eyes';
+    set -e; aoex safe rotate key --key "${KEY}" --ticket "${TICKET}"; rc=0; aoex safe end key --key "${KEY}" --ticket "${TICKET}" > "${WORK}/early.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/early.txt"; aoex util check value --value "$rc" --eq 1; aoex util check text --file "${WORK}/early.txt" --contains 'the overlap runs until';
+    rc=0; aoex safe rotate key --key safe://bao/kek/acme/retention-10y --ticket "${TICKET}" > "${WORK}/prod.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/prod.txt"; aoex util check value --value "$rc" --eq 3; aoex util check text --file "${WORK}/prod.txt" --contains 'four eyes';
     aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 3
 - name: all-of-it-is-in-the-audit
   depends_on: [the-overlap-runs-and-a-production-system-refuses]
   command: >-
-    aoex safe list events "safe://*/kek/*" > "${WORK}/events.txt" && aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'rotate'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true
+    aoex safe list events --pattern "safe://*/kek/*" > "${WORK}/events.txt" && aoex util show file --file "${WORK}/events.txt"; aoex util check text --file "${WORK}/events.txt" --contains 'rotate'; kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true

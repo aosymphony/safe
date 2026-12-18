@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-safe\-rotate\-key \- Rotate a key\-encryption key: a new version, the old one unwrapping for an overlap
 .SH SYNOPSIS
-\fBaoex\-safe\-rotate\-key\fR [\fB\-\-overlap\-seconds\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIKEY_REFERENCE\fR> 
+\fBaoex\-safe\-rotate\-key\fR <\fB\-\-key\fR> [\fB\-\-overlap\-seconds\fR] [\fB\-\-changes\-approval\fR] [\fB\-\-reason\fR] [\fB\-\-ticket\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Rotate a key\-encryption key: a new version, the old one unwrapping for an overlap.
 .PP
@@ -12,6 +12,9 @@ A new version of the key in its backend (OpenBao\*(Aqs transit engine). New data
 .PP
 A backend is a production system unless its settings say `production: false`: there another account approves exactly this rotation (the key, the version it starts from, the overlap), and the approval covers the end of the old version too. Needs a policy rule that names the operation rotate. Recorded in the audit. Exit 0, 1 no such key or the backend failed, 2 usage or a backend without a keys plane, 3 refused by policy or without four eyes.
 .SH OPTIONS
+.TP
+\fB\-\-key\fR \fI<KEY_REFERENCE>\fR
+The key\*(Aqs reference: safe://<backend>/<transit mount>/<name>
 .TP
 \fB\-\-overlap\-seconds\fR \fI<OVERLAP_SECONDS>\fR [default: 604800]
 How long the old version still unwraps, in seconds (default: seven days)
@@ -40,6 +43,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-<\fIKEY_REFERENCE\fR>
-The key\*(Aqs reference: safe://<backend>/<transit mount>/<name>

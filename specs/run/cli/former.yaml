@@ -1,0 +1,25 @@
+# specs/run/cli/former.yaml — the former forms of this family's commands (accepted with a warning until `until`, then refused).
+family: safe
+until: v1.1.69
+commands: []
+flags:
+  - {old: --json, new: "--output json", until: ""}   # the --json alias stays accepted
+positionals:
+  - {command: "test ref", flags: [--reference]}
+  - {command: "check access", flags: [--reference]}
+  - {command: "resolve ref", flags: [--reference]}
+  - {command: "list secrets", flags: [--reference]}
+  - {command: "list events", flags: [--pattern]}
+  - {command: "show capabilities", flags: [--backend]}
+  - {command: "show secret", flags: [--secret]}
+  - {command: "set secret", flags: [--secret]}
+  - {command: "rotate secret", flags: [--secret]}
+  - {command: "show key", flags: [--key]}
+  - {command: "create key", flags: [--key]}
+  - {command: "end key", flags: [--key]}
+  - {command: "rotate key", flags: [--key]}
+  - {command: "sign file", flags: [--file]}
+  - {command: "encrypt file", flags: [--file]}
+  - {command: "decrypt file", flags: [--file]}
+  - {command: "revoke lease", flags: [--lease]}
+by-hand: []

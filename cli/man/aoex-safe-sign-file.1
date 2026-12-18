@@ -4,12 +4,15 @@
 .SH NAME
 aoex\-safe\-sign\-file \- Sign a file with a key that never leaves its backend
 .SH SYNOPSIS
-\fBaoex\-safe\-sign\-file\fR <\fB\-\-key\fR> [\fB\-\-out\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIFILE\fR> 
+\fBaoex\-safe\-sign\-file\fR <\fB\-\-file\fR> <\fB\-\-key\fR> [\fB\-\-out\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Sign a file with a key that never leaves its backend.
 .PP
 The backend of `\-\-key` signs the file with the key\*(Aqs newest version and gives the signature: ECDSA as DER (SHA\-256 for ec\-p256, SHA\-384 for ec\-p384), RSA as PKCS#1 v1.5 with SHA\-256, Ed25519 as its 64 bytes — the forms a certificate request carries. `show key` prints the public key it is checked with. The signature goes into a file of its own; one that is there is never replaced. A file of at most 16 MiB. Needs a policy rule that names the operation sign; recorded in the audit with the file\*(Aqs SHA\-256. Exit 0, 1 the file or the backend failed or the key signs nothing, 2 a backend without a keys plane, 3 refused.
 .SH OPTIONS
+.TP
+\fB\-\-file\fR \fI<FILE>\fR
+The file to sign
 .TP
 \fB\-\-key\fR \fI<KEY_REFERENCE>\fR
 The signing key: safe://<backend>/<transit mount>/<name>
@@ -35,6 +38,3 @@ false
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-<\fIFILE\fR>
-The file to sign

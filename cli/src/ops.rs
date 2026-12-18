@@ -134,11 +134,11 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Show { cmd: ShowCmd::Capabilities { backend, json } } => show_capabilities(&env, backend.as_deref(), json),
         Top::Show { cmd: ShowCmd::Secret { reference, json } } => crate::leases::show_secret(&env, &reference, json),
         Top::List { cmd: ListCmd::Leases { state, near_seconds, emit, json } } => crate::leases::list_leases(&env, &state, near_seconds, &emit, json),
-        Top::List { cmd: ListCmd::Secrets { reference, kind, check, family, output, json } } => {
+        Top::List { cmd: ListCmd::Secrets { reference, kind, check, family, output } } => {
             // a card passes every parameter: an empty one is not given
             let given = |v: Option<String>| v.filter(|x| !x.trim().is_empty());
             let (reference, kind, check, family) = (given(reference), given(kind), given(check), given(family));
-            let json = json || output == "json";
+            let json = output == "json";
             match reference {
                 Some(_) if kind.is_some() || check.is_some() || family.is_some() => {
                     eprintln!("aoex safe: --kind, --check and --family filter the inventory — list secrets without a reference");

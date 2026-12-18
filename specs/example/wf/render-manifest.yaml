@@ -7,7 +7,7 @@
 # the policies to create per service account (`ao-prot-worker`: read and
 # update on database/creds/oracle-*). AO changes nothing in the backend; the
 # vault team applies the manifest. One backend alone with --backend, JSON with
-# --json; a backend the policy names no reference of renders nothing.
+# --output json; a backend the policy names no reference of renders nothing.
 
 name: render-manifest
 kind: atomic
@@ -18,7 +18,7 @@ description: |-
 runner: shell
 variables:
   BACKEND: ''    # --backend: empty — every backend; a later step names one
-  JSON: 'false'  # --json: YAML text; a later step shows the JSON
+  JSON: 'false'  # --output json: YAML text; a later step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -56,13 +56,13 @@ tasks:
 - name: render-manifest
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe render manifest --backend "${BACKEND}" --json "${JSON}" > "${WORK}/manifest.yaml" && aoex util show file --file "${WORK}/manifest.yaml";
+    aoex safe render manifest --backend "${BACKEND}" --output json "${JSON}" > "${WORK}/manifest.yaml" && aoex util show file --file "${WORK}/manifest.yaml";
     aoex util check text --file "${WORK}/manifest.yaml" --contains 'openbao_policies' && aoex util check text --file "${WORK}/manifest.yaml" --contains 'ao-prot-worker' && grep -q 'paths: database/creds/oracle-\*' "${WORK}/manifest.yaml"
 - name: one-backend-as-json
   depends_on: [render-manifest]
   # what the OpenBao team gets: the policies per principal
   command: >-
-    aoex safe render manifest --backend bao --json true > "${WORK}/bao.json";
+    aoex safe render manifest --backend bao --output json > "${WORK}/bao.json";
     python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["manifest"]["backends"]["bao"]["openbao_policies"]; [print(n, v["principal"], [(x["path"], x["capabilities"]) for x in v["paths"]]) for n, v in p.items()]' "${WORK}/bao.json"
 - name: a-backend-without-references
   depends_on: [one-backend-as-json]

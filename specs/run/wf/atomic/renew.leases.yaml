@@ -14,11 +14,11 @@ variables:
   BEFORE_SECONDS: '0'  # Renew a lease with this many seconds left, or fewer (0 = a third of its time to live)
   REVOKE_ENDED: 'true'  # false = raise the alert for a lease its consumer left, but do not revoke it (an operator decides: revoke lease)
   DRY_RUN: 'false'  # true = a DRY RUN: what the pass would renew, revoke and close; no backend asked, nothing changed — true | false
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: leases
   command: >-
-    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN}" --json "${JSON}"
+    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

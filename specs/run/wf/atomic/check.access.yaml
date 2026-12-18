@@ -23,11 +23,11 @@ variables:
   APPROVER: ''  # An approver (four eyes); repeat for more
   CHANNEL: 'worker'  # Where the value would go: worker · cli · gui
   BREAK_GLASS: 'false'  # The break-glass path — true | false
-  JSON: 'false'  # JSON instead of text — true | false
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: access
   command: >-
-    aoex safe check access "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${APPROVER}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --json "${JSON}"
+    aoex safe check access --reference "${REFERENCE}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --assurance "${ASSURANCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --ticket "${TICKET}" --approver "${APPROVER}" --channel "${CHANNEL}" --break-glass "${BREAK_GLASS}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

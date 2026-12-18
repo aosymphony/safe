@@ -4,12 +4,15 @@
 .SH NAME
 aoex\-safe\-check\-access \- Check an access against AO\*(Aqs policy: allowed by which rule, or refused and why
 .SH SYNOPSIS
-\fBaoex\-safe\-check\-access\fR [\fB\-\-operation\fR] [\fB\-\-principal\fR] [\fB\-\-assurance\fR] [\fB\-\-job\-id\fR] [\fB\-\-job\-kind\fR] [\fB\-\-ticket\fR] [\fB\-\-approver\fR] [\fB\-\-channel\fR] [\fB\-\-break\-glass\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fIREFERENCE\fR> 
+\fBaoex\-safe\-check\-access\fR <\fB\-\-reference\fR> [\fB\-\-operation\fR] [\fB\-\-principal\fR] [\fB\-\-assurance\fR] [\fB\-\-job\-id\fR] [\fB\-\-job\-kind\fR] [\fB\-\-ticket\fR] [\fB\-\-approver\fR] [\fB\-\-channel\fR] [\fB\-\-break\-glass\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Check an access against AO\*(Aqs policy: allowed by which rule, or refused and why.
 .PP
 Evaluates the policy (`policy.yaml`) for one request — the reference, the operation, the principal, the job, the assurance, the approvers, the ticket, the channel — and names the rule that allows it or the requirements that failed. Nothing is read from a backend and nothing is recorded: it is the question, not the access. Exit 0 allowed, 3 refused, 2 a malformed request.
 .SH OPTIONS
+.TP
+\fB\-\-reference\fR \fI<REFERENCE>\fR
+The reference (any form)
 .TP
 \fB\-\-operation\fR \fI<OPERATION>\fR [default: get]
 The operation: get · probe · store · lease · renew · revoke · checkout · checkin · generate\-dek · unwrap · rotate · rewrap · destroy
@@ -48,11 +51,18 @@ true
 false
 .RE
 .TP
-\fB\-\-json\fR
-JSON instead of text
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)
-.TP
-<\fIREFERENCE\fR>
-The reference (any form)

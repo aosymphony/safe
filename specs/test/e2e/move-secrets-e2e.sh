@@ -276,14 +276,14 @@ say "--back: every line and file as it was, byte for byte; the consumers read th
 
 # ── 7. a rotation: the session key moved again, its old file removed, rotated ──
 mv_ --kind session-key > "$WORK/out/move-session.txt" 2>&1 || fail "the session key again: $(tail -3 "$WORK/out/move-session.txt")"
-rc=0; AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate > "$WORK/out/rotate-early.txt" 2>&1 || rc=$?
+rc=0; AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate > "$WORK/out/rotate-early.txt" 2>&1 || rc=$?
 test "$rc" = 2 && grep -q 'remove-old' "$WORK/out/rotate-early.txt" || fail "a rotation beside the old key file: exit $rc: $(cat "$WORK/out/rotate-early.txt")"
 mv_ --remove-old --kind session-key > "$WORK/out/remove-session.txt" 2>&1 || fail "remove-old session-key: $(tail -3 "$WORK/out/remove-session.txt")"
 fp_before=$(aoex usrm check keys --output json | python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(sys.stdin)["keys"] if k["key"]=="session"][0])')
 cp "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before"
-AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"
+AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"
 grep -q 'would rotate' "$WORK/out/rotate-dry.txt" && cmp -s "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before" || fail "the rotation's dry run: $(cat "$WORK/out/rotate-dry.txt")"
-AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --grace-seconds 3600 > "$WORK/out/rotate.txt" 2>&1 || fail "rotate: $(cat "$WORK/out/rotate.txt")"
+AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --grace-seconds 3600 > "$WORK/out/rotate.txt" 2>&1 || fail "rotate: $(cat "$WORK/out/rotate.txt")"
 grep -q 'the consumer loads the new key' "$WORK/out/rotate.txt" || fail "rotate: $(cat "$WORK/out/rotate.txt")"
 grep -qE '^ref: safe://bao/kv/ao/user/session-[0-9]{8}T[0-9]{6}Z#key$' "$AO_DATA/ao/session.key.ref" && grep -qx '  - ref: safe://bao/kv/ao/user/session#key' "$AO_DATA/ao/session.key.ref" \
   && grep -qx 'encoding: base64' "$AO_DATA/ao/session.key.ref" || fail "the rotated reference file: $(cat "$AO_DATA/ao/session.key.ref")"
@@ -291,10 +291,10 @@ test "$(stat -c %a "$AO_DATA/ao/session.key.ref")" = 600 || fail "the rotated re
 keys=$(aoex usrm check keys --output json) || fail "check keys after the rotation: $keys"
 fp_after=$(python3 -c 'import json,sys; print([k["fingerprint"] for k in json.loads(sys.argv[1])["keys"] if k["key"]=="session"][0])' "$keys")
 test -n "$fp_after" && test "$fp_after" != "$fp_before" || fail "the consumer loads the old key after the rotation"
-rc=0; aoex safe rotate secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
+rc=0; aoex safe rotate secret --secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
 test "$rc" = 1 || fail "a reference nothing names (the service key moved back): exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
 mv_ --kind service-key > "$WORK/out/move-svc2.txt" 2>&1 || fail "the service key again: $(tail -3 "$WORK/out/move-svc2.txt")"
-rc=0; aoex safe rotate secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
+rc=0; aoex safe rotate secret --secret 'safe://bao/kv/ao/service/wfen#key' --via bao-migrate > "$WORK/out/rotate-svc.txt" 2>&1 || rc=$?
 test "$rc" = 2 && grep -q 'aoex usrm rotate service-account wfen' "$WORK/out/rotate-svc.txt" || fail "a service key's rotation: exit $rc: $(cat "$WORK/out/rotate-svc.txt")"
 say "rotate: the session key at a new path, the old one under previous:, the consumer loads the new one; a service key is op/usrm's"
 

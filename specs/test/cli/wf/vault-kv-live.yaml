@@ -48,18 +48,18 @@ tasks:
     cp "${AO_CONNECTIONS_DIR}/vault/hv.yaml" "$o/appl/config/connections/vault/hv.yaml";
     printf 'policy:\n  - refs: "safe://hv/app/*"\n    operations: [probe]\n' > "$o/appl/config/safe/policy.yaml";
     printf 'policy:\n  - refs: "safe://hv/app/*"\n    operations: [probe]\n  - refs: "safe://hv/closed/*"\n    operations: [probe]\n' > "${AO_SAFE_CONFIG_DIR}/policy.yaml";
-    env HOME="$o/home" AO_HOME="$o/appl" AO_DATA="$o/data" AO_SAFE_CONFIG_DIR="$o/appl/config/safe" AO_CONNECTIONS_DIR="$o/appl/config/connections" aoex safe render manifest --backend hv --json > "${WORK}/manifest.json";
+    env HOME="$o/home" AO_HOME="$o/appl" AO_DATA="$o/data" AO_SAFE_CONFIG_DIR="$o/appl/config/safe" AO_CONNECTIONS_DIR="$o/appl/config/connections" aoex safe render manifest --backend hv --output json > "${WORK}/manifest.json";
     python3 "${SUITE_DIR}/fixtures/vault-live/vault.py" apply "${WORK}"
 - name: read-under-the-rendered-policy
   depends_on: [the-owners-policy-applied]
   command: >-
-    aoex safe test ref 'vault:hv/app/db#password' > "${WORK}/t1.txt" 2>&1 && grep -q '^result  *readable' "${WORK}/t1.txt" && grep -q '^backend  *hv (vault-kv, vault connection)' "${WORK}/t1.txt"
-    && aoex safe test ref 'safe://hv/app/db#username' > "${WORK}/t2.txt" 2>&1 && grep -q '^result  *readable' "${WORK}/t2.txt"
+    aoex safe test ref --reference 'vault:hv/app/db#password' > "${WORK}/t1.txt" 2>&1 && grep -q '^result  *readable' "${WORK}/t1.txt" && grep -q '^backend  *hv (vault-kv, vault connection)' "${WORK}/t1.txt"
+    && aoex safe test ref --reference 'safe://hv/app/db#username' > "${WORK}/t2.txt" 2>&1 && grep -q '^result  *readable' "${WORK}/t2.txt"
     && ! grep -q "$(cat "${WORK}/vault/value")" "${WORK}/t1.txt" "${WORK}/t2.txt"
 - name: refusals
   depends_on: [read-under-the-rendered-policy]
   command: >-
-    set -e; refused() { rc=0; aoex safe test ref "$3" > "${WORK}/$1.txt" 2>&1 || rc=$?; test "$rc" = 1 || { cat "${WORK}/$1.txt"; exit 1; }; grep -qi "$2" "${WORK}/$1.txt" || { cat "${WORK}/$1.txt"; exit 1; }; };
+    set -e; refused() { rc=0; aoex safe test ref --reference "$3" > "${WORK}/$1.txt" 2>&1 || rc=$?; test "$rc" = 1 || { cat "${WORK}/$1.txt"; exit 1; }; grep -qi "$2" "${WORK}/$1.txt" || { cat "${WORK}/$1.txt"; exit 1; }; };
     refused no-field 'has no field' 'vault:hv/app/db#serial';
     refused no-path '404' 'vault:hv/app/none#password';
     refused vault-refuses '403' 'vault:hv/closed/x#password'
