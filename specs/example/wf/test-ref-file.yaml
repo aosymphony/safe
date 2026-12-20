@@ -19,7 +19,7 @@ variables:
   REFERENCE: 'file:${WORK}/ontap-lab01.pw'  # the reference (positional): a file of mode 0600 (absolute path). A must
   JOB_ID: ''                                # --job-id: empty — the run this example is (AO_RUN_ID), else no job
   JOB_KIND: ''                              # --job-kind: empty — no job kind is claimed
-  JSON: 'false'                             # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'                            # --output: text; a later step shows the JSON
   REASON: 'example'                         # --reason: why — recorded in the audit
   WORK: ''                                  # the run's scratch (bound by the sandbox)
 sandbox:
@@ -42,7 +42,7 @@ tasks:
 - name: test-ref
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
     grep -q '^backend  *plain (plain, built-in)' "${WORK}/test.txt" && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'
     && aoex util check text --file "${WORK}/test.txt" --contains "$(aoex util show file --file "${WORK}/ontap-lab01.pw")" --count 0
 - name: readable-by-others-is-refused

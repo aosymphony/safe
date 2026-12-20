@@ -69,7 +69,7 @@ fn restart_note(kind: &str) -> &'static str {
 fn not_ours(kind: &str, item: &Item) -> String {
     match kind {
         "service-key" => format!(
-            "a service key is op/usrm's: `aoex usrm rotate service-account {}` writes the new key into its file and takes the reference file away (the engine reads the file meanwhile), then `aoex safe move secrets --kind service-key --via <writer> --replace` moves it again",
+            "a service key is op/usrm's: `aoex usrm rotate service-account {}` writes the new key into its file and takes the reference file away (the engine reads the file meanwhile), then `aoex safe move secrets --kind service-key --via <writer> --replace true` moves it again",
             item.name
         ),
         "idp-client-secret" => "an identity provider's client secret is made by the identity provider: a new secret for the client there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret --secret <reference> --backend <writer>` with the new value on stdin, then `aoex usrm check identity`".into(),
@@ -198,7 +198,7 @@ pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
         return Err(usage(rf.display().to_string(), "names the key file as its fallback (`fallback: file`): the file holds the old key — take the line out (and remove the file) first".into()));
     }
     if key.exists() {
-        return Err(usage(key.display().to_string(), "the old key file is still there — `aoex safe move secrets --remove-old` first (it would hold the old key beside the new one, and --back would put the old one back)".into()));
+        return Err(usage(key.display().to_string(), "the old key file is still there — `aoex safe move secrets --remove-old true` first (it would hold the old key beside the new one, and --back would put the old one back)".into()));
     }
 
     // 2. the new reference, the policy, the logins

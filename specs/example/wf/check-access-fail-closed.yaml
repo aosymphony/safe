@@ -24,7 +24,7 @@ variables:
   CHANNEL: 'worker'                                            # --channel: where the value would go — worker · cli · gui
   JOB_ID: ''                                                   # --job-id: empty — no job id
   JOB_KIND: ''                                                 # --job-kind: empty — no job kind
-  JSON: 'false'                                                # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'                                               # --output: text; a later step shows the JSON
   OPERATION: 'probe'                                           # --operation: probe — is it there; the least an access can ask
   PRINCIPAL: 'svc:ao-disc'                                     # --principal: an account, or svc:<name> for a service account
   TICKET: ''                                                   # --ticket: empty — no change or incident reference
@@ -52,7 +52,7 @@ tasks:
   depends_on: [a-scratch-estate]
   # a missing policy is a policy without rules
   command: >-
-    rc=0; aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; aoex util show file --file "${WORK}/nopolicy.txt";
+    rc=0; aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/nopolicy.txt" || rc=$?; aoex util show file --file "${WORK}/nopolicy.txt";
     aoex util check value --value "$rc" --eq 3 && aoex util check text --file "${WORK}/nopolicy.txt" --matches '^refused: .* no rule allows'
 - name: a-policy-with-one-rule
   depends_on: [no-policy-no-access]
@@ -61,7 +61,7 @@ tasks:
     aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
         - refs: "safe://bao/kv/ao/storage/*"
           principals: ["svc:ao-disc"]
-          note: discovery reads the storage arrays'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
+          note: discovery reads the storage arrays'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"; aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}"
 - name: what-the-rule-does-not-say
   depends_on: [a-policy-with-one-rule]
   # another reference, another principal, and the three operations a rule must name itself

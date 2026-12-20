@@ -91,7 +91,7 @@ tasks:
     grep -q '^safe_lease_seconds_left,lease=' "${WORK}/lines.txt";
     aoex safe renew leases > "${WORK}/notdue.txt";
     grep -q '^renewed 0, revoked 0' "${WORK}/notdue.txt";
-    aoex safe renew leases --before-seconds 3600 --dry-run > "${WORK}/dry.txt" 2>&1;
+    aoex safe renew leases --before-seconds 3600 --dry-run true > "${WORK}/dry.txt" 2>&1;
     grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt";
     aoex safe renew leases --before-seconds 3600 > "${WORK}/renew.txt";
     grep -q '^renewed 2, revoked 0' "${WORK}/renew.txt"
@@ -111,9 +111,9 @@ tasks:
     aoex safe list events --pattern > "${WORK}/events.txt";
     test "$(grep -c ' unrevoked ' "${WORK}/events.txt")" -eq 2;
     test "$(state)" = "1 1";
-    aoex safe revoke lease --ended --dry-run > "${WORK}/revdry.txt" 2>&1;
+    aoex safe revoke lease --ended true --dry-run true > "${WORK}/revdry.txt" 2>&1;
     grep -q 'DRY RUN: nothing changed' "${WORK}/revdry.txt"; test "$(state)" = "1 1";
-    aoex safe revoke lease --ended --reason "the consumer died" > "${WORK}/revoke.txt";
+    aoex safe revoke lease --ended true --reason "the consumer died" > "${WORK}/revoke.txt";
     grep -q '2 of 2 lease(s) revoked' "${WORK}/revoke.txt"; test "$(state)" = "0 0";
     aoex safe list leases > "${WORK}/clear.txt";
     grep -q '^no open lease' "${WORK}/clear.txt";

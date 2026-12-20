@@ -24,7 +24,7 @@ variables:
   JOB_ID: ''                                     # --job-id: empty — the run this example is (AO_RUN_ID), else no job
   JOB_KIND: ''                                   # --job-kind: empty — no job kind is claimed
   HOLD_PID: '0'                                  # --hold-pid: 0 — a dynamic credential is leased and revoked at once; a later step names a process
-  JSON: 'false'                                  # --output json: text
+  OUTPUT: 'text'                                 # --output: text
   REASON: 'example'                              # --reason: why — recorded in the audit
   WORK: ''                                       # the run's scratch (bound by the sandbox)
 sandbox:
@@ -74,7 +74,7 @@ tasks:
 - name: test-ref
   depends_on: [the-stand-in-openbao]
   command: >-
-    aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --hold-pid "${HOLD_PID}" --output json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --hold-pid "${HOLD_PID}" --output "${OUTPUT}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
     grep -q '^backend  *bao (bao, configured)' "${WORK}/test.txt" && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'
     && ! grep -rqF "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ao/app/db"]["password"])' "${WORK}/bao/kv.json")" "${WORK}/test.txt" "${AO_DATA}"
 - name: a-dynamic-credential-leased-and-revoked

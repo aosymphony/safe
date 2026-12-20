@@ -53,7 +53,7 @@ tasks:
   depends_on: [every-algorithm-signs]
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR; F="${WORK}/files"; K=safe://lab/transit/ec-p256;
-    aoex safe sign file --file "$F/text" --key $K --dry-run > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; test ! -e "$F/text.sig";
+    aoex safe sign file --file "$F/text" --key $K --dry-run true > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; test ! -e "$F/text.sig";
     aoex safe sign file --file "$F/text" --key $K > /dev/null; test -s "$F/text.sig"; sum="$(sha256sum < "$F/text.sig")";
     rc=0; aoex safe sign file --file "$F/text" --key $K 2> "${WORK}/there.err" || rc=$?; test "$rc" -eq 1; grep -q 'is there already' "${WORK}/there.err"; test "$(sha256sum < "$F/text.sig")" = "$sum";
     rc=0; aoex safe sign file --file "$F/text" --key safe://lab/kek/other --out "$F/no.sig" 2> "${WORK}/norule.err" || rc=$?; test "$rc" -eq 3; grep -q 'no rule allows' "${WORK}/norule.err";

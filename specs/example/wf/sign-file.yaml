@@ -51,7 +51,7 @@ tasks:
   command: >-
     set -e; aoex safe create key --key "${KEY}" --key-algorithm "${KEY_ALGORITHM}"; aoex safe show key --key "${KEY}" > "${WORK}/key.txt"; aoex util show file --file "${WORK}/key.txt"; aoex util check text --file "${WORK}/key.txt" --contains 'BEGIN PUBLIC KEY';
     aoex util write file --file "${WORK}/files/notes" --text 'the release notes';
-    aoex safe sign file --file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/notes.sig" --exists false;
+    aoex safe sign file --file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}" --dry-run true > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/notes.sig" --exists false;
     aoex safe sign file --file "${WORK}/files/notes" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/notes.sig" --min-bytes 64
 - name: what-is-refused
   depends_on: [sign-file]

@@ -22,7 +22,7 @@ variables:
   REFERENCE: 'safe://dev/app/db#password'  # the reference (positional): backend dev, path app/db, field password. A must
   JOB_ID: ''                               # --job-id: empty — the run this example is (AO_RUN_ID), else no job
   JOB_KIND: ''                             # --job-kind: empty — no job kind is claimed
-  JSON: 'false'                            # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'                           # --output: text; a later step shows the JSON
   REASON: 'example'                        # --reason: why — recorded in the audit
   WORK: ''                                 # the run's scratch (bound by the sandbox)
 sandbox:
@@ -67,5 +67,5 @@ tasks:
 - name: test-ref
   depends_on: [store-a-development-secret]
   command: >-
-    if aoex util check file --file "${WORK}/production-build" --exists true; then echo "a production build: the development driver stays closed"; exit 0; fi; aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
+    if aoex util check file --file "${WORK}/production-build" --exists true; then echo "a production build: the development driver stays closed"; exit 0; fi; aoex safe test ref --reference "${REFERENCE}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --reason "${REASON}" > "${WORK}/test.txt" && aoex util show file --file "${WORK}/test.txt";
     grep -q '^backend  *dev (file, configured)' "${WORK}/test.txt" && aoex util check text --file "${WORK}/test.txt" --matches '^result  *readable'

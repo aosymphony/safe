@@ -51,7 +51,7 @@ tasks:
   # first what it would do, then the two files
   command: >-
     set -e; aoex safe create key --key "${KEY}"; aoex util write file --file "${WORK}/files/report" --text 'the monthly report of acme';
-    aoex safe encrypt file --file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/report.enc" --exists false;
+    aoex safe encrypt file --file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}" --dry-run true > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed'; aoex util check file --file "${WORK}/files/report.enc" --exists false;
     aoex safe encrypt file --file "${WORK}/files/report" --key "${KEY}" --reason "${REASON}"; aoex util check file --file "${WORK}/files/report.enc" --min-bytes 1; aoex util check file --file "${WORK}/files/report.enc.key" --min-bytes 1
 - name: decrypt-file
   depends_on: [encrypt-file]

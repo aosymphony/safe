@@ -25,7 +25,7 @@ variables:
   STATE: 'open'        # --state: the leases still at their backend; a later step passes all
   NEAR_SECONDS: '300'  # --near-seconds: near expiry at 300 s left or fewer (the dynamic lease here has 60)
   EMIT: 'table'        # --emit: the table; later steps pass gauges and lines
-  JSON: 'false'        # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'       # --output: text; a later step shows the JSON
   WORK: ''             # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -69,7 +69,7 @@ tasks:
 - name: list-leases
   depends_on: [a-lease-held-by-a-consumer]
   command: >-
-    aoex safe list leases --state "${STATE}" --near-seconds "${NEAR_SECONDS}" --emit "${EMIT}" --output json "${JSON}" > "${WORK}/leases.txt" && aoex util show file --file "${WORK}/leases.txt";
+    aoex safe list leases --state "${STATE}" --near-seconds "${NEAR_SECONDS}" --emit "${EMIT}" --output "${OUTPUT}" > "${WORK}/leases.txt" && aoex util show file --file "${WORK}/leases.txt";
     aoex util check text --file "${WORK}/leases.txt" --matches 'near-expiry  *dynamic .*safe://bao/database/creds/ao-ro .*job run-4711' && aoex util check text --file "${WORK}/leases.txt" --matches 'held  *token .*safe://bao/auth/approle'
 - name: as-json-gauges-and-lines
   depends_on: [list-leases]
@@ -87,7 +87,7 @@ tasks:
 - name: revoked-they-are-closed
   depends_on: [the-consumer-ends-the-alert]
   command: >-
-    set -e; aoex safe revoke lease --ended --reason "example: the consumer ended"; aoex safe list leases > "${WORK}/open.txt" && aoex util show file --file "${WORK}/open.txt"; aoex util check text --file "${WORK}/open.txt" --matches '^no open lease';
+    set -e; aoex safe revoke lease --ended true --reason "example: the consumer ended"; aoex safe list leases > "${WORK}/open.txt" && aoex util show file --file "${WORK}/open.txt"; aoex util check text --file "${WORK}/open.txt" --matches '^no open lease';
     aoex safe list leases --state all > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt"; aoex util check value --value "$(grep -c ' revoked ' "${WORK}/all.txt")" --eq 2; aoex util assert --file "${WORK}/bao/state.json" --path accounts --eq 0 && aoex util assert --file "${WORK}/bao/state.json" --path tokens --eq 0
 - name: stop-the-stand-in
   depends_on: [revoked-they-are-closed]

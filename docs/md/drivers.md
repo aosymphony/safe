@@ -120,7 +120,7 @@ It is built in every build, development and production.
 - `safe-drv-prvd` wraps prvd's code; it adds no second resolver.
 - `env` reads a variable of the process environment (`prvd_conn::SecretRef::Env`).
 - `plain` reads a file of mode 0600 or stricter, a looser one is refused (`prvd_conn::read_secret_file`).
-- `vault-kv` runs `aoex-prvd secret read vault:<conn>/<path>#<field>` and takes the value from its stdout, as wfen's credentials do.
+- `vault-kv` runs `aoex-prvd secret read --secret vault:<conn>/<path>#<field>` and takes the value from its stdout, as wfen's credentials do.
 - Static credentials only; leases, checkouts and keys are the vault drivers'.
 
 ## 5. The keys plane and fndn-crypto

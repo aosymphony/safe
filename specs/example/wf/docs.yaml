@@ -13,7 +13,7 @@ description: |-
   List safe's documents, print one by name, and an unknown name refused (exit 1).
 runner: shell
 variables:
-  JSON: 'false'  # --output json: text
+  OUTPUT: 'text'  # --output: text
   NAME: ''       # --name: empty — the list; the second step names `references`
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
@@ -32,7 +32,7 @@ tasks:
 - name: the-documents
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe docs --output json "${JSON}" --name "${NAME}" > "${WORK}/docs.txt" && aoex util show file --file "${WORK}/docs.txt"; aoex util check text --file "${WORK}/docs.txt" --matches '^references '
+    aoex safe docs --output "${OUTPUT}" --name "${NAME}" > "${WORK}/docs.txt" && aoex util show file --file "${WORK}/docs.txt"; aoex util check text --file "${WORK}/docs.txt" --matches '^references '
 - name: one-document
   depends_on: [the-documents]
   command: >-

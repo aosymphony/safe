@@ -19,7 +19,7 @@ variables:
   REFERENCE: ''      # the reference (positional): set per case below. A must
   JOB_ID: ''         # --job-id: empty — the run this example is (AO_RUN_ID), else no job
   JOB_KIND: ''       # --job-kind: empty — no job kind is claimed
-  JSON: 'false'      # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'     # --output: text; a later step shows the JSON
   REASON: 'example'  # --reason: why — recorded in the audit
   WORK: ''           # the run's scratch (bound by the sandbox)
 sandbox:
@@ -38,7 +38,7 @@ tasks:
 - name: each-is-refused-with-its-reason
   depends_on: [a-scratch-estate]
   command: >-
-    set -e; refused() { rc=0; aoex safe test ref --reference "$4" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --reason "${REASON}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
+    set -e; refused() { rc=0; aoex safe test ref --reference "$4" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --reason "${REASON}" > "${WORK}/$1.txt" 2>&1 || rc=$?; printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.txt" --tail 1)"; aoex util check value --value "$rc" --eq "$2" && aoex util check text --file "${WORK}/$1.txt" --contains "$3"; };
     refused a-space        2 "the character ' ' in the path" 'safe://dev/app/my db#password';
     refused dot-dot        2 'a `.` or `..` path segment'    'safe://dev/app/../other#password';
     refused two-fields     2 'more than one `#`'             'safe://dev/app/db#password#old';

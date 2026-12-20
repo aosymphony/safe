@@ -19,7 +19,7 @@ description: |-
 runner: shell
 variables:
   PATTERN: ''    # the reference pattern (positional): empty — every event; a later step filters
-  JSON: 'false'  # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'  # --output: text; a later step shows the JSON
   SINCE: ''      # --since: empty — from the beginning; a later step names a date
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
@@ -60,7 +60,7 @@ tasks:
   depends_on: [five-accesses]
   # time, result, operation, principal, reference, detail
   command: >-
-    aoex safe list events --pattern "${PATTERN}" --output json "${JSON}" --since "${SINCE}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt";
+    aoex safe list events --pattern "${PATTERN}" --output "${OUTPUT}" --since "${SINCE}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt";
     aoex util check value --value "$(wc -l < "${WORK}/all.txt")" --eq 5 && aoex util check text --file "${WORK}/all.txt" --matches ' denied  *probe ' && aoex util check text --file "${WORK}/all.txt" --matches ' dry-run  *store '
 - name: by-pattern-and-date
   depends_on: [list-events]

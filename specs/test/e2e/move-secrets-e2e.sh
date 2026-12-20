@@ -225,9 +225,9 @@ for k in ("session", "access"):
 PY
 out=$(aoex usrm check service-account --service-account wfen) || fail "check service-account: $out"
 grep -qF 'safe://bao/kv/ao/service/wfen#key' <<<"$out" || fail "the service key is not the store's: $out"
-out=$(aoex prvd check connection ssh/h1 --output json) || fail "check connection ssh/h1: $out"
+out=$(aoex prvd check connection --connection ssh/h1 --output json) || fail "check connection ssh/h1: $out"
 grep -q '"ok": *true' <<<"$out" || fail "ssh/h1: $out"
-out=$(aoex prvd --family prot check connection ssh/h2 --output json) || fail "check connection prot ssh/h2: $out"
+out=$(aoex prvd --family prot check connection --connection ssh/h2 --output json) || fail "check connection prot ssh/h2: $out"
 if [ "$HAVE_CTPL" = 1 ]; then
   out=$(aoex ctpl check jwt-secret) || fail "check jwt-secret: $out"
   grep -qF 'safe://bao/kv/ao/ctpl#jwt' <<<"$out" || fail "ctpl's secret is not the store's: $out"
@@ -281,7 +281,7 @@ test "$rc" = 2 && grep -q 'remove-old' "$WORK/out/rotate-early.txt" || fail "a r
 mv_ --remove-old --kind session-key > "$WORK/out/remove-session.txt" 2>&1 || fail "remove-old session-key: $(tail -3 "$WORK/out/remove-session.txt")"
 fp_before=$(aoex usrm check keys --output json | python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(sys.stdin)["keys"] if k["key"]=="session"][0])')
 cp "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before"
-AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"
+AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run true > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"
 grep -q 'would rotate' "$WORK/out/rotate-dry.txt" && cmp -s "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before" || fail "the rotation's dry run: $(cat "$WORK/out/rotate-dry.txt")"
 AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --grace-seconds 3600 > "$WORK/out/rotate.txt" 2>&1 || fail "rotate: $(cat "$WORK/out/rotate.txt")"
 grep -q 'the consumer loads the new key' "$WORK/out/rotate.txt" || fail "rotate: $(cat "$WORK/out/rotate.txt")"

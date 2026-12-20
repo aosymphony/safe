@@ -106,7 +106,7 @@ The lease tracker (crate `safe-lease`) records every lease AO takes, renews it w
 | `aoex safe renew leases` | one pass |
 | `aoex safe revoke lease --lease <LEASE_NAME>` | revoke one lease by its short name (a prefix that names one) or its id |
 | `aoex safe revoke lease --job-id J` | revoke every open lease of a job: the credential and its login |
-| `aoex safe revoke lease --ended` | revoke every lease whose consumer ended |
+| `aoex safe revoke lease --ended true` | revoke every lease whose consumer ended |
 | `aoex safe test ref --reference <dynamic reference>` | lease, drop the value, revoke at once |
 | `aoex safe test ref --reference <dynamic reference> --hold-pid P` | lease, drop the value, leave the lease and its login held by process P |
 

@@ -15,7 +15,7 @@ description: |-
 runner: shell
 variables:
   COMMAND: ''    # --command: empty — every command's policies
-  JSON: 'false'  # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'  # --output: text; a later step shows the JSON
   NAME: ''       # --name: empty — every policy; a later step names one
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
@@ -38,7 +38,7 @@ tasks:
 - name: get-all
   depends_on: [a-policy]
   command: >-
-    aoex safe get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt"; aoex util check text --file "${WORK}/all.txt" --matches '^worker-lease@1'
+    aoex safe get policy --command "${COMMAND}" --output "${OUTPUT}" --name "${NAME}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt"; aoex util check text --file "${WORK}/all.txt" --matches '^worker-lease@1'
 - name: get-one-by-name
   depends_on: [get-all]
   command: >-
@@ -46,7 +46,7 @@ tasks:
 - name: as-json
   depends_on: [get-one-by-name]
   command: >-
-    aoex safe get policy --command "check access" --json true > "${WORK}/cmd.json" && aoex util show file --file "${WORK}/cmd.json"; aoex util check text --file "${WORK}/cmd.json" --contains '"name":"worker-lease"'
+    aoex safe get policy --command "check access" --output json > "${WORK}/cmd.json" && aoex util show file --file "${WORK}/cmd.json"; aoex util check text --file "${WORK}/cmd.json" --contains '"name":"worker-lease"'
 - name: an-unknown-name
   depends_on: [as-json]
   command: >-

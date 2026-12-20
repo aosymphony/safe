@@ -68,7 +68,7 @@ tasks:
   depends_on: [create-key]
   # first what it would do, then the rotation; both versions unwrap now
   command: >-
-    set -e; aoex safe rotate key --key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
+    set -e; aoex safe rotate key --key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}" --dry-run true > "${WORK}/dry.txt"; aoex util show file --file "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN: nothing changed';
     aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 1;
     aoex safe rotate key --key "${KEY}" --overlap-seconds "${OVERLAP_SECONDS}" --changes-approval "${CHANGES_APPROVAL}" --reason "${REASON}" --ticket "${TICKET}";
     aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.latest --eq 2; aoex util assert --file "${WORK}/bao/state.json" --path keys.kek/acme/retention-10y.oldest_usable --eq 1; aoex safe show key --key "${KEY}"
