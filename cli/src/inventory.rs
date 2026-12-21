@@ -123,7 +123,7 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     e("docs-env", "platform-credential", "docs", Root::Home, "config/docs/docs.env"),
     e("disc-pass", "platform-credential", "disc", Root::Home, "config/disc/<name>.pass"),
     e("snap-pass", "platform-credential", "snap", Root::Home, "config/snap/<name>.pass"),
-    e("uasm-env", "platform-credential", "uasm", Root::Home, "config/uasm/uasm.env"),
+    e("asum-env", "platform-credential", "asum", Root::Home, "config/asum/asum.env"),
     e("vcft-credentials", "platform-credential", "vcft", Root::Home, "config/vcft/credentials/<name>"),
     e("vvft-credentials", "platform-credential", "vvft", Root::Home, "config/vvft/credentials/<name>"),
     e("vvft-estate-credentials", "platform-credential", "vvft", Root::Estate, "vvft/credentials/<name>"),
