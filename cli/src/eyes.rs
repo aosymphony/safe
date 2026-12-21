@@ -1,5 +1,5 @@
 //! FOUR EYES for a change on a production system: ao-user is asked
-//! (`aoex-usrm authorize … --four-eyes`, found as the router finds it)
+//! (`aoex-usrm authorize … --four-eyes true`, found as the router finds it)
 //! whether ANOTHER account approved exactly this change. The approval binds
 //! the change's own facts (the key, the version it starts from, the
 //! overlap), is used once, and is asked for with

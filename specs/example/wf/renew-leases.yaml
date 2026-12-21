@@ -23,7 +23,7 @@ variables:
   BEFORE_SECONDS: '0'   # --before-seconds: 0 — a lease is due at a third of its time to live; a later step passes more
   REVOKE_ENDED: 'true'  # --revoke-ended: what an ended consumer left is revoked; a later step passes false
   DRY_RUN_FLAG: 'false' # --dry-run: the real pass; a later step passes true
-  JSON: 'false'         # --output json: text
+  OUTPUT: 'text'        # --output: text
   WORK: ''              # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -67,7 +67,7 @@ tasks:
   depends_on: [a-lease-held-by-a-consumer]
   # 60 s to live, just taken: nothing is due
   command: >-
-    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN_FLAG}" --output json "${JSON}" > "${WORK}/pass.txt" && aoex util show file --file "${WORK}/pass.txt"; aoex util check text --file "${WORK}/pass.txt" --matches '^renewed 0, revoked 0, unrevoked found 0, expired 0, failed 0'
+    aoex safe renew leases --before-seconds "${BEFORE_SECONDS}" --revoke-ended "${REVOKE_ENDED}" --dry-run "${DRY_RUN_FLAG}" --output "${OUTPUT}" > "${WORK}/pass.txt" && aoex util show file --file "${WORK}/pass.txt"; aoex util check text --file "${WORK}/pass.txt" --matches '^renewed 0, revoked 0, unrevoked found 0, expired 0, failed 0'
 - name: a-dry-run-then-the-renewal
   depends_on: [renew-leases]
   # --before-seconds 3600 makes both due: the dry run names them, the pass renews the credential and the login

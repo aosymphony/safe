@@ -60,7 +60,7 @@ For each `move`, in this order:
    | service-key | `aoex usrm check service-account --service-account <name>` | exit 0: the store's key matches the account's record |
    | session-key, access-key | `aoex usrm check keys --output json` | the key it loaded has the file's fingerprint |
    | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the secret it loaded has the file's fingerprint |
-   | platform-credentials | `aoex vvft verify platform --target <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
+   | platform-credentials | `aoex vvft verify platform --platform <uri>` (the platform `aoex vvft list platforms` names with the file; the platform is asked) | exit 0 |
    | ai-key, docs-secret, estate-node-key, arti-read-token, provider-credential | safe's resolver for the family, as the consumer reads it (`aoex-safe resolve ref --reference <reference> --family fgui` · `--family docs` · `--family vvft` · the provider file's family: `vvft`, `prot`; none has a command of its own) | what it hands over has the value's fingerprint |
 
    `--confirm-by store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
@@ -123,7 +123,7 @@ For each `move`, in this order:
 | `session-key` | `aoex safe rotate secret --secret safe://…/user/session#key --via bao-migrate` | the services of the node restarted (they loaded the old key at start); sessions of the old key verify for `--grace-seconds` |
 | `access-key` | one node alone: `aoex safe rotate secret --secret safe://…/user/access#key --via bao-migrate`; several nodes with one key: `access-key.sh next`, `learn`, `use` (op/ao `fleet/nodes/install`) | nothing: each process loads it at its start; step tokens of the old key verify for `--grace-seconds` |
 | `ctpl-jwt-secret` | `aoex safe rotate secret --secret safe://…/ctpl#jwt --via bao-migrate` | ao-ctpl restarted; ctpl checks with the current secret only — its sessions end |
-| `service-key` | `aoex usrm rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace` | — |
+| `service-key` | `aoex usrm rotate service-account <name>` (the new key into its file, the reference file removed: the engine reads the file at once), then `aoex safe move secrets --kind service-key --via bao-migrate --replace true` | — |
 | `openbao-login` | the OpenBao kit: `openbao-init.sh approle --node <member> [--role …] --destroy-old --apply` on ao01, the wrap taken to the member by `openbao-node.sh approle --apply` | a node cannot mint its own secret id: a stolen one could otherwise renew itself past its revocation |
 | `idp-client-secret` | the identity provider: a new client secret there (Keycloak: the client's Credentials → Regenerate, or kcadm), then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin), then `aoex usrm check identity` | — |
 | `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | the other system first, then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |

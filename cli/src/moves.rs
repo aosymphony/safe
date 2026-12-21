@@ -1073,7 +1073,7 @@ fn vvft_platform_of(item: &Item, tree: &Tree) -> Result<String, String> {
 /// | service-key | `aoex usrm check service-account --service-account <name>` | exit 0 |
 /// | session-key | `aoex usrm check keys --output json` | the key's fingerprint is the file's |
 /// | ctpl-jwt-secret | `aoex ctpl check jwt-secret --output json` | the fingerprint is the file's |
-/// | platform-credentials | `aoex vvft verify platform --target <the platform list platforms names with the file>` | exit 0 (vvft resolved the reference and reached the platform) |
+/// | platform-credentials | `aoex vvft verify platform --platform <the platform list platforms names with the file>` | exit 0 (vvft resolved the reference and reached the platform) |
 pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(), String> {
     if let Some((_, family)) = RESOLVER_READ.iter().find(|(k, _)| *k == item.kind) {
         return resolver_check(item, tree, family, want);

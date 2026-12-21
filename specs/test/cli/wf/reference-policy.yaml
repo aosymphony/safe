@@ -72,5 +72,5 @@ tasks:
     unset AO_SAFE_CONFIG_DIR;
     rc=0; aoex safe rotate key --key safe://bao/kek/acme/retention-10y 2> "${WORK}/rot.err" || rc=$?;
     test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/rot.err" || exit 1;
-    rc=0; aoex safe rotate key --key safe://bao/kek/acme/retention-10y --dry-run > "${WORK}/dry.out" 2> "${WORK}/dry.err" || rc=$?;
+    rc=0; aoex safe rotate key --key safe://bao/kek/acme/retention-10y --dry-run true > "${WORK}/dry.out" 2> "${WORK}/dry.err" || rc=$?;
     test "$rc" -eq 3 && grep -q 'refused by policy' "${WORK}/dry.err"

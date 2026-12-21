@@ -26,7 +26,7 @@ variables:
   CHANNEL: 'worker'                                        # --channel: where the value would go — worker · cli · gui
   JOB_ID: 'run-2026-0417'                                  # --job-id: the job's id
   JOB_KIND: 'prot.backup'                                  # --job-kind: the kind of the job that asks (<family>.<activity>)
-  JSON: 'false'                                            # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'                                           # --output: text; a later step shows the JSON
   OPERATION: 'lease'                                       # --operation: lease — a dynamic credential for the length of the job
   PRINCIPAL: 'svc:ao-prot-worker'                          # --principal: an account, or svc:<name> for a service account
   TICKET: ''                                               # --ticket: empty — no change or incident reference
@@ -58,7 +58,7 @@ tasks:
   depends_on: [a-scratch-estate]
   # the worker, a backup job, a lease: rule 1
   command: >-
-    aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: svc:ao-prot-worker lease .* rule 1'
+    aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: svc:ao-prot-worker lease .* rule 1'
 - name: refused-with-the-reason
   depends_on: [allowed]
   # each request differs from the allowed one in one thing

@@ -23,7 +23,7 @@ variables:
   CHANNEL: 'worker'                               # --channel: where the value would go — worker · cli · gui
   JOB_ID: ''                                      # --job-id: empty — no job id
   JOB_KIND: ''                                    # --job-kind: empty — no job kind
-  JSON: 'false'                                   # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'                                  # --output: text; a later step shows the JSON
   OPERATION: 'rotate'                             # --operation: rotate — a new version of the key-encryption key
   PRINCIPAL: 'alice'                              # --principal: an account, or svc:<name> for a service account
   TICKET: 'CHG-1042'                              # --ticket: the change reference
@@ -58,7 +58,7 @@ tasks:
   depends_on: [a-scratch-estate]
   # alice at aal3, approved by bob, under CHG-1042: rule 1
   command: >-
-    aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output json "${JSON}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: alice rotate .* rule 1'
+    aoex safe check access --reference "${REFERENCE}" --approver "${APPROVER}" --assurance "${ASSURANCE}" --break-glass "${BREAK_GLASS}" --channel "${CHANNEL}" --job-id "${JOB_ID}" --job-kind "${JOB_KIND}" --output "${OUTPUT}" --operation "${OPERATION}" --principal "${PRINCIPAL}" --ticket "${TICKET}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt"; aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: alice rotate .* rule 1'
 - name: every-missing-requirement-is-named
   depends_on: [allowed]
   # aal2, nobody approved, no ticket: three reasons in one answer

@@ -18,7 +18,7 @@ description: |-
 runner: shell
 variables:
   BACKEND: ''    # --backend: empty — every backend; a later step names one
-  JSON: 'false'  # --output json: YAML text; a later step shows the JSON
+  OUTPUT: 'text'  # --output: YAML text; a later step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -56,7 +56,7 @@ tasks:
 - name: render-manifest
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe render manifest --backend "${BACKEND}" --output json "${JSON}" > "${WORK}/manifest.yaml" && aoex util show file --file "${WORK}/manifest.yaml";
+    aoex safe render manifest --backend "${BACKEND}" --output "${OUTPUT}" > "${WORK}/manifest.yaml" && aoex util show file --file "${WORK}/manifest.yaml";
     aoex util check text --file "${WORK}/manifest.yaml" --contains 'openbao_policies' && aoex util check text --file "${WORK}/manifest.yaml" --contains 'ao-prot-worker' && grep -q 'paths: database/creds/oracle-\*' "${WORK}/manifest.yaml"
 - name: one-backend-as-json
   depends_on: [render-manifest]

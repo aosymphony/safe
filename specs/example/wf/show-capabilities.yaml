@@ -21,7 +21,7 @@ description: |-
 runner: shell
 variables:
   BACKEND: ''    # the backend (positional): empty — all of them; a later step names one
-  JSON: 'false'  # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'  # --output: text; a later step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -39,7 +39,7 @@ tasks:
 - name: show-capabilities
   depends_on: [a-scratch-estate]
   command: >-
-    aoex safe show capabilities --backend "${BACKEND}" --output json "${JSON}" | tee "${WORK}/caps.txt";
+    aoex safe show capabilities --backend "${BACKEND}" --output "${OUTPUT}" | tee "${WORK}/caps.txt";
     grep -q 'bao  (bao, configured)' "${WORK}/caps.txt" && grep -q 'secrets  get, lease, store, list, versions' "${WORK}/caps.txt" && grep -q 'not built yet — Phase 3' "${WORK}/caps.txt" && grep -q 'plain  (plain, built-in)' "${WORK}/caps.txt"
 - name: one-backend-as-json
   depends_on: [show-capabilities]

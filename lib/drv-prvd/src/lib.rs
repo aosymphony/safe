@@ -125,7 +125,7 @@ impl SecretBackend for PrvdBackend {
                 let legacy = format!("vault:{}/{}#{field}", r.backend(), r.path());
                 let bin = prvd_bin().map_err(|e| self.err(e))?;
                 let out = Command::new(&bin)
-                    .args(["secret", "read", &legacy])
+                    .args(["read", "secret", "--secret", &legacy])
                     .env_remove("AO_OUTPUT")
                     .env_remove("AO_MODE")
                     .stdin(Stdio::null())
@@ -201,7 +201,7 @@ mod tests {
         // a stand-in aoex-prvd: prints the value for the one reference it knows
         let d = tempfile::tempdir().unwrap();
         let bin = d.path().join("aoex-prvd");
-        std::fs::write(&bin, "#!/bin/sh\n[ \"$1 $2 $3\" = 'secret read vault:corp/app/db#password' ] && { printf 'v-vault'; exit 0; }\necho \"aoex prvd: vault/corp: $3 not found\" >&2; exit 1\n").unwrap();
+        std::fs::write(&bin, "#!/bin/sh\n[ \"$1 $2 $3 $4\" = 'read secret --secret vault:corp/app/db#password' ] && { printf 'v-vault'; exit 0; }\necho \"aoex prvd: vault/corp: $4 not found\" >&2; exit 1\n").unwrap();
         {
             make_executable(&bin);
         }
