@@ -113,6 +113,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `move secrets` | unit | `aoex-safe` `move_secrets_plans_what_a_consumer_reads_and_holds_the_rest_with_its_follow_up` | test | move secrets plans what a consumer reads and holds the rest with its follow up |
 | `move secrets` | unit | `aoex-safe` `move_secrets_holds_even_a_movable_kind_its_consumer_cannot_read_from_the_store` | test | move secrets holds even a movable kind its consumer cannot read from the store |
 | `move secrets` | unit | `aoex-safe` `move_secrets_rewrites_a_line_only_as_planned_and_keeps_the_mode` | test | move secrets rewrites a line only as planned and keeps the mode |
+| `move secrets` | integration | `secm:findings` (findings) | exit | secm collect node + list findings + show finding — sudo NOPASSWD ALL (high) and a port opened with nothing listening (low) with the note that no AO command fixes them |
 | `move secrets` | integration | `aoex-safe` `file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_a_value_shown` | test | file secrets move into the store are verified removed and moved back without a value shown |
 | `move secrets` | integration | `aoex-safe` `a_move_the_policy_refuses_changes_nothing` | test | a move the policy refuses changes nothing |
 | `move secrets` | integration | `aoex-safe` `another_value_in_the_store_is_not_overwritten_unless_replace_says_so` | test | another value in the store is not overwritten unless replace says so |
