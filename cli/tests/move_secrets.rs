@@ -47,7 +47,7 @@ refof() { sed -n 's/^ref: //p' "$1"; }
 fp() { { printf 'ao-key-fingerprint\000'; cat; } | sha256sum | cut -c1-16; }
 case "$1 $2 $3" in
   "wfen test credential") res "$(sed -n 's/^ref: //p' "$AO_HOME/config/wfen/credentials/$4.yaml")" >/dev/null ;;
-  "prvd check connection") res "$(sed -n 's/^[a-z_]*_ref: //p' "$AO_HOME/config/connections/$4.yaml")" >/dev/null ;;
+  "prvd check connection") [ "$4" = --connection ] && res "$(sed -n 's/^[a-z_]*_ref: //p' "$AO_HOME/config/connections/$5.yaml")" >/dev/null ;;
   "usrm check identity") res "$(sed -n 's/^ *client_secret_ref: //p' "$AO_DATA/ao/identity.yaml")" >/dev/null ;;
   "usrm check service-account") res "$(refof "$AO_DATA/ao/service/$5.key.ref")" >/dev/null ;;
   "usrm check keys")
@@ -58,7 +58,7 @@ case "$1 $2 $3" in
   "ctpl check jwt-secret") printf '{"fingerprint":"%s"}
 ' "$(res "$(refof "$AO_DATA/ctpl/jwt.secret.ref")" | tr -d '[:space:]' | fp)" ;;
   "vvft list platforms") printf '{"platforms":[{"uri":"proxmox://pve1:8006","credentials":"%s"}]}\n' "$AO_HOME/config/vvft/credentials/pve1_8006.env" ;;
-  "vvft verify platform") [ "$5" = proxmox://pve1:8006 ] && res "$(sed -n 's/^TOKEN_ref=//p' "$AO_HOME/config/vvft/credentials/pve1_8006.env")" >/dev/null ;;
+  "vvft verify platform") [ "$4" = --platform ] && [ "$5" = proxmox://pve1:8006 ] && res "$(sed -n 's/^TOKEN_ref=//p' "$AO_HOME/config/vvft/credentials/pve1_8006.env")" >/dev/null ;;
   *) echo "no such consumer: $*" >&2; exit 2 ;;
 esac
 "#;

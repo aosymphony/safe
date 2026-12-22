@@ -1068,7 +1068,7 @@ fn vvft_platform_of(item: &Item, tree: &Tree) -> Result<String, String> {
 /// | kind | the consumer's command | passes when |
 /// |---|---|---|
 /// | wfen-credential | `aoex wfen test credential <name>` | exit 0 |
-/// | connection-secret | `aoex prvd [--family F] check connection <type>/<name>` | exit 0 |
+/// | connection-secret | `aoex prvd [--family F] check connection --connection <type>/<name>` | exit 0 |
 /// | idp-client-secret | `aoex usrm check identity --provider <name>` | exit 0 |
 /// | service-key | `aoex usrm check service-account --service-account <name>` | exit 0 |
 /// | session-key | `aoex usrm check keys --output json` | the key's fingerprint is the file's |
@@ -1094,14 +1094,14 @@ pub(crate) fn consumer_check(item: &Item, tree: &Tree, want: &str) -> Result<(),
             if let Some(f) = item.config.as_deref().and_then(|c| family_of(c, tree)) {
                 a.extend(["--family".into(), f]);
             }
-            a.extend(["check".into(), "connection".into(), name.into()]);
+            a.extend(["check".into(), "connection".into(), "--connection".into(), name.into()]);
             a
         }
         "idp-client-secret" => vec!["usrm".into(), "check".into(), "identity".into(), "--provider".into(), name.into()],
         "service-key" => vec!["usrm".into(), "check".into(), "service-account".into(), "--service-account".into(), name.into()],
         "session-key" | "access-key" => vec!["usrm".into(), "check".into(), "keys".into(), "--output".into(), "json".into()],
         "ctpl-jwt-secret" => vec!["ctpl".into(), "check".into(), "jwt-secret".into(), "--output".into(), "json".into()],
-        "platform-credentials" => vec!["vvft".into(), "verify".into(), "platform".into(), "--target".into(), vvft_platform_of(item, tree)?],
+        "platform-credentials" => vec!["vvft".into(), "verify".into(), "platform".into(), "--platform".into(), vvft_platform_of(item, tree)?],
         k => return Err(format!("no consumer check for {k}")),
     };
     let bin = aoex_bin();
@@ -1479,7 +1479,7 @@ fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, des
         }
     }
     if !a.dry {
-        println!("{} moved, {} failed{}; the old files stay until `aoex safe move secrets --remove-old` (after the consumers ran with the references); `--back` reverses", t.done, t.failed, if j.entries.is_empty() { String::new() } else { format!(" — journal {}", j.id) });
+        println!("{} moved, {} failed{}; the old files stay until `aoex safe move secrets --remove-old true` (after the consumers ran with the references); `--back true` reverses", t.done, t.failed, if j.entries.is_empty() { String::new() } else { format!(" — journal {}", j.id) });
     }
     println!("break-glass material stays outside the store: it must work while the store is down");
 }
