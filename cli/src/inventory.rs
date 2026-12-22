@@ -442,24 +442,7 @@ impl Ctx<'_> {
             target: String::new(),
         };
         // a `<field>_file`'s value is a path, an `<field>_env`'s a variable name
-        let input = match form {
-            "file" => {
-                let v = written.trim();
-                let v = v.strip_prefix("file:").unwrap_or(v);
-                let p = if Path::new(v).is_absolute() { PathBuf::from(v) } else { base.join(v) };
-                format!("file:{}", p.display())
-            }
-            "env" => format!("env:{}", written.trim().trim_start_matches("env:")),
-            _ => {
-                let v = written.trim();
-                // fndn's key-provider spelling of a file
-                match v.strip_prefix("keyfile:") {
-                    Some(p) => format!("file:{p}"),
-                    None => v.to_string(),
-                }
-            }
-        };
-        let r = match SecretRef::parse_any(&input) {
+        let r = match SecretRef::parse_written(written, form, base) {
             Ok(r) => r,
             Err(e) => {
                 row.backend = "?".into();

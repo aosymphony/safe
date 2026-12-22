@@ -210,6 +210,28 @@ impl SecretRef {
         }
     }
 
+    /// A reference AS A CONFIGURATION FIELD HOLDS IT, by the field's form:
+    /// `file` (`<field>_file`: a path, relative to `base`, with or without
+    /// `file:`), `env` (`<field>_env`: a variable name, with or without
+    /// `env:`), else a reference as written (`<field>_ref`; fndn's
+    /// key-provider spelling `keyfile:<path>` is a file).
+    pub fn parse_written(written: &str, form: &str, base: &std::path::Path) -> Result<SecretRef, SafeError> {
+        let v = written.trim();
+        let input = match form {
+            "file" => {
+                let v = v.strip_prefix("file:").unwrap_or(v);
+                let p = if std::path::Path::new(v).is_absolute() { std::path::PathBuf::from(v) } else { base.join(v) };
+                format!("file:{}", p.display())
+            }
+            "env" => format!("env:{}", v.trim_start_matches("env:")),
+            _ => match v.strip_prefix("keyfile:") {
+                Some(p) => format!("file:{p}"),
+                None => v.to_string(),
+            },
+        };
+        SecretRef::parse_any(&input)
+    }
+
     /// The backend id (`bao`, `cyberark`, `env`, …).
     pub fn backend(&self) -> &str {
         &self.backend
@@ -341,6 +363,30 @@ mod tests {
 
     fn ok(s: &str) -> SecretRef {
         SecretRef::parse(s).unwrap_or_else(|e| panic!("{s}: {e}"))
+    }
+
+    #[test]
+    fn a_written_field_by_its_form() {
+        let base = std::path::Path::new("/appl/ao/config/prvd");
+        let w = |v: &str, form: &str| SecretRef::parse_written(v, form, base).unwrap_or_else(|e| panic!("{v} ({form}): {e}"));
+        // <field>_file: a path, relative to the configuration's directory, with or without file:
+        for v in ["ontap.pass", " ontap.pass ", "file:ontap.pass"] {
+            assert_eq!(w(v, "file").original(), "file:/appl/ao/config/prvd/ontap.pass", "{v}");
+        }
+        for v in ["/etc/pki/key.pem", "file:/etc/pki/key.pem"] {
+            assert_eq!(w(v, "file").file_path(), std::path::PathBuf::from("/etc/pki/key.pem"), "{v}");
+        }
+        // <field>_env: a variable name, with or without env:
+        for v in ["DB_PASSWORD", "env:DB_PASSWORD", " DB_PASSWORD "] {
+            assert_eq!(w(v, "env").original(), "env:DB_PASSWORD", "{v}");
+        }
+        // <field>_ref: as written; keyfile: is a file
+        assert_eq!(w("keyfile:/appl/ao/config/secrets/a.key", "ref").original(), "file:/appl/ao/config/secrets/a.key");
+        assert_eq!(w(" safe://bao/kv/ao/x#password", "ref").canonical(), "safe://bao/kv/ao/x#password");
+        assert_eq!(w("vault:prod/db#password", "ref").form(), RefForm::Vault);
+        // what is no reference stays refused
+        assert!(SecretRef::parse_written("hunter2", "ref", base).is_err());
+        assert!(SecretRef::parse_written("1BAD", "env", base).is_err());
     }
 
     #[test]
