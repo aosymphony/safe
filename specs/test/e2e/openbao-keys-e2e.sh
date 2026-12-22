@@ -113,7 +113,7 @@ latest() { api GET "kek/estate/keys/retention-10y" $R > "$D/out/k.json" && jget 
 
 want 1 "not found" show key --key $K
 want 3 "a ticket reference" create key --key $K
-want 0 "DRY RUN: nothing changed" create key --key $K --ticket CHG-1 --dry-run
+want 0 "DRY RUN: nothing changed" create key --key $K --ticket CHG-1 --dry-run true
 want 1 "not found" show key --key $K
 want 0 "version 1" create key --key $K --ticket CHG-1
 want 1 "exists already" create key --key $K --ticket CHG-1
@@ -132,7 +132,7 @@ want 3 "never to the command line" encrypt file --file "$F/plain" --key $K
 [ "$(ls "$F")" = plain ] || fail "a refused command wrote something"
 # as a step of a run: the engine names it in AO_RUN_ID
 want() { local job=""; case "$3" in encrypt|decrypt) job=files-drill ;; esac; AO_RUN_ID="$job" want_it "$@"; }
-want 0 "DRY RUN: nothing changed" encrypt file --file "$F/plain" --key $K --dry-run
+want 0 "DRY RUN: nothing changed" encrypt file --file "$F/plain" --key $K --dry-run true
 [ "$(ls "$F")" = plain ] || fail "the dry run wrote something"
 want 0 "under $K version 1" encrypt file --file "$F/plain" --key $K
 want 1 "is there already" encrypt file --file "$F/plain" --key $K
@@ -157,7 +157,7 @@ ok "a file encrypted under a data key of its own opens again; typed by hand it i
 want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6
 grep -qF 'aoex usrm request approval --for "aoex safe rotate key --from-version=1 --key=safe://bao/kek/estate/retention-10y --overlap-seconds=6"' "$D/out/last" || fail "the refusal does not say how to ask"
 want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval ap-none
-want 0 "four eyes another account approves it" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --dry-run
+want 0 "four eyes another account approves it" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --dry-run true
 [ "$(latest)" = 1 ] || fail "rotated without four eyes"
 request() { AO_SESSION="$BOB" usrm request approval --for "$1" --reason drill --output json > "$D/out/req.json" && jget "$D/out/req.json" id; }
 CALL="aoex safe rotate key --from-version=1 --key=$K --overlap-seconds=6"
@@ -181,7 +181,7 @@ opens "$F/plain.enc" 2; opens "$F/lone.enc" 1
 ok "rotated with another account's approval, used once; old and new version unwrap, end key ends nothing yet"
 
 sleep 7
-want 0 "DRY RUN: nothing changed" end key --key $K --dry-run
+want 0 "DRY RUN: nothing changed" end key --key $K --dry-run true
 [ "$(bao_min)" = 1 ] || fail "a dry run ended the old version"
 want 0 "the versions before 2 ended" end key
 [ "$(bao_min)" = 2 ] || fail "the old version did not end"
@@ -189,7 +189,7 @@ decrypts "$D/keys/wrapped.json" && fail "the old version still unwraps"
 want 0 "ended" show key --key $K
 want 0 "nothing to end" end key --key $K --ticket CHG-2
 opens "$F/plain.enc" 2; [ "$(sha256sum < "$F/plain.enc")" = "$SUM" ] || fail "the data was encrypted again"
-want 1 "would be refused" decrypt file --file "$F/lone.enc" --out "$F/none" --dry-run
+want 1 "would be refused" decrypt file --file "$F/lone.enc" --out "$F/none" --dry-run true
 AO_RUN_ID=files-drill run decrypt file --file "$F/lone.enc" --out "$F/none" && fail "a copy without its key file opened under an ended version"
 [ ! -e "$F/none" ] || fail "a copy without its key file opened under an ended version"
 ok "after the overlap the old version is ended in OpenBao: it unwraps nothing ($(cut -c1-110 "$D/out/decrypt.err"))"
