@@ -96,7 +96,7 @@ fn store_then_test_a_dev_secret_never_showing_it() {
     assert_eq!(v["events"].as_array().unwrap().len(), 3);
     assert!(v["chain_breaks"].as_array().unwrap().is_empty());
     // a dry run stores nothing and reads no stdin
-    let o = e.run(&["set", "secret", "--secret", "safe://dev/other", "--dry-run"]);
+    let o = e.run(&["set", "secret", "--secret", "safe://dev/other", "--dry-run", "true"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert!(text(&o).contains("DRY RUN: nothing changed"));
     assert!(!e.dir.path().join("data/state/safe/file/dev/other").exists());
@@ -200,12 +200,12 @@ fn check_access_answers_the_policy_question() {
 fn rotate_key_asks_the_policy_first() {
     // aal3, four eyes and a ticket by the rule: refused before OpenBao is asked
     let e = Estate::new();
-    for dry in [&[][..], &["--dry-run"][..]] {
+    for dry in [&[][..], &["--dry-run", "true"][..]] {
         let o = e.run(&[&["rotate", "key", "--key", "safe://bao/kek/acme/r10y"], dry].concat());
         assert_eq!(o.status.code(), Some(3), "{}", text(&o));
         assert!(text(&o).contains("aal3"), "{}", text(&o));
     }
-    let o = e.run(&["rotate", "key", "--key", "safe://bao/kek/acme/r10y#f", "--dry-run"]);
+    let o = e.run(&["rotate", "key", "--key", "safe://bao/kek/acme/r10y#f", "--dry-run", "true"]);
     assert_eq!(o.status.code(), Some(2));
 }
 

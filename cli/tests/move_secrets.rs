@@ -42,7 +42,7 @@ const WIKIJS: &str = "mv-value-wikijs-1";
 /// resolver (this test's aoex-safe, AO_SAFE_BIN), the keys by their
 /// fingerprints (command-spec's safe_ref: sha256 over a label and the key).
 const CONSUMER: &str = r#"#!/bin/sh
-res() { "$AO_SAFE_BIN" resolve ref "$1" --family test; }
+res() { "$AO_SAFE_BIN" resolve ref --reference "$1" --family test; }
 refof() { sed -n 's/^ref: //p' "$1"; }
 fp() { { printf 'ao-key-fingerprint\000'; cat; } | sha256sum | cut -c1-16; }
 case "$1 $2 $3" in
@@ -190,7 +190,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let all_before = files(&e);
 
     // the dry run: every move and every line, every held one — nothing changes
-    let o = e.run(&["move", "secrets", "--dry-run"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--dry-run", "true"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("DRY RUN: nothing changed — 11 to move, 2 held, 3 stay outside"), "{t}");
@@ -239,7 +239,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert!(!e.home().join("config/secrets/openbao/secret-id.ref").exists(), "the store's own login stays");
     assert!(!data.join("ao/access.key.ref").exists(), "the access key does not move unless named");
     // the access key, named: the plan warns of its cost, then it moves
-    let t = text(&e.run(&["move", "secrets", "--kind", "access-key", "--dry-run"], "aoex-ok"));
+    let t = text(&e.run(&["move", "secrets", "--kind", "access-key", "--dry-run", "true"], "aoex-ok"));
     assert!(t.contains("1 to move") && t.contains("WARNING: the access key moves") && t.contains("named on purpose"), "{t}");
     let o = e.run(&["move", "secrets", "--kind", "access-key"], "aoex-ok");
     let t = text(&o);
@@ -258,35 +258,35 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert_eq!(std::fs::metadata(e.home().join("config/vvft/credentials/pve1_8006.env")).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(src.exists() && data.join("ao/session.key").exists(), "the old files stay until --remove-old");
     // a second run finds them moved
-    let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
+    let t = text(&e.run(&["move", "secrets", "--dry-run", "true"], "aoex-ok"));
     assert!(t.contains("0 to move, 1 held, 3 stay outside, 12 moved already"), "{t}");
 
     // the second pass, one kind: only its file goes
-    let o = e.run(&["move", "secrets", "--remove-old", "--kind", "service-key"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--remove-old", "true", "--kind", "service-key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert!(!data.join("ao/service/wfen.key").exists() && src.exists(), "{}", text(&o));
     // … then the rest: the store holds exactly each file's value (a key's bytes too) → removed
-    let t = text(&e.run(&["move", "secrets", "--remove-old", "--dry-run"], "aoex-ok"));
+    let t = text(&e.run(&["move", "secrets", "--remove-old", "true", "--dry-run", "true"], "aoex-ok"));
     assert!(t.contains("would remove"), "{t}");
     assert!(src.exists());
-    let o = e.run(&["move", "secrets", "--remove-old"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--remove-old", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     for f in [src.clone(), e.home().join("config/secrets/s3-archive"), e.home().join("config/secrets/keycloak/ao-fleet"), data.join("ao/session.key"), data.join("ao/access.key"), data.join("ctpl/jwt.secret"), e.home().join("config/docs/wikijs/api-key.txt")] {
         assert!(!f.exists(), "{} is removed", f.display());
     }
     // moved already, by their reference files alone
-    let t = text(&e.run(&["move", "secrets", "--dry-run"], "aoex-ok"));
+    let t = text(&e.run(&["move", "secrets", "--dry-run", "true"], "aoex-ok"));
     assert!(t.contains("12 moved already"), "{t}");
 
     // back: every line again, every file again from the store (0600, the same bytes)
-    let t = text(&e.run(&["move", "secrets", "--back", "--dry-run"], "aoex-ok"));
+    let t = text(&e.run(&["move", "secrets", "--back", "true", "--dry-run", "true"], "aoex-ok"));
     assert!(t.contains("would put back") && t.contains("written again from the store") && t.contains("session.key.ref removed"), "{t}");
-    let o = e.run(&["move", "secrets", "--back"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--back", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert_eq!(e.cred(), before);
     assert_eq!(files(&e), all_before, "every file as it was, byte for byte; no reference file left");
     assert_eq!(std::fs::metadata(&src).unwrap().permissions().mode() & 0o777, 0o600);
-    let t = text(&e.run(&["move", "secrets", "--back"], "aoex-ok"));
+    let t = text(&e.run(&["move", "secrets", "--back", "true"], "aoex-ok"));
     assert!(t.contains("nothing to do"), "{t}");
 
     // never a value: not in the journals, not in the audit
@@ -311,7 +311,7 @@ fn a_move_the_policy_refuses_changes_nothing() {
     assert_eq!(o.status.code(), Some(3), "{t}");
     assert!(t.contains("refused") && t.contains("needs store on safe://bao/kv/closed/"), "{t}");
     assert_eq!(e.cred(), before);
-    let o = e.run(&["move", "secrets", "--back", "--remove-old"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--back", "true", "--remove-old", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let o = e.run(&["move", "secrets", "--kind", "nope"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
@@ -324,7 +324,7 @@ fn another_value_in_the_store_is_not_overwritten_unless_replace_says_so() {
     // another node moved its own credential of the same name first
     let o = e.run(&["move", "secrets", "--kind", "wfen-credential"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    let o = e.run(&["move", "secrets", "--back", "--kind", "wfen-credential"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--back", "true", "--kind", "wfen-credential"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     put(&e.home().join("config/secrets/db-loader"), "mv-value-loader-of-another-node\n", 0o600);
     let before = e.cred();
@@ -337,10 +337,10 @@ fn another_value_in_the_store_is_not_overwritten_unless_replace_says_so() {
     let o = e.run(&["move", "secrets", "--kind", "wfen-credential", "--to", "safe://bao/kv/ao/nodes/ao02"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert!(e.cred().contains("ref: safe://bao/kv/ao/nodes/ao02/wfen/credentials/db-loader#value"), "{}", e.cred());
-    let o = e.run(&["move", "secrets", "--back", "--kind", "wfen-credential"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--back", "true", "--kind", "wfen-credential"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     // … or the value changed on purpose: --replace
-    let o = e.run(&["move", "secrets", "--kind", "wfen-credential", "--replace"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--kind", "wfen-credential", "--replace", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
 }
 
@@ -356,11 +356,11 @@ fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
     let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     assert!(text(&o).contains("--remove-old"), "{}", text(&o));
-    let o = e.run(&["move", "secrets", "--remove-old", "--kind", "session-key"], "aoex-ok");
+    let o = e.run(&["move", "secrets", "--remove-old", "true", "--kind", "session-key"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let before = std::fs::read_to_string(&rf).unwrap();
     // the dry run: the lines before and after, nothing stored or written
-    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key", "--dry-run"], "aoex-ok");
+    let o = e.run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key", "--dry-run", "true"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("would rotate") && t.contains("- ref: safe://bao/kv/ao/user/session#key") && t.contains("+   - ref: safe://bao/kv/ao/user/session#key"), "{t}");

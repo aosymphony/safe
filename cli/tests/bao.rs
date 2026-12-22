@@ -220,10 +220,10 @@ fn a_lease_lives_with_its_consumer_alert_and_revocation() {
     assert_eq!(b.audit().lines().filter(|l| l.contains("\"result\":\"unrevoked\"")).count(), 2, "one alert event per lease, not per pass");
     assert_eq!(b.state()["accounts"], 1, "nothing revoked it yet");
     // a dry run names it and changes nothing; the revocation clears the alert
-    let o = b.run(&["revoke", "lease", "--ended", "--dry-run"]);
+    let o = b.run(&["revoke", "lease", "--ended", "true", "--dry-run", "true"]);
     assert!(code(&o) == 0 && text(&o).contains("DRY RUN: nothing changed"), "{}", text(&o));
     assert_eq!(b.state()["accounts"], 1);
-    let o = b.run(&["revoke", "lease", "--ended", "--reason", "the consumer died"]);
+    let o = b.run(&["revoke", "lease", "--ended", "true", "--reason", "the consumer died"]);
     assert_eq!(code(&o), 0, "{}", text(&o));
     assert_eq!((b.state()["accounts"].as_u64(), b.state()["tokens"].as_u64()), (Some(0), Some(0)));
     assert_eq!(code(&b.run(&["list", "leases"])), 0, "cleared");
@@ -270,7 +270,7 @@ fn a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost() {
     let o = b.run(&["renew", "leases"]);
     assert_eq!(code(&o), 1, "the revocations fail and the pass says so: {}", text(&o));
     assert!(text(&o).contains("the revocation failed") && text(&o).contains("sealed"), "{}", text(&o));
-    assert_eq!(code(&b.run(&["revoke", "lease", "--ended"])), 1);
+    assert_eq!(code(&b.run(&["revoke", "lease", "--ended", "true"])), 1);
     assert_eq!(code(&b.run(&["list", "leases"])), 1, "the leases are still there, still the alert");
     assert_eq!(b.gauges()["safe.leases.unrevoked"], 2);
     // unsealed: the next pass does what the failed one could not
@@ -298,7 +298,7 @@ fn concurrent_passes_and_revocations_keep_the_ledger_and_the_audit_whole() {
     for i in 0..16 {
         let args: &[&str] = match i % 4 {
             0 | 1 => &["renew", "leases"],
-            2 => &["revoke", "lease", "--ended"],
+            2 => &["revoke", "lease", "--ended", "true"],
             _ => &["list", "leases", "--state", "all", "--output", "json"],
         };
         children.push(b.cmd().args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
@@ -339,7 +339,7 @@ fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
     let key = |b: &Bao| b.state()["keys"]["kek/acme/r10y"].clone();
     let o = b.run(&["show", "key", "--key", k]);
     assert_eq!(code(&o), 1, "{}", text(&o));
-    let o = b.run(&["create", "key", "--key", k, "--dry-run"]);
+    let o = b.run(&["create", "key", "--key", k, "--dry-run", "true"]);
     assert!(code(&o) == 0 && text(&o).contains("DRY RUN") && key(&b).is_null(), "{}", text(&o));
     let o = b.run(&["create", "key", "--key", k]);
     assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
@@ -352,7 +352,7 @@ fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
     let o = b.run(&["rotate", "key", "--key", "safe://baotok/kek/acme/r10y", "--changes-approval", "ap-1"]);
     assert!(code(&o) == 3 && key(&b)["latest"] == 1, "{}", text(&o));
 
-    let o = b.run(&["rotate", "key", "--key", k, "--dry-run"]);
+    let o = b.run(&["rotate", "key", "--key", k, "--dry-run", "true"]);
     assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
     let o = b.run(&["rotate", "key", "--key", k]);
     assert!(code(&o) == 0 && key(&b) == serde_json::json!({"latest": 2, "oldest_usable": 1}), "{}", text(&o));
