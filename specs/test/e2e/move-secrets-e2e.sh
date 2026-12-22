@@ -168,7 +168,7 @@ out=$(aoex usrm check keys --output json) || fail "check keys before: $out"
 printf '%s\n' "$out" > "$WORK/out/keys.before.json"
 
 # ── 1. the plan ─────────────────────────────────────────────────────────
-mv_ --dry-run > "$WORK/out/plan.txt" 2>&1 || fail "the dry run: $(tail -5 "$WORK/out/plan.txt")"
+mv_ --dry-run true > "$WORK/out/plan.txt" 2>&1 || fail "the dry run: $(tail -5 "$WORK/out/plan.txt")"
 plan=$(cat "$WORK/out/plan.txt")
 want_plan="DRY RUN: nothing changed — 12 to move, 2 held, 4 stay outside"
 grep -qF "$want_plan" <<<"$plan" || fail "the plan does not say '$want_plan': $(head -3 <<<"$plan")"
@@ -209,7 +209,7 @@ test -e "$AO_HOME/config/secrets/openbao/secret-id" && ! test -e "$AO_HOME/confi
 for r in ao/service/wfen.key.ref ao/session.key.ref ao/access.key.ref; do
   test "$(stat -c %a "$AO_DATA/$r")" = 600 || fail "$r is not 0600"
 done
-again=$(mv_ --dry-run 2>&1)
+again=$(mv_ --dry-run true 2>&1)
 grep -qF "$((2 - HAVE_CTPL)) to move, 1 held, 4 stay outside, $((N + 1)) moved already" <<<"$again" || fail "a second plan: $(head -1 <<<"$again")"
 say "moved: $((N + 1)) items, each read back by its consumer through safe's resolver"
 
@@ -258,16 +258,16 @@ up
 say "the store down: the consumers refuse (no other key, none created); the file only as the named fallback"
 
 # ── 6. the second pass and the way back ─────────────────────────────────
-mv_ --remove-old --kind service-key > "$WORK/out/remove1.txt" 2>&1 || fail "remove-old service-key: $(tail -3 "$WORK/out/remove1.txt")"
+mv_ --remove-old true --kind service-key > "$WORK/out/remove1.txt" 2>&1 || fail "remove-old service-key: $(tail -3 "$WORK/out/remove1.txt")"
 test ! -e "$AO_DATA/ao/service/wfen.key" && test -e "$AO_DATA/ao/session.key" || fail "--remove-old --kind service-key removed another kind"
 out=$(aoex usrm check service-account --service-account wfen) || fail "the service key from the store alone: $out"
-mv_ --remove-old > "$WORK/out/remove.txt" 2>&1 || fail "remove-old: $(tail -3 "$WORK/out/remove.txt")"
+mv_ --remove-old true > "$WORK/out/remove.txt" 2>&1 || fail "remove-old: $(tail -3 "$WORK/out/remove.txt")"
 for f in appl/config/secrets/db-loader appl/config/secrets/h1 appl/config/secrets/h2 appl/config/secrets/keycloak/ao-fleet data/ao/session.key data/ao/access.key appl/config/docs/wikijs/api-key.txt; do
   test ! -e "$WORK/$f" || fail "$f is not removed"
 done
 keys=$(aoex usrm check keys --output json) || fail "check keys from the store alone: $keys"
 say "--remove-old: the old files gone (one kind first), the consumers read the store alone"
-mv_ --back > "$WORK/out/back.txt" 2>&1 || fail "back: $(tail -5 "$WORK/out/back.txt")"
+mv_ --back true > "$WORK/out/back.txt" 2>&1 || fail "back: $(tail -5 "$WORK/out/back.txt")"
 snapshot | cmp -s - "$WORK/out/before.sum" || { snapshot | diff "$WORK/out/before.sum" - >&2 || true; fail "back: not every file as it was"; }
 test "$(stat -c %a "$AO_DATA/ao/session.key")" = 600 || fail "the session key is not 0600 again"
 out=$(aoex usrm check keys --output json) || fail "check keys after back: $out"
@@ -278,7 +278,7 @@ say "--back: every line and file as it was, byte for byte; the consumers read th
 mv_ --kind session-key > "$WORK/out/move-session.txt" 2>&1 || fail "the session key again: $(tail -3 "$WORK/out/move-session.txt")"
 rc=0; AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate > "$WORK/out/rotate-early.txt" 2>&1 || rc=$?
 test "$rc" = 2 && grep -q 'remove-old' "$WORK/out/rotate-early.txt" || fail "a rotation beside the old key file: exit $rc: $(cat "$WORK/out/rotate-early.txt")"
-mv_ --remove-old --kind session-key > "$WORK/out/remove-session.txt" 2>&1 || fail "remove-old session-key: $(tail -3 "$WORK/out/remove-session.txt")"
+mv_ --remove-old true --kind session-key > "$WORK/out/remove-session.txt" 2>&1 || fail "remove-old session-key: $(tail -3 "$WORK/out/remove-session.txt")"
 fp_before=$(aoex usrm check keys --output json | python3 -c 'import json,sys; print([k["fingerprint"] for k in json.load(sys.stdin)["keys"] if k["key"]=="session"][0])')
 cp "$AO_DATA/ao/session.key.ref" "$WORK/out/session.ref.before"
 AO_AOEX_BIN="$WORK/bin/consumers" aoex safe rotate secret --secret 'safe://bao/kv/ao/user/session#key' --via bao-migrate --dry-run true > "$WORK/out/rotate-dry.txt" 2>&1 || fail "rotate --dry-run: $(cat "$WORK/out/rotate-dry.txt")"

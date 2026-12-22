@@ -374,7 +374,7 @@ has leases-held 'near-expiry  *dynamic'; has leases-held "pid $H1, job run-1"; h
 safe list leases --emit lines > "$D/out/lines.txt"; has lines '^safe_lease_seconds_left,lease='
 run renew-notdue 0 safe renew leases
 has renew-notdue 'renewed 0, revoked 0'
-run renew-dry 0 safe renew leases --before-seconds 100000 --dry-run
+run renew-dry 0 safe renew leases --before-seconds 100000 --dry-run true
 has renew-dry 'would be renewed'; has renew-dry 'DRY RUN: nothing changed'
 sleep 3
 run renew1 0 safe renew leases --before-seconds 100000
@@ -397,10 +397,10 @@ run pass-alert2 1 safe renew leases --revoke-ended false
 safe list events --pattern > "$D/out/events.txt" 2>&1 || fail "the audit chain"
 [ "$(grep -c ' unrevoked ' "$D/out/events.txt")" = 2 ] || fail "one alert event \`unrevoked\` per lease expected in the audit (2, not one per pass)"
 [ "$(accounts)" = 1 ] || fail "the account should still exist: nothing revoked it yet"
-run revoke-dry 0 safe revoke lease --ended --dry-run
+run revoke-dry 0 safe revoke lease --ended true --dry-run true
 has revoke-dry 'DRY RUN: nothing changed — would revoke'
 [ "$(accounts)" = 1 ] || fail "a dry run revoked"
-run revoke-ended 0 safe revoke lease --ended --reason "e2e: the consumer died"
+run revoke-ended 0 safe revoke lease --ended true --reason "e2e: the consumer died"
 has revoke-ended '^revoked '; has revoke-ended '2 of 2 lease(s) revoked'
 [ "$(accounts)" = 0 ] || fail "revoke lease did not drop the account in PostgreSQL"
 [ "$(tokens)" = "$T0" ] || fail "revoke lease did not end the login"
