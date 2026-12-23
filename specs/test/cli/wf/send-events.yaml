@@ -1,0 +1,65 @@
+# AO workflow — scenario: send-events
+#
+# THE AUDIT SENT TO A SIEM through the command line. Two key-encryption keys
+# are made against the stand-in OpenBao of specs/example/fixtures/
+# openbao-stand-in.py, so the audit holds two chained lines. A receiver of
+# this case on the loopback (an HTTP collector and a syslog TCP listener,
+# both small python3 servers that write what they got) takes them: the dry
+# run sends nothing and moves no cursor; the HTTP batch carries both lines,
+# their links and the chain's head; a second send has nothing new; the
+# syslog receiver gets RFC 5424 messages with octet counting; a rewritten
+# audit line is refused under the cursor (exit 1) and sent again, marked as a
+# chain break, with --from-start.
+name: send-events
+description: |-
+  Scenario: send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused under the cursor and marked as a chain break from the start.
+runner: shell
+kinds: [cli, failure]
+variables:
+  WORK: ''   # the scratch for captures. Required.
+  REPO: ''   # this checkout (the stand-in lies in it). The case runner exports it.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey-fake
+tasks:
+- name: a-scratch-estate-the-stand-in-and-two-receivers
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; test -n "${AO_RUN_ID}";
+    command -v python3 >/dev/null || { echo "no python3 — the stand-in OpenBao cannot run — SKIP"; exit 77; };
+    mkdir -p "${WORK}/bao" "${WORK}/got" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    ( umask 077; python3 -c 'import secrets; print("tok-" + secrets.token_hex(16))' > "${WORK}/bao/token" );
+    { setsid python3 "${REPO}/specs/example/fixtures/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    printf '%s\n' 'import http.server, os, socketserver, sys, threading' 'got = sys.argv[1]' 'class H(http.server.BaseHTTPRequestHandler):' '    def do_POST(self):' '        n = len(os.listdir(got)); body = self.rfile.read(int(self.headers["Content-Length"]))' '        open(os.path.join(got, "http-%d.json" % n), "wb").write(body); self.send_response(200); self.end_headers()' '    def log_message(self, *a): pass' 'class T(socketserver.StreamRequestHandler):' '    def handle(self):' '        with open(os.path.join(got, "syslog.txt"), "ab") as f: f.write(self.rfile.read())' 'h = http.server.HTTPServer(("127.0.0.1", 0), H); t = socketserver.ThreadingTCPServer(("127.0.0.1", 0), T)' 'open(got + "/../ports", "w").write("%d %d\n" % (h.server_port, t.server_address[1]))' 'threading.Thread(target=t.serve_forever, daemon=True).start(); open(got + "/../recv.pid", "w").write(str(os.getpid())); h.serve_forever()' > "${WORK}/recv.py";
+    { setsid python3 "${WORK}/recv.py" "${WORK}/got" >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/bao/url" && test -s "${WORK}/ports" && break; sleep 0.2; done; test -s "${WORK}/bao/url"; test -s "${WORK}/ports";
+    printf '%s\n' 'backends:' '  lab:' '    kind: bao' '    production: false' "    address: $(cat "${WORK}/bao/url")" "    token_file: ${WORK}/bao/token" > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n' 'policy:' '  - refs: "safe://*/kek/*"' '    operations: [create-key, list]' > "${AO_HOME}/config/safe/policy.yaml";
+    aoex safe create key --key safe://lab/kek/acme/a > /dev/null; aoex safe create key --key safe://lab/kek/acme/b > /dev/null
+- name: the-dry-run-then-the-http-collector
+  depends_on: [a-scratch-estate-the-stand-in-and-two-receivers]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; read HP TP < "${WORK}/ports";
+    aoex safe send events --target "http://127.0.0.1:$HP/audit" --dry-run true > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; grep -q '2 event(s) (lines 1–2)' "${WORK}/dry.txt"; test -z "$(ls "${WORK}/got")";
+    aoex safe send events --target "http://127.0.0.1:$HP/audit" > /dev/null; test -s "${WORK}/got/http-0.json";
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); e=d["events"]; assert len(e)==2 and e[0]["line"]==1 and e[1]["event"]["prev"]==e[0]["link"] and d["chain_head"]==e[1]["link"] and d["chain_whole"], d' "${WORK}/got/http-0.json";
+    aoex safe send events --target "http://127.0.0.1:$HP/audit" | grep -q 'nothing new'; test "$(ls "${WORK}/got" | grep -c '^http-')" = 1
+- name: syslog-over-tcp
+  depends_on: [the-dry-run-then-the-http-collector]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; read HP TP < "${WORK}/ports";
+    aoex safe send events --target "syslog+tcp://127.0.0.1:$TP" > /dev/null;
+    for i in $(seq 50); do test "$(grep -o '<[0-9]*>1 ' "${WORK}/got/syslog.txt" 2>/dev/null | wc -l)" = 2 && break; sleep 0.2; done;
+    test "$(grep -o '<[0-9]*>1 ' "${WORK}/got/syslog.txt" | wc -l)" = 2; grep -Eq '^[0-9]+ <[0-9]+>1 ' "${WORK}/got/syslog.txt"
+- name: a-rewritten-audit-is-refused-then-marked
+  depends_on: [syslog-over-tcp]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; read HP TP < "${WORK}/ports"; A="${AO_DATA}/state/safe/audit.jsonl";
+    sed -i '1s/acme\/a/acme\/z/' "$A";
+    rc=0; aoex safe send events --target "http://127.0.0.1:$HP/audit" 2> "${WORK}/changed.err" || rc=$?; test "$rc" -eq 1; grep -qi 'from-start' "${WORK}/changed.err";
+    rc=0; aoex safe send events --target "http://127.0.0.1:$HP/audit" --from-start true > "${WORK}/again.txt" 2>&1 || rc=$?; test "$rc" -eq 1;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert not d["chain_whole"] and any(e["chain_break"] for e in d["events"]), d' "${WORK}/got/http-1.json";
+    kill "$(cat "${WORK}/bao/pid")" "$(cat "${WORK}/recv.pid")"

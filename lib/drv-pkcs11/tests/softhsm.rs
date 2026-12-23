@@ -20,6 +20,10 @@ fn tool() -> Option<(PathBuf, PathBuf)> {
     ok.then_some((module, util))
 }
 
+fn run<F: std::future::Future>(f: F) -> F::Output {
+    pollster::block_on(f)
+}
+
 #[test]
 fn keys_on_a_softhsm2_token() {
     let Some((module, util)) = tool() else {
@@ -35,12 +39,11 @@ fn keys_on_a_softhsm2_token() {
     std::env::set_var("SOFTHSM2_CONF", &conf);
     let pin = d.path().join("pin");
     std::fs::write(&pin, "471108\n").unwrap();
-    let out = Command::new(&util).env("SOFTHSM2_CONF", &conf).args(["--init-token", "--free", "--label", "ao-test", "--pin", "471108", "--so-pin", "93512345"]).output().unwrap();
+    let out = Command::new(&util).env("SOFTHSM2_CONF", &conf).arg("--module").arg(&module).args(["--init-token", "--free", "--label", "ao-test", "--pin", "471108", "--so-pin", "93512345"]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let cfg = P11Config { module, token: "ao-test".into(), pin_file: Some(pin.clone()), pin_env: None };
     let b = P11Backend::with_config("hsm", cfg.clone()).unwrap();
     let ctx = AccessContext::new(AoPrincipal::service("test"), Channel::Worker, "test");
-    let run = pollster::block_on;
 
     // a key-encryption key: made, never extractable
     let k = KeyRef::parse("safe://hsm/kek/acme/files").unwrap();

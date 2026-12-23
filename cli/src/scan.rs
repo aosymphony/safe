@@ -308,6 +308,7 @@ mod tests {
     /// --self-test): the same lines, the same verdicts.
     #[test]
     fn the_gate_self_test_holds() {
+        // tests: scan secrets
         let bad = [
             "password: hunter3x",
             "db_password = \"Tr0ub4dor&3\"",
@@ -366,6 +367,7 @@ mod tests {
 
     #[test]
     fn a_finding_names_file_line_rule_key_and_length_never_the_value() {
+        // tests: scan secrets
         let d = tempfile::tempdir().unwrap();
         let root = d.path();
         std::fs::create_dir_all(root.join("conf")).unwrap();

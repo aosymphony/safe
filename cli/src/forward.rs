@@ -286,7 +286,7 @@ pub(crate) fn forward_events(env: &Env, a: Args) -> R<u8> {
                 forwarded += batch.len();
                 let l = batch.last().expect("a chunk is never empty");
                 last = l.number;
-                let c = Cursor { target: target.shown(), line: l.number, link: l.link.clone(), at: safe_audit::now_rfc3339() };
+                let c = Cursor { target: target.shown(), line: l.number, link: l.link.clone(), at: safe_audit::now_rfc3339(), breaks: fwd::breaks_upto(&all, l.number) };
                 if let Err(m) = fwd::write_cursor(&env.ao_data, &name, &c) {
                     failure = Some(format!("the cursor: {m}"));
                     break;
@@ -359,6 +359,7 @@ mod tests {
 
     #[test]
     fn udp_syslog_gets_every_line_once_and_the_cursor_goes_on() {
+        // tests: send events
         let (_d, env) = env();
         events(&env, 3);
         let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -453,6 +454,7 @@ mod tests {
 
     #[test]
     fn otlp_and_http_receivers_get_batches_with_the_chain_head() {
+        // tests: send events
         let (d, env) = env();
         events(&env, 3);
         let (port, h) = http_receiver(2, 200);

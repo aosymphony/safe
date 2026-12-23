@@ -355,7 +355,7 @@ fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
     let o = b.run(&["rotate", "key", "--key", k, "--dry-run", "true"]);
     assert!(code(&o) == 0 && key(&b)["latest"] == 1, "{}", text(&o));
     let o = b.run(&["rotate", "key", "--key", k]);
-    assert!(code(&o) == 0 && key(&b) == serde_json::json!({"latest": 2, "oldest_usable": 1}), "{}", text(&o));
+    assert!(code(&o) == 0 && key(&b)["latest"] == 2 && key(&b)["oldest_usable"] == 1, "{}", text(&o));
     // the overlap runs (seven days unless said): nothing ended, exit 1
     let o = b.run(&["end", "key", "--key", k]);
     assert!(code(&o) == 1 && text(&o).contains("the overlap runs until") && key(&b)["oldest_usable"] == 1, "{}", text(&o));

@@ -53,6 +53,10 @@ pub struct Cursor {
     pub line: usize,
     /// that line's link
     pub link: String,
+    /// lines up to it whose chain was broken when they were forwarded (a
+    /// line rewritten before the cursor breaks the chain at the next line)
+    #[serde(default)]
+    pub breaks: usize,
     /// when it was forwarded (RFC 3339)
     pub at: String,
 }
@@ -91,7 +95,7 @@ impl std::fmt::Display for CursorError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CursorError::Gone { line, lines } => write!(f, "the audit has {lines} line(s), the last forwarded was line {line} — lines were removed"),
-            CursorError::Rewritten { line } => write!(f, "line {line}, the last forwarded, is not the line that was forwarded — the audit was rewritten"),
+            CursorError::Rewritten { line } => write!(f, "line {line}, forwarded already, is not the line that was forwarded — the audit was rewritten"),
         }
     }
 }
@@ -106,7 +110,16 @@ pub fn pending<'a>(all: &'a [Line], cursor: Option<&Cursor>) -> Result<&'a [Line
     if all[pos].link != c.link {
         return Err(CursorError::Rewritten { line: c.line });
     }
+    if breaks_upto(all, c.line) > c.breaks {
+        let first = all[..=pos].iter().find(|l| l.chain_break).map_or(c.line, |l| l.number);
+        return Err(CursorError::Rewritten { line: first });
+    }
     Ok(&all[pos + 1..])
+}
+
+/// How many lines up to `line` (its number, inclusive) break the chain.
+pub fn breaks_upto(all: &[Line], line: usize) -> usize {
+    all.iter().take_while(|l| l.number <= line).filter(|l| l.chain_break).count()
 }
 
 /// Where the cursors are.
@@ -288,7 +301,7 @@ mod tests {
         let (d, t) = audit(4);
         let ls = lines(&t);
         assert_eq!(pending(&ls, None).unwrap().len(), 4);
-        let c = Cursor { target: "syslog+udp://127.0.0.1:514".into(), line: 2, link: ls[1].link.clone(), at: String::new() };
+        let c = Cursor { target: "syslog+udp://127.0.0.1:514".into(), line: 2, link: ls[1].link.clone(), at: String::new(), breaks: 0 };
         write_cursor(d.path(), "siem", &c).unwrap();
         let back = read_cursor(d.path(), "siem").unwrap().unwrap();
         assert_eq!(back, c);
@@ -296,6 +309,14 @@ mod tests {
         // the same line number with another text: rewritten
         let rewritten = lines(&t.replacen("run-1", "run-X", 1));
         assert_eq!(pending(&rewritten, Some(&back)), Err(CursorError::Rewritten { line: 2 }));
+        // a line before the cursor rewritten: the cursor's line is the same, the chain breaks at it
+        let first: Vec<&str> = t.lines().collect();
+        let earlier = lines(&format!("{}\n{}\n", first[0].replacen("run-0", "run-X", 1), first[1..].join("\n")));
+        assert_eq!(earlier[1].link, ls[1].link);
+        assert_eq!(pending(&earlier, Some(&back)), Err(CursorError::Rewritten { line: 2 }));
+        // a break that was there when the lines were forwarded does not stop the next forward
+        let known = Cursor { breaks: breaks_upto(&earlier, 2), ..back.clone() };
+        assert_eq!(pending(&earlier, Some(&known)).unwrap().len(), 2);
         // the audit cut short
         let short = lines(t.lines().next().unwrap());
         assert_eq!(pending(&short, Some(&back)), Err(CursorError::Gone { line: 2, lines: 1 }));

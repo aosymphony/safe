@@ -424,9 +424,11 @@ pub(crate) fn delete_key(env: &Env, version: u32, a: Args) -> R<u8> {
     }
     match pollster::block_on(d.destroy(&k, KeyVersion(version), &p.ctx)) {
         Ok(()) => {
+            let held = ledger.hold()?;
             for f in &affected {
-                ledger.remove_holder(&k, f)?;
+                held.remove_holder(&k, f)?;
             }
+            drop(held);
             let approval = if p.approver.is_empty() { String::new() } else { format!(" ({})", p.approver) };
             audit(env, Event::of(k.reference(), op, &p.ctx).result("ok", &format!("rule {} — versions {}–{version} destroyed{approval}; unreadable: {listed}", p.rule, s.oldest_kept.0)))?;
             println!("deleted {k} versions {}–{version}: destroyed for good{approval}; {} file(s) of this node unreadable{}", s.oldest_kept.0, affected.len(), if affected.is_empty() { String::new() } else { format!(": {listed}") });
