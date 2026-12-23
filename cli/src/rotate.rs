@@ -27,6 +27,10 @@
 //! moved again), a credential of another system (identity provider,
 //! connection, platform, AI provider, wiki) at that system first, then its
 //! new value stored; the store's own login by the OpenBao kit.
+//!
+//! A STATIC ROLE of OpenBao's database engine (`<database mount>/
+//! static-creds/<role>`) is rotated by OpenBao itself: `rotate-role`, then
+//! the role read again — its last rotation must have moved ([`rotate_static`]).
 
 use std::path::{Path, PathBuf};
 
@@ -162,6 +166,9 @@ pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
         return Err(usage("--grace-seconds".into(), "at least 1: the tokens the old key signed need a time to end in".into()));
     }
     let old = SecretRef::parse(&a.reference)?;
+    if is_static_role(&old) {
+        return rotate_static(env, &old, &a);
+    }
     let tree = Tree {
         home: a.home.clone().or_else(|| env.home.clone()).ok_or_else(|| usage("rotate secret".into(), "AO_HOME is not set — or name the tree with --home".into()))?,
         data: a.data.clone().unwrap_or_else(|| env.ao_data.clone()),
@@ -282,6 +289,89 @@ pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
     }
 }
 
+/// `<mount>/static-creds/<role>`: a static role of OpenBao's database engine.
+fn is_static_role(r: &SecretRef) -> bool {
+    let p: Vec<&str> = r.path().split('/').collect();
+    p.len() == 3 && p[1] == "static-creds" && !p[2].is_empty()
+}
+
+/// THE ROTATION OF A STATIC ROLE: a database or system account whose
+/// password OpenBao keeps. OpenBao sets a new password at the database and
+/// keeps it (`rotate-role`); its consumers read it by the same reference at
+/// their next use — nothing is written on this node, no value is shown. The
+/// role's last rotation must have moved, or the rotation failed. AO's policy
+/// decides `rotate` on the reference. On a schedule: the assignment of
+/// `rotate secret` to `safe-rotate-daily` in the schedule map (taken
+/// switched off).
+fn rotate_static(env: &Env, old: &SecretRef, a: &Args) -> R<u8> {
+    let want = old.canonical();
+    let backends = env.backends()?;
+    let b = backends.resolve(old.backend())?;
+    if b.kind != "bao" {
+        return Err(SafeError::InvalidRef { reference: want, why: format!("a static role is OpenBao's (`<database mount>/static-creds/<role>`) — {} is a {} backend", b.id, b.kind) });
+    }
+    let cfg = b.config.as_ref().ok_or_else(|| SafeError::Config { at: format!("backends.{}", b.id), why: "a bao backend is configured (address, login)".into() })?;
+    let bao = safe_drv_bao::BaoBackend::open(&b.id, cfg)?;
+    let mut ctx = AccessContext::new(caller(), Channel::Cli, &a.reason);
+    ctx.ticket = a.ticket.clone();
+    let ev = Event::of(old, Operation::Rotate, &ctx);
+    let policy = env.policy()?;
+    let allowed = match policy.decide(old, Operation::Rotate, &ctx) {
+        Ok(al) => al,
+        Err(e) => {
+            if !a.dry {
+                audit(env, ev.clone().result(e.outcome(), &e.to_string()))?;
+            }
+            eprintln!("aoex safe rotate secret: refused — {e} (AO's policy needs rotate on {want} for {})", ctx.principal.id());
+            return Ok(e.exit_code());
+        }
+    };
+    let mut out = json!({ "dry_run": a.dry, "kind": "static-role", "reference": want, "backend": old.backend(), "rule": allowed.rule });
+    let result = if a.dry {
+        bao.static_role(old).map(|s| {
+            out["result"] = json!("would rotate");
+            out["username"] = json!(s.username);
+            out["last_rotation"] = json!(s.last_rotation);
+        })
+    } else {
+        bao.rotate_static(old).map(|(before, after)| {
+            out["result"] = json!("rotated");
+            out["username"] = json!(after.username);
+            out["previous_rotation"] = json!(before.last_rotation);
+            out["last_rotation"] = json!(after.last_rotation);
+            out["next_rotation_in_seconds"] = json!(after.ttl);
+        })
+    };
+    let sess: std::sync::Arc<dyn safe_core::SecretBackend> = std::sync::Arc::new(bao);
+    crate::leases::end_session(env, &sess, &ctx);
+    if let Err(e) = result {
+        if !a.dry {
+            audit(env, ev.result("failed", &format!("rotate secret: static role {want}: {e}")))?;
+        }
+        eprintln!("aoex safe rotate secret: {want}: {e}");
+        return Ok(e.exit_code());
+    }
+    if !a.dry {
+        audit(env, ev.result("ok", &format!("rotate secret: static role {want} (account {}) — a new password set by OpenBao at {}, rule {}", out["username"].as_str().unwrap_or_default(), out["last_rotation"].as_str().unwrap_or_default(), allowed.rule)))?;
+    }
+    if a.json {
+        print_json(&out);
+        return Ok(0);
+    }
+    if a.dry {
+        eprintln!("aoex safe rotate secret: DRY RUN: nothing rotated");
+    }
+    println!("{:<12} static role {want} (account {})", out["result"].as_str().unwrap_or_default(), out["username"].as_str().unwrap_or_default());
+    if a.dry {
+        println!("{:<12} its password was set last at {}; OpenBao would set a new one at the database and keep it", "", out["last_rotation"].as_str().unwrap_or_default());
+    } else {
+        println!("{:<12} a new password set by OpenBao at the database: {} (before: {})", "", out["last_rotation"].as_str().unwrap_or_default(), out["previous_rotation"].as_str().unwrap_or_default());
+        println!("{:<12} its consumers read the new password by the same reference at their next use; a connection open with the old one stays open until it ends", "");
+    }
+    println!("{:<12} allowed by rule {}", "", allowed.rule);
+    Ok(0)
+}
+
 fn show(a: &Args, out: &Value, old_text: &str, new_text: &str, kind: &str) -> u8 {
     let rotated = out["result"] != json!("failed");
     if a.json {
@@ -321,6 +411,16 @@ mod tests {
     use super::*;
 
     // tests: rotate secret
+    #[test]
+    fn a_static_role_is_named_by_its_static_creds_path() {
+        let s = |x: &str| is_static_role(&SecretRef::parse(x).unwrap());
+        assert!(s("safe://bao/database/static-creds/app-owner"));
+        assert!(s("safe://bao/db-prod/static-creds/app-owner#password"));
+        assert!(!s("safe://bao/database/creds/app"));
+        assert!(!s("safe://bao/kv/ao/user/session#key"));
+        assert!(!s("safe://bao/database/static-creds/a/b"));
+    }
+
     #[test]
     fn a_rotation_names_a_new_path_and_keeps_the_old_one_as_previous() {
         let r = SecretRef::parse("safe://bao/kv/ao/user/session#key").unwrap();

@@ -129,6 +129,7 @@ For each `move`, in this order:
 | `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | the other system first, then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | the consumer reads it at its next use |
 | `estate-node-key` | a new key (32 random bytes as hex): `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | the GUI daemons of every node restarted; between the first and the last restart the nodes' calls are refused |
 | `arti-read-token` | `arti-node.sh token --rotate` (the new token issued, the old revoked), then `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | vvft reads it at its next fetch; the dnf files from the kit's dnf step |
+| `static-role` (`safe://<backend>/<database mount>/static-creds/<role>`) | OpenBao: `aoex safe rotate secret --secret <reference>` asks OpenBao to set a new password at the database and keep it (`rotate-role`); the role's last rotation must move | the consumers read the new password by the same reference at their next use; a connection open with the old one stays open until it ends |
 
 - The new key: 32 random bytes — base64 for the session and access keys, hex for ctpl's secret — stored through `--via` at a NEW path, the old path with `-<UTC stamp>` (`…/user/session-20261127T101500Z#key`), and read back with the daemons' login.
 - The reference file is rewritten (0600, beside and renamed): `ref:` the new reference, the old one first under `previous:` with `until:` now + `--grace-seconds` (default 86400), the previous keys still in their time after it; expired ones are dropped. The old value stays in the store under its path.
@@ -136,6 +137,9 @@ For each `move`, in this order:
 - Refused while the old key file is still there (`move secrets --remove-old` first) or the reference file names it as its fallback: the file would hold the old key beside the new one, and `--back` would put the old one back.
 - Each node has its own `$AO_DATA` and its own reference files: a rotation is per node; a node whose secrets moved to `--to …/nodes/<node>` rotates its own path.
 - Any other kind is refused (exit 2) with its way from the table; a reference nothing names is exit 1.
+- A static role needs `rotate` on its reference in AO's policy (exit 3 without it) and, in OpenBao, `read` on `<mount>/static-creds/<role>` and `update` on `<mount>/rotate-role/<role>` (`render manifest` writes both). Nothing is written on the node and no password is shown; the audit names the account and the time of the rotation.
+- On a schedule: OpenBao rotates a static role by its own `rotation_period`; a rotation by AO beside it runs on the shipped schedule `safe-rotate-daily` (02:30), assigned by the operator with the role's reference (`aoex wfen schedule map assign --family safe --command 'rotate secret' --schedule safe-rotate-daily`).
+- The lease pass on a schedule: the shipped schedule `safe-leases` (every 5 minutes) and the seed `safe.renew-leases@safe-leases` in the live schedule map, taken switched off; `aoex wfen schedule map enable safe.renew-leases@safe-leases --space live` switches it on after one pass by hand. The moni check reads `aoex safe list leases --emit gauges` (`safe.leases.unrevoked` above 0 is the alert).
 
 ## 8. Files read by their path: prot, vvft, arti, the estate
 

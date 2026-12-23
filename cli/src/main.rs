@@ -786,7 +786,17 @@ pub enum RotateCmd {
     /// move again; a credential of another system (identity provider,
     /// connection, platform, AI provider, wiki) at that system, then `set
     /// secret`; the store's own login by the OpenBao kit. Needs AO's policy
-    /// to allow store (through --via) and probe on the new reference. Exit
+    /// to allow store (through --via) and probe on the new reference.
+    ///
+    /// A STATIC ROLE of OpenBao's database engine
+    /// (`safe://<backend>/<database mount>/static-creds/<role>`: a database
+    /// or system account whose password OpenBao keeps) is rotated by OpenBao:
+    /// it sets a new password at the database and keeps it; the role's last
+    /// rotation must move. Nothing is written on this node, no value shown;
+    /// its consumers read the new password by the same reference. Needs AO's
+    /// policy to allow rotate on the reference. On a schedule: the schedule
+    /// map's entry `safe.rotate-secret@safe-rotate-daily` (taken switched
+    /// off). Exit
     /// 0, 1 the rotation failed (the reference file as before) or no
     /// configuration names the reference, 2 usage or a kind safe does not
     /// rotate, 3 refused by policy.
