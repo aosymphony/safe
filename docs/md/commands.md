@@ -131,7 +131,7 @@ The command line never shows a value.
 | `--approver` | check access | an approver; repeat for more |
 | `--channel` | check access | `worker` (default) · `cli` · `gui` |
 | `--break-glass` | check access | the break-glass path |
-| `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, sign file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the verb's name) |
+| `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, sign file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the command's name) |
 | `--dry-run` | set secret, create key, rotate key, end key, rotate secret, renew leases, revoke lease, move secrets, encrypt file, decrypt file, sign file | report, change nothing |
 | `--backend` | render manifest | one backend |
 | `--to` | move secrets | the store and the KV path below which every secret goes (default `safe://bao/kv/ao`) |
