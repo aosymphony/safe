@@ -1,0 +1,36 @@
+# AO workflow — scenario: openbao-dbengines-live
+#
+# DYNAMIC DATABASE CREDENTIALS BEYOND POSTGRESQL against a real OpenBao and
+# real databases — the end-to-end script specs/test/e2e/openbao-dbengines-e2e.sh
+# as a scenario of the suite: MySQL 8.4, MariaDB 11 and MongoDB 7 in
+# containers, OpenBao's database engine on each. test ref leases and revokes
+# at once; a lease held by a job is there, renewed and dropped by revoke
+# lease --job-id; a lease its consumer left is revoked by the pass. No
+# password in any file.
+# A LIVE scenario: it runs where podman and the images are (the gate hosts)
+# and SKIPs (77) elsewhere — the script's own `skip: …`.
+name: openbao-dbengines-live
+description: |-
+  Scenario: dynamic database accounts of MySQL, MariaDB and MongoDB end to end against a real OpenBao in containers — leased and revoked at once, held by a job, renewed, revoked by job, a left lease revoked by the pass (specs/test/e2e/openbao-dbengines-e2e.sh).
+runner: shell
+kinds: [integration, failure]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "podman images docker.io/library/mysql:8.4, mariadb:11, mongo:7 (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: dynamic-accounts-of-three-engines-end-to-end
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    DBE_E2E_DIR="${SCRATCH}/dbe" AO_SAFE_BIN="$(command -v aoex-safe)"
+    bash "${REPO}/specs/test/e2e/openbao-dbengines-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-dbengines-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    grep -q '^PASS: ' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out
