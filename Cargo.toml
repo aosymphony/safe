@@ -48,3 +48,5 @@ libc = "0.2"
 pollster = "0.3"
 clap = { version = "4", features = ["derive", "env", "string"] }
 tempfile = "3"
+# scan secrets: the rules of the fleet gate check-secret-values
+regex = "1"

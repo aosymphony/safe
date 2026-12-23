@@ -33,6 +33,7 @@ mod leases;
 mod moves;
 mod ops;
 mod rotate;
+mod scan;
 #[cfg(test)]
 mod prim_roots_diff;
 #[cfg(test)]
@@ -149,6 +150,12 @@ pub enum Top {
     Sign {
         #[command(subcommand)]
         cmd: SignCmd,
+    },
+    /// Scan: secrets — secret-looking values in the files under a path
+    /// (never shown: file, line, rule, key, length).
+    Scan {
+        #[command(subcommand)]
+        cmd: ScanCmd,
     },
     /// Send: events — the audit, hash chain and all, to a SIEM: syslog,
     /// an HTTP endpoint or an OpenTelemetry collector (OTLP logs).
@@ -407,6 +414,42 @@ fn key_algorithm() -> clap::builder::PossibleValuesParser {
         })
         .collect::<Vec<_>>()
         .into()
+}
+
+#[derive(Subcommand)]
+pub enum ScanCmd {
+    /// Scan files for secret values: configuration that should hold a
+    /// reference.
+    ///
+    /// AO's rule — configuration holds references, never values — over any
+    /// checkout or directory (or one file): the rules of the fleet gate
+    /// check-secret-values. `secret-key`: a key whose name says secret
+    /// (password, token, client_secret, … — the fleet's secret-name rule;
+    /// `<x>_file`, `<x>_env`, `<x>_ref` are references) holds a literal
+    /// value, not a reference, an interpolation, a path, a placeholder or a
+    /// word; `private-key`: a PEM private key block; `token`: a well-known
+    /// token shape (AWS key id, GitHub, Slack, Vault/OpenBao, Google API
+    /// key, a JSON Web Token); `url-password`: a URL with a password.
+    /// Test fixtures (`specs/test/`, `tests/`, `fixtures/`) get the
+    /// high-confidence rules only. A reviewed line passes with
+    /// `# safe-scan: allow <why>`. The files: configuration (yaml, yml,
+    /// toml, json, env, conf, ini, properties, cfg, `.env*`) outside build
+    /// output, vendored code and lock files; `--all-files` every text
+    /// file. A finding names the file, the line, the rule, the key and the
+    /// value's length — NEVER the value. Reads only; nothing recorded.
+    /// Exit 0 clean, 1 a finding, 2 no such path.
+    Secrets {
+        /// A directory (a checkout, a configuration tree) or one file.
+        #[arg(long = "path", value_name = "PATH")]
+        path: String,
+        /// true = every text file, not only configuration files.
+        #[arg(long = "all-files", value_name = "ALL_FILES", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        all_files: bool,
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1093,7 +1136,7 @@ pub(crate) const MICRO: &[&str] = &["resolve", "resolve ref"];
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
-const READS: &[&str] = &["docs", "resolve ref"];
+const READS: &[&str] = &["docs", "resolve ref", "scan secrets"];
 
 /// What the generator of the man pages and the CLI spec knows of safe (`AO_GENERATE`)
 const GENERATE: command_spec::generate::Family = command_spec::generate::Family::new("safe", "aoex-safe", MICRO);

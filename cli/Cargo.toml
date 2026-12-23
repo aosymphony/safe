@@ -40,6 +40,8 @@ base64.workspace = true
 ureq.workspace = true
 fndn-tls.workspace = true
 rustls-pki-types.workspace = true
+# scan secrets: the scanner's rules
+regex.workspace = true
 
 [dev-dependencies]
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.72", features = ["fixtures"] }
