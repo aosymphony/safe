@@ -1,0 +1,23 @@
+[package]
+name = "safe-drv-pkcs11"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+description = "safe — the PKCS#11 driver of the keys plane: key-encryption keys (AES-256, versions, the overlap, ended and destroyed versions) and signing keys (EC P-256, P-384, RSA) made on a token and never leaving it, through cryptoki (SoftHSM2, HSMs)"
+publish = false
+
+[dependencies]
+safe-core.workspace = true
+async-trait.workspace = true
+zeroize.workspace = true
+fndn-crypto.workspace = true
+base64.workspace = true
+sha2.workspace = true
+# the token's module, loaded at run time (the version op/fndn's fndn-pkcs11 uses)
+cryptoki.workspace = true
+
+[dev-dependencies]
+serde_yaml.workspace = true
+pollster.workspace = true
+tempfile.workspace = true

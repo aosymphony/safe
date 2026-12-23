@@ -19,7 +19,8 @@ use crate::ops::{audit, caller, print_json, Env, R};
 pub(crate) fn key_driver(b: &Resolved) -> R<Arc<dyn KeyBackend>> {
     match (b.kind.as_str(), &b.config) {
         ("bao", Some(cfg)) => Ok(Arc::new(safe_drv_bao::BaoBackend::open(&b.id, cfg)?)),
-        _ => Err(SafeError::NotBuilt { backend: b.id.clone(), kind: b.kind.clone(), phase: "no keys plane for this kind — keys live in a configured `bao` backend (OpenBao's transit engine)".into() }),
+        ("pkcs11", Some(cfg)) => Ok(Arc::new(safe_drv_pkcs11::P11Backend::open(&b.id, cfg)?)),
+        _ => Err(SafeError::NotBuilt { backend: b.id.clone(), kind: b.kind.clone(), phase: "no keys plane for this kind — keys live in a configured `bao` backend (OpenBao's transit engine) or `pkcs11` backend (a token)".into() }),
     }
 }
 
