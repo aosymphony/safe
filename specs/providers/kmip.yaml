@@ -9,10 +9,10 @@
 provider: kmip
 title: KMIP key managers
 vendor: OASIS (the KMIP standard) — key managers of several vendors
-what: a key manager reached over the Key Management Interoperability Protocol — key-encryption keys that never leave it; declared, not built
+what: a key manager reached over the Key Management Interoperability Protocol (KMIP 1.4, mutual TLS) — key-encryption keys made, rotated with an overlap, ended (revoked) and destroyed there, which never leave it
 class: secrets
-version: 0.1.0
-state: planned
+version: 0.2.0
+state: partial
 licence: MPL-2.0
 docs: [docs/md/drivers.md]
 contributes:
@@ -20,5 +20,5 @@ contributes:
     name: kmip
     load: builtin
     crate: safe-drv-kmip
-    state: planned
-    note: "Phase 3 (bank backends): keys wrap, generate, rotate, destroy, versions — the crate does not exist; key references of the shape safe://kmip/kek/<tenant>/<name> parse and the access policy matches them (unit tests), no key manager is asked"
+    state: partial
+    note: "lib/drv-kmip: KMIP 1.4 TTLV over mutual TLS on fndn-tls (the CA of ca_file the only trust anchor, AO's client certificate and key from files); a key-encryption key is an AES-256 symmetric key per version (Create + Activate, usage Encrypt and Decrypt, no Export; named ao-safe:<path> and ao-safe:<path>#v<N>), a data key wrapped and unwrapped there with AES-GCM (Encrypt / Decrypt, the reference and version as additional data), ended by Revoke (cessation of operation), destroyed by Destroy; Get is never called. Proven against PyKMIP 0.11 (lib/drv-kmip/tests/pykmip.rs: make, wrap, unwrap, a changed ciphertext refused, rotate with an overlap, rewrap, end, destroy, a client certificate of another CA refused). Not proven against a commercial key manager. Signing keys: not on this backend"
