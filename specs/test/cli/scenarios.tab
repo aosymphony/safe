@@ -6,18 +6,26 @@
 # Columns:  NAME  TIER  SCRIPT-OR-WORKFLOW [KEY=VALUE…]
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
-dev-secret         single        wf/dev-secret.yaml
-encrypt-file       journey-fake  wf/encrypt-file.yaml
-info-docs          single        wf/info-docs.yaml
-key-rotation       journey-fake  wf/key-rotation.yaml
-move-secrets-live  journey       wf/move-secrets-live.yaml
-move-secrets       journey-fake  wf/move-secrets.yaml
-openbao-cluster    journey       wf/openbao-cluster.yaml
-openbao-keys-live  journey       wf/openbao-keys-live.yaml
-openbao-leases     journey-fake  wf/openbao-leases.yaml
-openbao-live       journey       wf/openbao-live.yaml
-reference-policy   single        wf/reference-policy.yaml
-resolve-ref        single        wf/resolve-ref.yaml
-secrets-inventory  single        wf/secrets-inventory.yaml
-sign-file          journey-fake  wf/sign-file.yaml
-vault-kv-live      journey       wf/vault-kv-live.yaml
+delete-key              journey-fake  wf/delete-key.yaml
+dev-secret              single        wf/dev-secret.yaml
+encrypt-file            journey-fake  wf/encrypt-file.yaml
+info-docs               single        wf/info-docs.yaml
+key-rotation            journey-fake  wf/key-rotation.yaml
+move-secrets-live       journey       wf/move-secrets-live.yaml
+move-secrets            journey-fake  wf/move-secrets.yaml
+openbao-auth-live       journey       wf/openbao-auth-live.yaml
+openbao-cluster         journey       wf/openbao-cluster.yaml
+openbao-dbengines-live  journey       wf/openbao-dbengines-live.yaml
+openbao-ha-live         journey       wf/openbao-ha-live.yaml
+openbao-keys-live       journey       wf/openbao-keys-live.yaml
+openbao-leases          journey-fake  wf/openbao-leases.yaml
+openbao-live            journey       wf/openbao-live.yaml
+openbao-rotation-live   journey       wf/openbao-rotation-live.yaml
+openbao-tofu-live       journey       wf/openbao-tofu-live.yaml
+reference-policy        single        wf/reference-policy.yaml
+resolve-ref             single        wf/resolve-ref.yaml
+scan-secrets            journey-fake  wf/scan-secrets.yaml
+secrets-inventory       single        wf/secrets-inventory.yaml
+send-events             journey-fake  wf/send-events.yaml
+sign-file               journey-fake  wf/sign-file.yaml
+vault-kv-live           journey       wf/vault-kv-live.yaml

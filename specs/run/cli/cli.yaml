@@ -248,9 +248,74 @@ commands:
             - 'true'
             - 'false'
   delete:
-    about: Delete a named policy (`delete policy`)
+    about: |-
+      Delete: key — the old versions of a key-encryption key
+      destroyed for good (crypto-shredding)
     compiled: true
     commands:
+      key:
+        about: 'Destroy the old versions of a key for good: crypto-shredding'
+        about_long: |-
+          Destroy the old versions of a key for good: crypto-shredding.
+
+          The versions of a key-encryption key up to `--version` are
+          destroyed in its backend (OpenBao's transit trim, a token's
+          objects): every data key wrapped under them, and so every file
+          it encrypted, can never be read again — the end of a
+          retention. Only versions that were ended first (`end key`) and
+          never the newest. Needs a ticket, AO's policy for `destroy` (a
+          rule may ask for assurance aal3), four eyes on a production
+          backend, and no standing legal hold (`legal-holds.json` of a
+          chain) over a file of this node that loses its data; a key under
+          `legal-hold/` is never shredded. The files that become
+          unreadable are listed in the audit. Signing keys are refused.
+          Exit 0, 1 the backend refused or a version still unwraps, 2
+          usage, 3 refused (policy, ticket, four eyes, legal hold).
+        parameters:
+          key:
+            help: |-
+              The key's reference
+            type: string
+            value: KEY_REFERENCE
+            required: true
+          version:
+            help: |-
+              The newest version to destroy (every older one goes with
+              it)
+            type: uint
+            value: VERSION
+            required: true
+          changes-approval:
+            help: |-
+              The approval of exactly this change by another account
+              (`aoex usrm request approval --for …` — the dry run
+              prints the line); empty = none. Used once
+            type: string
+            value: CHANGES_APPROVAL
+            default: ''
+          reason:
+            help: |-
+              Why — recorded in the audit; empty = no reason
+              recorded
+            type: string
+            value: REASON
+            default: ''
+          ticket:
+            help: |-
+              The change reference. A must
+            type: string
+            value: TICKET
+          dry-run:
+            help: |-
+              true = a DRY RUN: the versions that would go, the files
+              that would become unreadable, the legal-hold check and
+              the four eyes it needs; nothing destroyed
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
       policy:
         about: |-
           Delete a policy — where it is used first; restorable for 30
@@ -843,13 +908,27 @@ commands:
           mode, the default for banks). For an OpenBao / Vault backend
           (kinds bao, vault-kv) also the policy paths with their
           capabilities, one policy per principal. YAML, for the customer's
-          team.
+          team. `--format tofu`: the OpenBao policies as OpenTofu
+          resources instead (`vault_policy` of the vault provider, one
+          provider per OpenBao backend with its address and namespace) —
+          `tofu plan` and `tofu apply` with the backend owner's token; AO
+          applies nothing.
         parameters:
           backend:
             help: |-
               One backend id (default: every backend the policy names)
             type: string
             value: BACKEND
+          format:
+            help: |-
+              manifest (YAML or JSON, the default) | tofu (OpenTofu
+              HCL of the OpenBao policies)
+            type: enum
+            value: FORMAT
+            default: manifest
+            possible_values:
+            - manifest
+            - tofu
           output:
             help: |-
               text (YAML) | json
@@ -1134,10 +1213,20 @@ commands:
           credential of another system (identity provider, connection,
           platform, AI provider, wiki) at that system, then `set secret`;
           the store's own login by the OpenBao kit. Needs AO's policy to
-          allow store (through --via) and probe on the new reference. Exit
-          0, 1 the rotation failed (the reference file as before) or no
-          configuration names the reference, 2 usage or a kind safe does
-          not rotate, 3 refused by policy.
+          allow store (through --via) and probe on the new reference.
+
+          A STATIC ROLE of OpenBao's database engine
+          (`safe://<backend>/<database mount>/static-creds/<role>`: a
+          database or system account whose password OpenBao keeps) is
+          rotated by OpenBao: it sets a new password at the database and
+          keeps it; the role's last rotation must move. Nothing is written
+          on this node, no value shown; its consumers read the new
+          password by the same reference. Needs AO's policy to allow
+          rotate on the reference. On a schedule: the schedule map's entry
+          `safe.rotate-secret@safe-rotate-daily` (taken switched off).
+          Exit 0, 1 the rotation failed (the reference file as before) or
+          no configuration names the reference, 2 usage or a kind safe
+          does not rotate, 3 refused by policy.
         parameters:
           secret:
             help: |-
@@ -1213,6 +1302,176 @@ commands:
             possible_values:
             - text
             - json
+  scan:
+    about: |-
+      Scan: secrets — secret-looking values in the files under a
+      path (never shown: file, line, rule, key, length)
+    compiled: true
+    commands:
+      secrets:
+        about: |-
+          Scan files for secret values: configuration that should hold a
+          reference
+        about_long: |-
+          Scan files for secret values: configuration that should hold a
+          reference.
+
+          AO's rule — configuration holds references, never values —
+          over any checkout or directory (or one file): the rules of the
+          fleet gate check-secret-values. `secret-key`: a key whose name
+          says secret (password, token, client_secret, … — the fleet's
+          secret-name rule; `<x>_file`, `<x>_env`, `<x>_ref` are
+          references) holds a literal value, not a reference, an
+          interpolation, a path, a placeholder or a word; `private-key`: a
+          PEM private key block; `token`: a well-known token shape (AWS
+          key id, GitHub, Slack, Vault/OpenBao, Google API key, a JSON Web
+          Token); `url-password`: a URL with a password. Test fixtures
+          (`specs/test/`, `tests/`, `fixtures/`) get the high-confidence
+          rules only. A reviewed line passes with `# safe-scan: allow
+          <why>`. The files: configuration (yaml, yml, toml, json, env,
+          conf, ini, properties, cfg, `.env*`) outside build output,
+          vendored code and lock files; `--all-files` every text file. A
+          finding names the file, the line, the rule, the key and the
+          value's length — NEVER the value. Reads only; nothing
+          recorded. Exit 0 clean, 1 a finding, 2 no such path.
+        parameters:
+          path:
+            help: |-
+              A directory (a checkout, a configuration tree) or one
+              file
+            type: string
+            value: PATH
+            required: true
+          all-files:
+            help: |-
+              true = every text file, not only configuration files
+            type: enum
+            value: ALL_FILES
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+  send:
+    about: |-
+      Send: events — the audit, hash chain and all, to a SIEM:
+      syslog, an HTTP endpoint or an OpenTelemetry collector (OTLP
+      logs)
+    compiled: true
+    commands:
+      events:
+        about: |-
+          Send the audit to a SIEM: the lines not forwarded yet, each with
+          its place in the hash chain
+        about_long: |-
+          Send the audit to a SIEM: the lines not forwarded yet, each with
+          its place in the hash chain.
+
+          The receiver (`--target`): `syslog+udp://HOST:PORT` or
+          `syslog+tcp://HOST:PORT` (RFC 5424, facility authpriv, one
+          message per event, its MSG the event's JSON; TCP with octet
+          counting), `http://` or `https://…` (one JSON document per
+          batch: the events, the first and last line, the chain's head
+          after them, whether the chain held), `otlp+http://HOST:PORT` or
+          `otlp+https://…` (OTLP/HTTP logs as JSON to `/v1/logs` —
+          obsv's collector). Every event carries its line number, the link
+          of the line before (`prev`) and its own link, so a receiver sees
+          a removed or rewritten line; a line whose chain is broken is
+          forwarded, marked `chain_break` (exit 1).
+
+          A cursor per receiver
+          (`$AO_DATA/state/safe/forward/<name>.json`) keeps the last line
+          forwarded and its link: the next forward starts after it, once
+          it found that line unchanged — a rewritten or cut audit is
+          refused (exit 1) until `--from-start`. Run it on a schedule (its
+          card, `send events`) to stream the audit. Never a value: the
+          audit holds none. Exit 0 forwarded (or nothing new), 1 the
+          receiver failed, the chain is broken or the audit changed under
+          the cursor, 2 usage.
+        parameters:
+          target:
+            help: |-
+              The receiver: syslog+udp://HOST:PORT ·
+              syslog+tcp://HOST:PORT · http(s)://HOST[:PORT]/PATH ·
+              otlp+http(s)://HOST:PORT[/PATH] (default path /v1/logs)
+            type: string
+            value: TARGET
+            required: true
+          name:
+            help: |-
+              The cursor's name (letters, digits, - _ .; empty = made
+              from the receiver's scheme, host and port)
+            type: string
+            value: NAME
+            default: ''
+          from-start:
+            help: |-
+              true = forward the whole audit again from its first line
+              (a new receiver, or an audit the cursor no longer
+              matches)
+            type: enum
+            value: FROM_START
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          batch:
+            help: |-
+              Events per message to an HTTP or OTLP receiver
+              (1–5000)
+            type: uint
+            value: BATCH
+            default: '200'
+          token-file:
+            help: |-
+              A file holding the receiver's token (an HTTP or OTLP
+              header `Authorization: Bearer <token>`, or the file's
+              text as the header's value when it holds a space:
+              `Splunk <token>`); empty = none
+            type: string
+            value: TOKEN_FILE
+            default: ''
+          ca-file:
+            help: |-
+              The CA that signed an https receiver's certificate
+              (PEM); empty = the public roots
+            type: string
+            value: CA_FILE
+            default: ''
+          timeout-seconds:
+            help: |-
+              Seconds to wait for the receiver
+            type: uint
+            value: SECONDS
+            default: '10'
+          dry-run:
+            help: |-
+              true = a DRY RUN: the receiver, the cursor, the lines
+              that would be forwarded and the chain's state; nothing
+              sent, the cursor not moved
+            type: enum
+            value: DRY_RUN
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
   set:
     about: |-
       Set: secret — store a value read from stdin (the development
@@ -1253,10 +1512,13 @@ commands:
             - renew leases
             - revoke lease
             - create key
+            - delete key
             - end key
             - encrypt file
             - decrypt file
             - sign file
+            - scan secrets
+            - send events
             - move secrets
             - info
             - docs
@@ -1321,6 +1583,20 @@ commands:
             - file
             - out
             - reason
+          delete key:
+            about: |-
+              Destroy the old versions of a key for good: crypto-shredding
+            parameters:
+            - key
+            - changes-approval
+            - reason
+            - ticket
+          delete policy:
+            about: |-
+              Delete a policy — where it is used first; restorable for 30
+              days
+            parameters:
+            - confirm
           docs:
             about: The documents of safe, or one of them
             parameters:
@@ -1393,6 +1669,7 @@ commands:
             about: 'Render the manifest: what AO needs inside each backend'
             parameters:
             - backend
+            - format
             - output
           renew leases:
             about: |-
@@ -1434,6 +1711,25 @@ commands:
             - confirm-by
             - reason
             - ticket
+            - output
+          scan secrets:
+            about: |-
+              Scan files for secret values: configuration that should hold a
+              reference
+            parameters:
+            - path
+            - all-files
+            - output
+          send events:
+            about: |-
+              Send the audit to a SIEM: the lines not forwarded yet, each with
+              its place in the hash chain
+            parameters:
+            - from-start
+            - batch
+            - token-file
+            - ca-file
+            - timeout-seconds
             - output
           set policy:
             about: Set a parameter policy as its next version
