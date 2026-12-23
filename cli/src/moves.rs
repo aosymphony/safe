@@ -122,7 +122,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "ai-key",
-        consumer: "fgui (the AI providers' keys.env: <VAR>_ref=safe://…, read through safe's resolver at each use, kept five minutes)",
+        consumer: "guip (the AI providers' keys.env: <VAR>_ref=safe://…, read through safe's resolver at each use, kept five minutes)",
         reads: READS_SAFE,
         note: "",
         stays: false,
@@ -146,7 +146,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "estate-node-key",
-        consumer: "vvft and the fgui daemons (the estate store's node.key.ref — loaded once per process, a peer's call signed with it)",
+        consumer: "vvft and the guip daemons (the estate store's node.key.ref — loaded once per process, a peer's call signed with it)",
         reads: READS_SAFE,
         note: "",
         stays: false,
@@ -178,7 +178,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "tls-key",
-        consumer: "the fgui daemon's TLS stack",
+        consumer: "the guip daemon's TLS stack",
         reads: &[],
         note: "a TLS private key is read by the TLS stack from a file — it moves to FreeIPA/certmonger (design §6), not into a KV store",
         stays: true,
@@ -363,7 +363,7 @@ const IN_LINE_KINDS: &[&str] = &["platform-credentials", "ai-key", "docs-secret"
 /// The kinds whose consumer reads the reference through safe's resolver at
 /// each use, with no command of its own to ask: the move asks the resolver
 /// for that family, as the consumer does, and compares what it hands over.
-const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "fgui"), ("docs-secret", "docs"), ("estate-node-key", "vvft"), ("arti-read-token", "vvft")];
+const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "guip"), ("docs-secret", "docs"), ("estate-node-key", "vvft"), ("arti-read-token", "vvft")];
 
 /// The family that reads a provider credential: `config/<family>/…` of its
 /// file (prot's own ONTAP files, vvft's provider recipes).
@@ -852,7 +852,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     by_path(&mut out, "ctpl-jwt-secret", jwt, &|_| ("jwt".into(), "ctpl".into(), "jwt".into()));
     let mut tls: Vec<PathBuf> = [tree.data.join("ao/tls/client-ca.key")].into_iter().filter(|p| p.is_file()).collect();
     if let Ok(rd) = std::fs::read_dir(&tree.data) {
-        let mut fams: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path().join("fgui/tls"))).filter(|p| p.is_dir()).collect();
+        let mut fams: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path().join("guip/tls"))).filter(|p| p.is_dir()).collect();
         fams.sort();
         for d in fams {
             tls.extend(files_with(&d, "key"));
