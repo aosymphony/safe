@@ -1,0 +1,122 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh safe example check-store
+#
+# THE POSTURE OF THE STORE AS FINDINGS: `aoex safe check store` reads what a
+# security platform reports about a key vault — of the estate's own OpenBao:
+# no audit device, a root token alive, a policy that grants every path, a
+# key that may leave, a secret not written anew within the set age. It reads
+# metadata only (a secret's age is the time of its current version; no value
+# is opened), needs a rule of AO's policy for `list` on
+# safe://<backend>/sys/posture and is a line of the audit. What OpenBao
+# refuses to the login is `unknown` with the reason — never fine. The OpenBao
+# is a stand-in on 127.0.0.1 that answers the posture reads from a recording
+# (posture.json) and refuses what the recording does not name.
+
+name: check-store
+kind: atomic
+group: execute
+card: check store
+description: |-
+  The posture of an OpenBao (a stand-in on 127.0.0.1) as findings: no audit device, a root token alive, a too broad policy, an exportable key, secrets not rotated — text, JSON and the readers' document; a login OpenBao refuses the reads gets unknown with the reason; never a value.
+runner: shell
+variables:
+  BACKEND: 'bao'     # --backend: the OpenBao backend (empty = every backend of kind bao)
+  SCOPE: 'all'       # --scope: all | backend | access | keys | secrets
+  OUTPUT: 'text'     # --output: text; later steps show json and findings
+  WORK: ''           # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SAFE_CONFIG_DIR: $CASE_TMP/appl/config/safe
+    AO_CONNECTIONS_DIR: $CASE_TMP/appl/config/connections
+tier: single
+tasks:
+- name: a-scratch-estate
+  # the login of the stand-in and the secrets it holds are random values of this run; the stand-in dates a seeded secret 2026-01-01
+  command: >-
+    set -e; aoex util create directory --directory "${WORK}/bao" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/safe"; aoex util check value --value "${AO_SAFE_CONFIG_DIR}" --eq "${AO_HOME}/config/safe" || { echo "AO_SAFE_CONFIG_DIR points outside the sandbox — unset it"; exit 1; };
+    ( umask 077; aoex util create token --bytes 8 > "${WORK}/bao/role-id"; aoex util create token --bytes 16 > "${WORK}/bao/secret-id";
+    aoex util write file --file "${WORK}/bao/kv.json" --text "{\"ao/app/db\": {\"username\": \"svc-ao\", \"password\": \"$(aoex util create token --bytes 12)\"}, \"ao/net/sw1\": {\"community\": \"$(aoex util create token --bytes 12)\"}}" );
+    aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/sys/posture"
+          operations: [list]
+        - refs: "safe://bao/kv/ao/*"
+          operations: [list]
+        - refs: "safe://bao/kek/*"
+          operations: [list]'; aoex util show file --file "${AO_HOME}/config/safe/policy.yaml"
+- name: what-a-badly-kept-openbao-answers
+  depends_on: [a-scratch-estate]
+  # the recording: OpenBao's own answers to the posture reads — no audit device, a root token, a policy for every path, an exportable key rotated once and never ended
+  command: >-
+    aoex util write file --file "${WORK}/bao/posture.json" --text '{
+      "sys/seal-status": {"type": "shamir", "initialized": true, "sealed": false, "version": "2.7.3"},
+      "sys/audit": {"data": {}},
+      "sys/policies/acl": {"data": {"keys": ["admin", "default", "root"]}},
+      "sys/policies/acl/admin": {"data": {"name": "admin", "policy": "path \"*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\", \"sudo\"] }"}},
+      "sys/policies/acl/default": {"data": {"name": "default", "policy": "path \"auth/token/lookup-self\" { capabilities = [\"read\"] }"}},
+      "auth/token/accessors": {"data": {"keys": ["acc-1"]}},
+      "auth/token/lookup-accessor/acc-1": {"data": {"display_name": "root", "creation_time": 1764547200, "expire_time": null, "policies": ["root"]}},
+      "kek/keys/files": {"data": {"type": "aes256-gcm96", "exportable": true, "latest_version": 2, "min_decryption_version": 1, "keys": {"1": 1600000000, "2": 1700000000}}}
+    }' && aoex util show file --file "${WORK}/bao/posture.json"
+- name: the-stand-in-openbao
+  depends_on: [what-a-badly-kept-openbao-answers]
+  # backends.yaml names the address and WHERE the AppRole's ids are — never a value; the stand-in ends by itself after 300 s
+  command: >-
+    set -e; { setsid python3 "${FIXTURES}/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    aoex util wait --file "${WORK}/bao/pid" --timeout 10s;
+    aoex util write file --file "${AO_HOME}/config/safe/backends.yaml" --text "backends:
+        bao:
+          kind: bao
+          address: $(aoex util show file --file "${WORK}/bao/url")
+          role_id_file: ${WORK}/bao/role-id
+          secret_id_file: ${WORK}/bao/secret-id
+          kv_mounts: [kv]
+          key_mounts: [kek]"; aoex util show file --file "${AO_HOME}/config/safe/backends.yaml"
+- name: check-store
+  depends_on: [the-stand-in-openbao]
+  # exit 1: there are findings
+  command: >-
+    rc=0; aoex safe check store --backend "${BACKEND}" --scope "${SCOPE}" --output "${OUTPUT}" > "${WORK}/posture.txt" || rc=$?; aoex util show file --file "${WORK}/posture.txt"; aoex util check value --value "$rc" --eq 1
+    && aoex util check text --file "${WORK}/posture.txt" --contains "store-audit-off"
+    && aoex util check text --file "${WORK}/posture.txt" --contains "1 root token(s) alive"
+    && aoex util check text --file "${WORK}/posture.txt" --contains "the policy \`admin\` grants every path"
+    && aoex util check text --file "${WORK}/posture.txt" --contains "key-exportable"
+    && aoex util check text --file "${WORK}/posture.txt" --contains "fix: aoex safe end key --key safe://bao/kek/files"
+    && aoex util check text --file "${WORK}/posture.txt" --contains "kv/ao/app/db: version 1, the current one, was written 2026-01-01"
+- name: the-readers-document
+  depends_on: [check-store]
+  # what a findings family reads: state, the sources read whole, one finding per check that is a finding or unknown
+  command: >-
+    set -e; rc=0; aoex safe check store --backend "${BACKEND}" --output findings > "${WORK}/findings.json" || rc=$?; aoex util show file --file "${WORK}/findings.json"; aoex util check value --value "$rc" --eq 1;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids=[f["id"] for f in d["value"]]; assert d["schema"]=="safe-store-posture/1" and d["state"]=="read"; assert "store-audit-off.bao" in ids and "secret-not-rotated.bao.kv-ao-app-db" in ids and "policy-too-broad.bao.policy-admin" in ids, ids; assert "store@bao/keys" in d["read"], d["read"]' "${WORK}/findings.json"
+- name: the-keys-alone-as-json
+  depends_on: [the-readers-document]
+  command: >-
+    set -e; rc=0; aoex safe check store --backend "${BACKEND}" --scope keys --output json > "${WORK}/keys.json" || rc=$?; aoex util show file --file "${WORK}/keys.json"; aoex util check value --value "$rc" --eq 1;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert [c["rule"] for c in d["backends"][0]["checks"]] == ["key-not-rotated", "key-old-versions-open", "key-exportable"], d' "${WORK}/keys.json"
+- name: refused-reads-are-unknown-never-fine
+  depends_on: [the-keys-alone-as-json]
+  # the recording taken away: the stand-in refuses every posture read, as OpenBao refuses a login without the capability
+  command: >-
+    set -e; aoex util remove file --file "${WORK}/bao/posture.json";
+    rc=0; AO_SAFE_POSTURE_SECRET_MAX_AGE=off aoex safe check store --backend "${BACKEND}" --scope access > "${WORK}/unknown.txt" || rc=$?; aoex util show file --file "${WORK}/unknown.txt"; aoex util check value --value "$rc" --eq 0;
+    aoex util check text --file "${WORK}/unknown.txt" --contains "not read: permission denied on auth/token/accessors";
+    aoex util check text --file "${WORK}/unknown.txt" --contains "not read: permission denied on sys/policies/acl";
+    ! grep -Eq '^ +ok +store-root-token' "${WORK}/unknown.txt" || exit 1
+- name: metadata-only-and-audited
+  depends_on: [refused-reads-are-unknown-never-fine]
+  # no value of the store is in an output or in the estate; each reading is a line of the audit; a backend no rule opens is refused (exit 3)
+  command: >-
+    set -e; for v in $(python3 -c 'import json,sys; [print(x) for s in json.load(open(sys.argv[1])).values() for k, x in s.items() if k != "username"]' "${WORK}/bao/kv.json"); do ! grep -rqF "$v" "${WORK}/posture.txt" "${WORK}/findings.json" "${WORK}/keys.json" "${WORK}/unknown.txt" "${AO_DATA}" || exit 1; done;
+    aoex safe list events --pattern 'safe://bao/sys/posture' > "${WORK}/events.txt" && aoex util show file --file "${WORK}/events.txt"; aoex util check value --value "$(grep -c 'check store' "${WORK}/events.txt")" --eq 4;
+    aoex util write file --file "${AO_HOME}/config/safe/policy.yaml" --text 'policy:
+        - refs: "safe://bao/kv/ao/*"
+          operations: [list]';
+    rc=0; aoex safe check store --backend "${BACKEND}" > "${WORK}/refused.txt" 2>&1 || rc=$?; aoex util show file --file "${WORK}/refused.txt"; aoex util check value --value "$rc" --eq 3
+- name: stop-the-stand-in
+  depends_on: [metadata-only-and-audited]
+  command: >-
+    kill "$(aoex util show file --file "${WORK}/bao/pid")" 2>/dev/null || true

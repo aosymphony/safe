@@ -27,6 +27,14 @@ serves on 127.0.0.1 what safe's bao driver asks of OpenBao's HTTP API:
              what a test searches for where it must not be
   sealed     while DIR/sealed exists every request but sys/seal-status
              answers 503 "Vault is sealed"
+  posture    what `aoex safe check store` reads: DIR/posture.json holds
+             recorded answers by path (sys/audit, sys/config/state/sanitized,
+             sys/policies/acl, sys/policies/acl/<name>, auth/token/accessors,
+             auth/token/lookup-accessor/<accessor>, a transit key's
+             <mount>/keys/<name>); a posture path it does not name is refused
+             (403). auth/token/lookup-self answers for the login;
+             GET <transit mount>/keys?list=true names the keys. With
+             "sys/seal-status" in the file, that answer is the seal status
 
 After every change DIR/state.json says what a test checks: the live
 accounts and tokens, and how often each lease was revoked. Writes DIR/url
@@ -115,7 +123,8 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
             path, _, query = self.path.partition("?")
             path = path[len("/v1/"):].strip("/") if path.startswith("/v1/") else path
             if path == "sys/seal-status":
-                return self.answer(200, {"sealed": (d / "sealed").exists(), "initialized": True, "version": "stand-in"})
+                recorded = json.loads((d / "posture.json").read_text()).get("sys/seal-status") if (d / "posture.json").exists() else None
+                return self.answer(200, dict(recorded or {"initialized": True, "version": "stand-in"}, sealed=(d / "sealed").exists()))
             if (d / "sealed").exists():
                 return self.answer(503, {"errors": ["Vault is sealed"]})
             if path == "auth/approle/login" and method == "POST":
@@ -162,6 +171,30 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
                 user = "v-%s-%s" % (role, secrets.token_hex(4))
                 leases[lid] = {"token": tok, "expires": time.time() + lease_ttl, "user": user}
                 return self.answer(200, {"lease_id": lid, "lease_duration": lease_ttl, "renewable": True, "data": {"username": user, "password": secrets.token_hex(12)}})
+            # ── the posture reads of `aoex safe check store` ──
+            # DIR/posture.json holds recorded answers of OpenBao's API:
+            # {"<path>": <body>} or {"<path>": {"__status": 403}}; the lookup of
+            # an accessor is "auth/token/lookup-accessor/<accessor>". A path it
+            # names is answered from it (a transit key too: "kek/keys/<name>").
+            # A posture path it does not name — or all of them, with no file —
+            # is refused (403), as OpenBao refuses a login without the
+            # capability: the stand-in never invents a "fine". lookup-self
+            # answers with the token itself, as OpenBao does.
+            posture = json.loads((d / "posture.json").read_text()) if (d / "posture.json").exists() else {}
+            asked = path + "/" + str(self.body().get("accessor", "")) if path == "auth/token/lookup-accessor" else path
+            if asked in posture:
+                got = posture[asked]
+                if isinstance(got, dict) and "__status" in got:
+                    return self.answer(got["__status"], {"errors": got.get("errors", ["permission denied"])})
+                return self.answer(200, got)
+            if path == "auth/token/lookup-self":
+                return self.answer(200, {"data": {"id": tok, "accessor": tokens.get(tok, {}).get("accessor", "configured"), "policies": ["ao", "default"], "display_name": "approle" if tok in tokens else "token"}})
+            if path.startswith("sys/") or path in ("auth/token/accessors", "auth/token/lookup-accessor"):
+                return self.answer(403, {"errors": ["1 error occurred:\n\t* permission denied\n\n"]})
+            if path.startswith(("kek/", "transit/")) and path.endswith("/keys") and "list=true" in query:
+                mount = path[: -len("/keys")]
+                names = {k[len(mount) + 1:] for k in keks if k.startswith(mount + "/")} | {k[len(mount) + 6:] for k in posture if k.startswith(mount + "/keys/")}
+                return self.answer(200, {"data": {"keys": sorted(n for n in names if "/" not in n)}}) if names else self.answer(404, {"errors": []})
             if path.startswith(("kek/", "transit/")):
                 return self.transit(method, path)
             if path.startswith("kv/data/"):

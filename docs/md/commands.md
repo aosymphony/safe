@@ -77,6 +77,7 @@ The command line never shows a value.
 |---|---|---|
 | `aoex safe test ref --reference <REFERENCE>` | parse the reference, find its backend, ask the policy for `probe`, read the value once and drop it; a dynamic credential is leased and revoked at once, or left held by `--hold-pid` | 0 readable · 1 backend failure or not found · 2 malformed or driver not built · 3 refused |
 | `aoex safe check access --reference <REFERENCE> --operation OP` | evaluate the policy for one request: allowed by which rule, or refused and why; reads no backend, writes no audit | 0 allowed · 3 refused · 2 malformed |
+| `aoex safe check store [--backend B] [--scope S] [--output text\|json\|findings]` | the posture of the secret store and its key service as findings ([posture.md](posture.md)): no audit device, a root token alive, AO logging in as root, TLS off, a policy that is too broad, a key that may leave or was not rotated, old key versions never ended, a secret not rotated — read only, from metadata, never a value; a check that cannot be read is `unknown` with the reason | 0 no finding (unknowns named) · 1 a finding or a backend that answered nothing · 2 usage · 3 refused |
 | `aoex safe show capabilities --backend [BACKEND]` | every backend (configured, built in, prvd vault connections), its kind, its driver's status in this build, its capabilities | 0 |
 | `aoex safe render manifest [--backend B]` | what AO needs inside each backend, from the policy; OpenBao policies per principal for `bao` and `vault-kv` | 0 |
 | `aoex safe set secret --secret <REFERENCE>` | store a value read from stdin: the development driver, or one field of an OpenBao KV v2 secret (a new version); every other kind is written by its owners | 0 stored · 1 backend failure · 2 not this kind · 3 refused |
@@ -134,6 +135,9 @@ The command line never shows a value.
 | `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, sign file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the verb's name) |
 | `--dry-run` | set secret, create key, rotate key, end key, rotate secret, renew leases, revoke lease, move secrets, encrypt file, decrypt file, sign file | report, change nothing |
 | `--backend` | render manifest | one backend |
+| `--backend` | check store | one OpenBao backend (default: every backend of kind `bao`) |
+| `--scope` | check store | `all` (default) · `backend` · `access` · `keys` · `secrets` |
+| `--output` | check store | `text` (default) · `json` (every check) · `findings` (the readers' document, [posture.md](posture.md) §5) |
 | `--to` | move secrets | the store and the KV path below which every secret goes (default `safe://bao/kv/ao`) |
 | `--via` | move secrets, rotate secret | the backend the values are written through, of the destination's kind (the migration login `bao-migrate`; default: the destination's own) |
 | `--kind` | move secrets | only these kinds (repeat; default every kind but the access key) |
@@ -153,6 +157,6 @@ The command line never shows a value.
 
 ## The caller
 
-The principal of `test ref`, `set secret`, `list secrets`, `show secret`, `revoke lease`, `create key`, `show key`, `rotate key`, `end key`, `rotate secret` and `move secrets` is the operating-system account running the command, a person at assurance `aal1`.
+The principal of `test ref`, `check store`, `set secret`, `list secrets`, `show secret`, `revoke lease`, `create key`, `show key`, `rotate key`, `end key`, `rotate secret` and `move secrets` is the operating-system account running the command, a person at assurance `aal1`.
 A pass (`renew leases`) decides each renewal for the principal and job recorded with the lease ([leases.md](leases.md) §5).
 The identity layer (idpr) provides the session's principal and assurance; safe takes it from there once idpr's `AoPrincipal` is linked (`safe_core::AoPrincipal` is the interim type).

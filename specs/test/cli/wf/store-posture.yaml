@@ -1,0 +1,174 @@
+# AO workflow — scenario: store-posture
+#
+# THE POSTURE OF THE STORE through the command line, against the stand-in
+# OpenBao of specs/example/fixtures/openbao-stand-in.py on the loopback (the
+# same journey against a real OpenBao: the scenario openbao-posture-live).
+# The stand-in answers the posture reads from a recording of OpenBao's API
+# (posture.json) and refuses what the recording does not name. A badly kept
+# store: no audit device, a root token alive, a policy granting every path,
+# an exportable key rotated once and never ended, secrets not written anew —
+# each a finding with its severity and fix; the owner's fixes recorded: the
+# findings are gone at the next reading; a login OpenBao refuses the reads:
+# unknown with the reason, never fine, exit 0; AO's own policy gates the
+# reading (exit 3) and hides the names it does not open; the settings; no
+# value and no login of AO in any output or the audit, no login left.
+name: store-posture
+description: |-
+  Scenario: check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document; fixed at the next reading; refused reads unknown with the reason; AO's policy gates and hides; settings; no value anywhere, no login left.
+runner: shell
+kinds: [cli, failure]
+variables:
+  WORK: ''   # the scratch for captures. Required.
+  REPO: ''   # this checkout (the stand-in lies in it). The case runner exports it.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey-fake
+tasks:
+- name: a-scratch-estate-and-the-stand-in
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR AO_SAFE_POSTURE_SECRET_MAX_AGE AO_SAFE_POSTURE_KEY_MAX_AGE AO_SAFE_POSTURE_KEY_OVERLAP_MAX AO_SAFE_POSTURE_SEAL AO_SAFE_POSTURE_MAX_SECRETS;
+    command -v python3 >/dev/null || { echo "no python3 — the stand-in OpenBao cannot run — SKIP"; exit 77; };
+    mkdir -p "${WORK}/bao" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    ( umask 077; echo role-sc-1 > "${WORK}/bao/role-id"; echo sid-sc-value-1 > "${WORK}/bao/secret-id";
+    echo '{"ao/app/db": {"username": "svc-ao", "password": "kv-sc-value-1"}, "ao/net/sw1": {"community": "kv-sc-value-2"}, "hr/payroll": {"password": "kv-sc-value-3"}}' > "${WORK}/bao/kv.json" );
+    printf '%s\n'
+    '{"sys/seal-status": {"type": "shamir", "initialized": true, "sealed": false, "version": "2.7.3"},'
+    ' "sys/audit": {"data": {}},'
+    ' "sys/config/state/sanitized": {"data": {"listeners": [{"type": "tcp", "config": {"address": "0.0.0.0:8200", "tls_disable": true}}]}},'
+    ' "sys/policies/acl": {"data": {"keys": ["admin", "default", "root"]}},'
+    ' "sys/policies/acl/admin": {"data": {"name": "admin", "policy": "path \"*\" { capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\", \"sudo\"] }"}},'
+    ' "sys/policies/acl/default": {"data": {"name": "default", "policy": "path \"auth/token/lookup-self\" { capabilities = [\"read\"] }"}},'
+    ' "auth/token/accessors": {"data": {"keys": ["acc-1"]}},'
+    ' "auth/token/lookup-accessor/acc-1": {"data": {"display_name": "root", "creation_time": 1764547200, "expire_time": null, "policies": ["root"]}},'
+    ' "kek/keys/files": {"data": {"type": "aes256-gcm96", "exportable": true, "latest_version": 2, "min_decryption_version": 1, "keys": {"1": 1600000000, "2": 1700000000}}}}'
+    > "${WORK}/bao/posture.json";
+    { setsid python3 "${REPO}/specs/example/fixtures/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/bao/url" && break; sleep 0.2; done; test -s "${WORK}/bao/url";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' "    address: $(cat "${WORK}/bao/url")" "    role_id_file: ${WORK}/bao/role-id" "    secret_id_file: ${WORK}/bao/secret-id" '    kv_mounts: [kv]' '    key_mounts: [kek]'
+    '  closed:' '    kind: bao' "    address: $(cat "${WORK}/bao/url")" "    role_id_file: ${WORK}/bao/role-id" "    secret_id_file: ${WORK}/bao/secret-id" > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n'
+    'policy:'
+    '  - refs: "safe://bao/sys/posture"'
+    '    operations: [list]'
+    '  - refs: "safe://bao/kv/ao/*"'
+    '    operations: [list]'
+    '  - refs: "safe://bao/kek/*"'
+    '    operations: [list]'
+    > "${AO_HOME}/config/safe/policy.yaml"
+- name: the-findings-of-a-badly-kept-store
+  depends_on: [a-scratch-estate-and-the-stand-in]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    rc=0; aoex safe check store --backend bao > "${WORK}/posture.txt" || rc=$?; test "$rc" -eq 1;
+    grep -Eq '^bao \(bao\) http://127\.0\.0\.1:[0-9]+ — OpenBao 2\.7\.3, seal shamir' "${WORK}/posture.txt";
+    grep -Eq 'ok +store-seal ' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +medium +store-tls-off ' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +high +store-listener-tls-off .*0\.0\.0\.0:8200' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +high +store-audit-off ' "${WORK}/posture.txt";
+    grep -Eq 'ok +store-login-root ' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +high +store-root-token +1 root token\(s\) alive: `root` \(made 2025-12-01, never ends\)' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +critical +policy-too-broad +policy/admin: the policy `admin` grants every path' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +medium +key-not-rotated +kek/files: ' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +medium +key-old-versions-open +kek/files: version\(s\) 1 still unwrap' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +high +key-exportable +kek/files: ' "${WORK}/posture.txt";
+    grep -Eq 'FINDING +medium +secret-not-rotated +kv/ao/app/db: version 1, the current one, was written 2026-01-01' "${WORK}/posture.txt";
+    grep -Fq 'fix: aoex safe rotate key --key safe://bao/kek/files' "${WORK}/posture.txt";
+    grep -Fq 'fix: aoex safe end key --key safe://bao/kek/files' "${WORK}/posture.txt";
+    grep -Fq 'fix: aoex safe rotate secret --secret safe://bao/kv/ao/net/sw1' "${WORK}/posture.txt";
+    grep -Fq '1 secret(s) not judged' "${WORK}/posture.txt";
+    ! grep -q 'payroll' "${WORK}/posture.txt" || exit 1;
+    ! grep -q 'acc-1' "${WORK}/posture.txt" || exit 1
+- name: json-findings-and-one-scope
+  depends_on: [the-findings-of-a-badly-kept-store]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    rc=0; aoex safe check store --backend bao --output findings > "${WORK}/findings.json" || rc=$?; test "$rc" -eq 1;
+    python3 -c 'import json,sys;
+    d=json.load(open(sys.argv[1])); ids={f["id"]: f for f in d["value"]};
+    assert d["schema"]=="safe-store-posture/1" and d["state"]=="read" and d["reason"]=="", d;
+    assert d["read"]==["store@bao/backend","store@bao/access","store@bao/keys"], d["read"];
+    assert all(set(f)=={"id","kind","severity","node","what","place","source","fix"} for f in d["value"]);
+    s=ids["secret-not-rotated.bao.kv-ao-app-db"];
+    assert (s["kind"],s["severity"],s["node"],s["place"],s["source"])==("store","medium","estate","safe://bao/kv/ao/app/db","store@bao/secrets"), s;
+    assert s["fix"]["family"]=="safe" and s["fix"]["dry_run"].endswith("--dry-run true"), s;
+    assert ids["policy-too-broad.bao.policy-admin"]["severity"]=="critical";
+    assert "command" not in ids["store-audit-off.bao"]["fix"];
+    assert [f["kind"] for f in d["value"] if f["severity"]=="unknown"]==["unread"]' "${WORK}/findings.json";
+    rc=0; aoex safe check store --backend bao --scope keys --output json > "${WORK}/keys.json" || rc=$?; test "$rc" -eq 1;
+    python3 -c 'import json,sys;
+    d=json.load(open(sys.argv[1]));
+    assert [c["rule"] for c in d["backends"][0]["checks"]]==["key-not-rotated","key-old-versions-open","key-exportable"], d;
+    assert d["findings"]==3 and d["unknown"]==0 and d["settings"]["safe.posture.key-overlap-max"]=="30d"' "${WORK}/keys.json";
+    rc=0; aoex safe check store --scope everything > "${WORK}/usage.txt" 2>&1 || rc=$?; test "$rc" -eq 2
+- name: the-settings-decide-the-ages
+  depends_on: [json-findings-and-one-scope]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    printf '%s\n' 'AO_SAFE_POSTURE_SECRET_MAX_AGE=off' 'AO_SAFE_POSTURE_SEAL=auto' > "${AO_HOME}/config/safe/safe.env";
+    rc=0; aoex safe check store --backend bao > "${WORK}/set.txt" || rc=$?; test "$rc" -eq 1;
+    ! grep -q 'secret-not-rotated' "${WORK}/set.txt" || exit 1;
+    grep -Eq 'FINDING +medium +store-seal +the seal is Shamir' "${WORK}/set.txt";
+    rc=0; AO_SAFE_POSTURE_KEY_MAX_AGE=20000d AO_SAFE_POSTURE_KEY_OVERLAP_MAX=off aoex safe check store --backend bao --scope keys > "${WORK}/env.txt" || rc=$?; test "$rc" -eq 1;
+    ! grep -Eq 'key-not-rotated|key-old-versions-open' "${WORK}/env.txt" || exit 1;
+    grep -q 'key-exportable' "${WORK}/env.txt";
+    rc=0; AO_SAFE_POSTURE_KEY_MAX_AGE=yearly aoex safe check store --backend bao > "${WORK}/bad.txt" 2>&1 || rc=$?;
+    test "$rc" -eq 2;
+    grep -Fq 'safe.posture.key-max-age: `yearly` is no time' "${WORK}/bad.txt";
+    rm -f "${AO_HOME}/config/safe/safe.env"
+- name: the-owners-fixes-are-seen-at-the-next-reading
+  depends_on: [the-settings-decide-the-ages]
+  # the recording after the store's owners acted: an audit device, no root token, the policy narrowed, the listener with TLS, the key replaced
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    printf '%s\n'
+    '{"sys/seal-status": {"type": "pkcs11", "initialized": true, "sealed": false, "version": "2.7.3", "recovery_seal": true},'
+    ' "sys/audit": {"data": {"file/": {"type": "file", "options": {"file_path": "/var/log/openbao/audit.log"}}}},'
+    ' "sys/config/state/sanitized": {"data": {"listeners": [{"type": "tcp", "config": {"address": "0.0.0.0:8200", "tls_cert_file": "/etc/openbao/tls.crt"}}]}},'
+    ' "sys/policies/acl": {"data": {"keys": ["admin", "default", "root"]}},'
+    ' "sys/policies/acl/admin": {"data": {"name": "admin", "policy": "path \"kv/data/ao/*\" { capabilities = [\"create\", \"read\", \"update\"] }"}},'
+    ' "sys/policies/acl/default": {"data": {"name": "default", "policy": "path \"auth/token/lookup-self\" { capabilities = [\"read\"] }"}},'
+    ' "auth/token/accessors": {"data": {"keys": []}}}'
+    > "${WORK}/bao/posture.json";
+    rc=0; AO_SAFE_POSTURE_SECRET_MAX_AGE=off aoex safe check store --backend bao > "${WORK}/fixed.txt" || rc=$?;
+    grep -Eq 'ok +store-seal +seal pkcs11: auto-unseal' "${WORK}/fixed.txt";
+    grep -Eq 'ok +store-audit-off +1 audit device\(s\): file/ \(file\)' "${WORK}/fixed.txt";
+    grep -Eq 'ok +store-listener-tls-off ' "${WORK}/fixed.txt";
+    grep -Eq 'ok +store-root-token ' "${WORK}/fixed.txt";
+    grep -Fq '2 policies without a too broad path' "${WORK}/fixed.txt";
+    test "$(grep -c 'FINDING' "${WORK}/fixed.txt")" -eq 1;
+    grep -Eq 'FINDING +medium +store-tls-off' "${WORK}/fixed.txt";
+    test "$rc" -eq 1
+- name: refused-reads-are-unknown-and-aos-policy-gates
+  depends_on: [the-owners-fixes-are-seen-at-the-next-reading]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    rm -f "${WORK}/bao/posture.json";
+    rc=0; AO_SAFE_POSTURE_SECRET_MAX_AGE=off aoex safe check store --backend bao --scope access > "${WORK}/unknown.txt" || rc=$?; test "$rc" -eq 0;
+    grep -Eq 'UNKNOWN +store-root-token +not read: permission denied on auth/token/accessors — the OpenBao policy of AO.s login does not allow it \(list, sudo' "${WORK}/unknown.txt";
+    grep -Eq 'UNKNOWN +policy-too-broad +not read: permission denied on sys/policies/acl' "${WORK}/unknown.txt";
+    ! grep -Eq '^ +ok +(store-root-token|policy-too-broad)' "${WORK}/unknown.txt" || exit 1;
+    rc=0; aoex safe check store --backend closed > "${WORK}/closed.txt" 2>&1 || rc=$?; test "$rc" -eq 3;
+    grep -q 'store-posture' "${WORK}/closed.txt";
+    rc=0; aoex safe check store --output findings > "${WORK}/all.json" 2> "${WORK}/all.err" || rc=$?; test "$rc" -eq 3;
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids=[f["id"] for f in d["value"]]; assert "store-unread.closed" in ids and "store-audit-off.bao" in ids, ids' "${WORK}/all.json";
+    rc=0; aoex safe check store --backend env > "${WORK}/kind.txt" 2>&1 || rc=$?; test "$rc" -eq 2
+- name: no-value-anywhere-and-no-login-left
+  depends_on: [refused-reads-are-unknown-and-aos-policy-gates]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR;
+    test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
+    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF "$v" "${WORK}"/*.txt "${WORK}"/*.json "${WORK}"/*.err "${AO_DATA}" || exit 1; done;
+    test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tokens"])' "${WORK}/bao/state.json")" -eq 0;
+    aoex safe list events --pattern 'safe://bao/sys/posture' > "${WORK}/events.txt";
+    grep -q 'check store' "${WORK}/events.txt";
+    grep -q 'metadata only' "${WORK}/events.txt";
+    kill "$(cat "${WORK}/bao/pid")" 2>/dev/null || true

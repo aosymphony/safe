@@ -44,6 +44,7 @@ aoex sdlc run example --family safe --name check-access-fail-closed
 |---|---|---|
 | `set-secret` | `set secret` | a development secret from stdin: dry run, store, encrypted at rest, refused stores |
 | `list-secrets` | `list secrets` | the names below a path of an OpenBao KV v2 store: folders and secrets, text and JSON, never a value; nothing there, refused, a backend that cannot list |
+| `check-store` | `check store` | the posture of an OpenBao as findings, from recorded answers: no audit device, a root token alive, a policy granting every path, an exportable key never ended, secrets not rotated — text, JSON and the readers' document; refused reads are unknown with the reason; never a value; refused by AO's policy (exit 3) |
 | `show-secret` | `show secret` | the versions of a KV v2 secret; `set secret` writes a field as a new version and keeps the others; never a value |
 | `rotate-key` | `rotate key` | a key made (`create key`), rotated with an overlap, shown (`show key`), its old version ended (`end key`); the overlap that still runs (exit 1); a production backend refused without four eyes (exit 3) |
 | `encrypt-file` | `encrypt file` | a file encrypted under a data key of its own (`encrypt file`) and opened again (`decrypt file`): a dry run; a target that is there already (exit 1); a file without its key file, opened by its header |
@@ -72,6 +73,7 @@ aoex sdlc run example --family safe --name check-access-fail-closed
 
 - `serve DIR [--ttl S] [--lease-ttl S]`: a stand-in OpenBao on `127.0.0.1` (an ephemeral port) for what safe's `bao` driver asks: an AppRole login (`DIR/role-id`, `DIR/secret-id`), a KV v2 mount `kv` with versions and check-and-set (seeded from `DIR/kv.json`), dynamic accounts at `database/creds/<role>` with leases, `sys/leases/renew|revoke`, a token's renewal and revocation by its accessor, and a sealed state (`DIR/sealed`).
 - A token revoked takes its leases with it, as OpenBao does.
+- The posture reads of `check store` are answered from `DIR/posture.json`, recorded answers of OpenBao's API by path; a posture path the file does not name is refused (403), so the stand-in never invents an answer that is fine.
 - `DIR/state.json` says what an example checks: the live accounts and tokens, how often each lease was revoked, the renewals.
 - It writes `DIR/url` and `DIR/pid` and ends by itself after `--ttl` seconds; it logs no request and no value.
 - The same journeys against a real OpenBao: `specs/test/e2e/openbao-e2e.sh` (the scenario `openbao-live`).
@@ -83,6 +85,6 @@ aoex sdlc run example --family safe --name check-access-fail-closed
 
 ## Not covered
 
-- A real OpenBao: the examples use the stand-in; the real one is the scenario `openbao-live`.
+- A real OpenBao: the examples use the stand-in; the real one is the scenario `openbao-live` (for `check store`: `openbao-posture-live`).
 - The vault drivers CyberArk, Conjur, KMIP, PKCS#11: not built yet; the examples show their "not built yet" answers.
 - A secret read inside a job by a worker (the value handed over): the command line never gets a value, so no example can show one.

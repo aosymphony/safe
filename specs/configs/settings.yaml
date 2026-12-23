@@ -1,0 +1,103 @@
+# THE SETTINGS CATALOGUE of the family safe — the format is the fleet's
+# (owned by ao-cfgs, `cfgs-lib`). `aoex cfgs help safe` shows it; `aoex cfgs
+# set kv <key> <value>` changes a setting in the file it lives in.
+#
+# Every setting lives in `$AO_HOME/config/safe/safe.env` (store env-file:
+# NAME=value lines read by the aoex-safe commands that name them; a value in
+# the process environment wins). A change applies at the next command.
+# The backends and AO's access policy are not settings: backends.yaml and
+# policy.yaml (docs/md/configs.md).
+family: safe
+settings:
+  - key: safe.posture.secret-max-age
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_POSTURE_SECRET_MAX_AGE
+    label: oldest secret version
+    type: string
+    default: "180d"
+    help: >-
+      `aoex safe check store`: a secret of a KV v2 mount whose current
+      version was written longer ago than this is the finding
+      `secret-not-rotated`. The age is the `created_time` of the current
+      version in the store's version metadata — the value is never opened.
+      A number with s, m, h or d; `off` = the secrets are not walked.
+    examples:
+      - { value: "180d", gives: "a secret not written anew for half a year is a finding" }
+      - { value: "90d", gives: "a quarter" }
+      - { value: "off", gives: "no secret is judged" }
+    applies: [next-command]
+  - key: safe.posture.key-max-age
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_POSTURE_KEY_MAX_AGE
+    label: oldest newest key version
+    type: string
+    default: "365d"
+    help: >-
+      `aoex safe check store`: a key of a transit mount whose newest version
+      was made longer ago than this is the finding `key-not-rotated`. A
+      number with s, m, h or d; `off` = not checked.
+    examples:
+      - { value: "365d", gives: "a key not rotated for a year is a finding" }
+      - { value: "off", gives: "the age of a key is not judged" }
+    applies: [next-command]
+  - key: safe.posture.key-overlap-max
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_POSTURE_KEY_OVERLAP_MAX
+    label: longest overlap of a rotation
+    type: string
+    default: "30d"
+    help: >-
+      `aoex safe check store`: older versions of a key that still unwrap
+      (the key's `min_decryption_version` is below its newest version)
+      longer than this after the newest version was made are the finding
+      `key-old-versions-open` — a rotation that was never ended (`aoex safe
+      end key`). A number with s, m, h or d; `off` = not checked.
+    examples:
+      - { value: "30d", gives: "a month after a rotation the old versions are expected to be ended" }
+      - { value: "off", gives: "open old versions are not judged" }
+    applies: [next-command]
+  - key: safe.posture.seal
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_POSTURE_SEAL
+    label: expected seal
+    type: enum
+    values:
+      - { value: any, meaning: "the seal's kind is reported, never a finding" }
+      - { value: auto, meaning: "a Shamir seal (key shares held by people) is a finding; an HSM or key-service seal is expected" }
+    default: "any"
+    help: >-
+      `aoex safe check store` reports the seal of an OpenBao backend (Shamir
+      key shares, or auto-unseal by an HSM or a key service). With `auto` a
+      Shamir seal is the finding `store-seal`.
+    examples:
+      - { value: "any", gives: "reported only" }
+      - { value: "auto", gives: "Shamir is a finding" }
+    applies: [next-command]
+  - key: safe.posture.max-secrets
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_POSTURE_MAX_SECRETS
+    label: most secrets judged per mount
+    type: int
+    default: "5000"
+    help: >-
+      `aoex safe check store` reads the version metadata of at most so many
+      secrets per KV v2 mount (one request each); beyond it the mount is
+      `unknown` for the rest, never fine. 1 to 1000000.
+    examples:
+      - { value: "5000", gives: "five thousand metadata reads per mount" }
+    applies: [next-command]

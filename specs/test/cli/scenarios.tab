@@ -20,6 +20,7 @@ openbao-ha-live         journey       wf/openbao-ha-live.yaml
 openbao-keys-live       journey       wf/openbao-keys-live.yaml
 openbao-leases          journey-fake  wf/openbao-leases.yaml
 openbao-live            journey       wf/openbao-live.yaml
+openbao-posture-live    journey       wf/openbao-posture-live.yaml
 openbao-rotation-live   journey       wf/openbao-rotation-live.yaml
 openbao-tofu-live       journey       wf/openbao-tofu-live.yaml
 reference-policy        single        wf/reference-policy.yaml
@@ -28,4 +29,5 @@ scan-secrets            journey-fake  wf/scan-secrets.yaml
 secrets-inventory       single        wf/secrets-inventory.yaml
 send-events             journey-fake  wf/send-events.yaml
 sign-file               journey-fake  wf/sign-file.yaml
+store-posture           journey-fake  wf/store-posture.yaml
 vault-kv-live           journey       wf/vault-kv-live.yaml

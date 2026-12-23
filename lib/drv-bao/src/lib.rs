@@ -51,6 +51,7 @@
 //! NO VALUE IN AN ERROR: an error names the reference, the HTTP status and
 //! OpenBao's own `errors` texts (cut) — never a response's data.
 
+pub mod posture;
 pub mod transit;
 
 use std::path::{Path, PathBuf};

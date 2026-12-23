@@ -116,6 +116,7 @@ It is built in every build, development and production.
 - `specs/test/e2e/openbao-rotation-e2e.sh` (`openbao-rotation-live`): a static role on PostgreSQL rotated by `rotate secret` — the new password logs in, the old one is refused by PostgreSQL.
 - `specs/test/e2e/openbao-ha-e2e.sh` (`openbao-ha-live`): three members (Raft, TLS); the leader stopped during a job, the job's lease and login renewed across the change through a fallback member, its account revoked through the new leader, the old leader back as a follower.
 - `specs/test/e2e/openbao-tofu-e2e.sh` (`openbao-tofu-live`): `render manifest --format tofu` applied by OpenTofu; AO works under the applied policy, a path outside it is refused.
+- `specs/test/e2e/openbao-posture-e2e.sh` (`openbao-posture-live`): `check store` — the findings of a store after its initialisation (no audit device, the root token alive, a policy granting every path, an exportable key, ages from metadata), a least-privilege login whose refused checks are unknown, the root token revoked and the finding gone ([posture.md](posture.md)).
 - Not proven: HashiCorp Vault (it shares the API; no Vault was asked), MongoDB (OpenBao 2.7.3's image has no mongodb-database-plugin; the script runs it where the plugin is), Oracle (its plugin is not part of OpenBao), KV version 1, OpenBao on ao01–ao03 (its start is the key holders' session).
 
 ### 3.7 Not built

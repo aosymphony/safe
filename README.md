@@ -16,6 +16,7 @@
 ```
 aoex safe test ref --reference <REFERENCE>                      # parse, find the backend, check the policy, read once — never shown
 aoex safe check access --reference <REFERENCE> --operation OP   # would the policy allow it? which rule, or why not
+aoex safe check store [--backend B] [--output findings]  # the posture of the store and its keys as findings: audit, root tokens, TLS, policies, rotation — never a value
 aoex safe show capabilities --backend [BACKEND]               # the backends, their drivers, what each can do
 aoex safe render manifest [--backend B]             # what AO needs inside each backend (OpenBao policies)
 aoex safe set secret --secret <REFERENCE>                    # store from stdin — the development driver, an OpenBao KV v2 field
@@ -35,7 +36,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 
 ## Examples
 
-- `specs/example/wf/` holds 27 runnable examples: a reference tested in each form (`safe://`, `env:`, `file:`, `vault:`), an OpenBao backend (a KV v2 field, a dynamic credential, the names and versions of a store), the leases (listed, renewed, revoked), the access policy allowing and refusing (fail closed, four eyes, break-glass), the manifest, the capabilities, the development driver, a key made, rotated and its old version ended, a file encrypted and opened, a file signed, the audit and its chain, the secret scanner.
+- `specs/example/wf/` holds 28 runnable examples: a reference tested in each form (`safe://`, `env:`, `file:`, `vault:`), an OpenBao backend (a KV v2 field, a dynamic credential, the names and versions of a store), the leases (listed, renewed, revoked), the access policy allowing and refusing (fail closed, four eyes, break-glass), the manifest, the capabilities, the development driver, a key made, rotated and its old version ended, a file encrypted and opened, a file signed, the audit and its chain, the secret scanner, the posture of the store.
 - Each runs in its own sandbox with random values made for the run and a stand-in vault or OpenBao on `127.0.0.1`: `scripts/aoex.sh safe example all` (one: `scripts/aoex.sh safe example check-access-fail-closed`).
 - What each shows: [specs/example/README.md](specs/example/README.md).
 
@@ -71,13 +72,14 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - `rotate secret` of an OpenBao static role (a database or system account's password), and the shipped schedules `safe-leases` (the lease pass, seeded switched off) and `safe-rotate-daily` ([docs/md/moves.md](docs/md/moves.md) §7);
 - `send events`: the audit to a SIEM — syslog (UDP, TCP), HTTP or OTLP logs, a cursor per receiver, the chain head with every batch;
 - `scan secrets`: secret-looking values in any checkout or directory (the rules of the fleet gate), never printing a value;
+- `check store`: the posture of an OpenBao and its transit keys as findings — no audit device, a root token alive, AO logging in as root, TLS off, a policy that is too broad, keys that may leave, secrets and keys not rotated within a set age (from version metadata, never a value), old key versions never ended; a check that cannot be read is `unknown` with the reason; `--output findings` is the document a findings family reads — proven against OpenBao 2.7.3 in a container, the audit device and auto-unseal answers on recorded answers only ([docs/md/posture.md](docs/md/posture.md));
 - `render manifest --format tofu`: AO's OpenBao policies as OpenTofu resources, applied end to end by OpenTofu;
 - the lease tracker: every lease recorded with its consumer, renewed while the consumer lives, revoked when it ended, the alert and the gauges ([docs/md/leases.md](docs/md/leases.md));
 - wfen resolves its `safe://` references through safe (the first consumer, [docs/md/references.md](docs/md/references.md) §3) and takes a step's dynamic credential through the lease tracker: revoked when the step ends ([docs/md/leases.md](docs/md/leases.md) §10);
 - the OpenBao driver names its node's member first and passes a sealed or unreachable one over for the next (`fallback_addresses`);
 - `move secrets`: AO's file secrets into the store with the configuration rewritten, each read back by its own consumer, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
 - `resolve ref` (a step, no card): safe's resolver for a family that reads its own secret from the store (prvd-conn's `_ref`, op/usrm's keys and client secrets, ctpl's JWT secret, the access key) — by AO's policy, audited, the value over a pipe;
-- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · delete key · encrypt file · decrypt file · sign file · move secrets · rotate secret · list events · send events · scan secrets (and the step `resolve ref`);
+- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · delete key · encrypt file · decrypt file · sign file · move secrets · rotate secret · list events · send events · scan secrets · check store (and the step `resolve ref`);
 - the fleet gate `check-secret-values` (op/ao): no secret-looking value in a config file.
 
 **Not yet:**
@@ -89,6 +91,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - the CyberArk, Conjur and Azure Key Vault drivers (each needs an instance of the product) — `show capabilities` says so per backend;
 - ML-DSA signing keys (OpenBao 2.7.3's transit engine makes none);
 - a GUI window of safe;
+- the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; secm's reader of `check store --output findings`; a schedule for the reading;
 - the envelope encryption of packages and backups through safe (pkmg, prot);
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
@@ -104,6 +107,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - [docs/md/key-rotation.md](docs/md/key-rotation.md) — the runbook of a key rotation: the overlap, the end, the way back
 - [docs/md/envelope.md](docs/md/envelope.md) — encrypting a file: the two files, who may, a rotation
 - [docs/md/signing-keys.md](docs/md/signing-keys.md) — keys that sign and never leave their backend
+- [docs/md/posture.md](docs/md/posture.md) — `check store`: the posture of the store and its keys as findings, the checks, what the reading needs, the readers' document
 - [docs/md/leases.md](docs/md/leases.md) — the lease tracker: ledger, consumers, the pass, the alert, the gauges
 - [docs/md/moves.md](docs/md/moves.md) — `move secrets`: AO's file secrets into the store, the plan, the run, the second pass, the way back
 - [docs/md/secrets-today.md](docs/md/secrets-today.md) — how AO keeps secrets today and how safe takes them over

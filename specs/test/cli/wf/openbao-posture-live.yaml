@@ -1,0 +1,41 @@
+# AO workflow — scenario: openbao-posture-live
+#
+# THE POSTURE OF THE STORE AGAINST A REAL OPENBAO — the end-to-end script
+# specs/test/e2e/openbao-posture-e2e.sh as a scenario of the suite: an OpenBao
+# in a container on the loopback (TLS, initialised, unsealed), a KV v2 secret,
+# a transit key rotated once, an exportable key, a policy granting every
+# path. check store names the store as it is after its initialisation — no
+# audit device, the root token alive, the too broad policy, the exportable
+# key — and, with the ages set to a second, the secret and the key not
+# rotated and the old key version never ended; a least-privilege login gets
+# unknown with the reason for what OpenBao refuses it; the root token revoked
+# is ok at the next reading. No token and no value in any output.
+# A LIVE scenario: it runs where podman and the image are (the gate hosts) and
+# SKIPs (77) elsewhere — the script's own `skip: …`. The unseal keys and the
+# root token exist only in the script's run directory and are removed with it,
+# as is the container.
+name: openbao-posture-live
+description: |-
+  Scenario: check store end to end against a real OpenBao in a container — the findings of a store after its initialisation, the ages from metadata only, a least-privilege login unknown with the reason, the root token revoked and the finding gone (specs/test/e2e/openbao-posture-e2e.sh).
+runner: shell
+kinds: [integration]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: the-posture-of-a-real-openbao-end-to-end
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    POSTURE_E2E_DIR="${SCRATCH}/posture" AO_SAFE_BIN="$(command -v aoex-safe)"
+    bash "${REPO}/specs/test/e2e/openbao-posture-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-posture-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    rc=0; aoex safe check store --scope everything > /dev/null 2>&1 || rc=$?; test "$rc" = 2 || exit 1;
+    grep -q '^openbao posture e2e: ok' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out
