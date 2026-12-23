@@ -23,6 +23,15 @@ What is built is in the README's status; this is the work after it, by phase (de
 - The posture of a KMIP key manager, a PKCS#11 token and a cloud key service, once each has a driver that can be asked.
 - An auto-unseal seal and a listener without TLS read on a real OpenBao (judged from recorded answers so far).
 
+## Phase 1: where a found secret leads
+
+- Built: `aoex safe trace secret` ([reach.md](reach.md)) — a found private key to the accounts and certificates it opens, a found value to the secrets of the store that hold it, a found OpenBao token to its policies, and the readers' document.
+- A recorded run on ao01–ao03 as root and against the estate's OpenBao (proven on keys of the tests and the stand-in so far).
+- secm reads the document and raises the severity of its `secret-not-in-safe` findings (its reader belongs to secm).
+- The certificates of the family cert's inventory as a source, through a command of cert that lists public-key hashes.
+- The estate's list of fingerprints written by a command that reads every node's `authorized_keys`.
+- A key of a cloud account or of another product traced at its issuer, once the provider's driver can be asked.
+
 ## Phase 1: signing keys
 
 - Built: OpenBao's transit engine and a PKCS#11 token sign ([signing-keys.md](signing-keys.md)), and `aoex cert` has its requests signed through the command; neither family links the other.

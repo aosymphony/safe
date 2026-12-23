@@ -13,7 +13,7 @@ use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
 use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, DeleteCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, ScanCmd, SendCmd, SetCmd, ShowCmd, SignCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, DeleteCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, ScanCmd, SendCmd, SetCmd, ShowCmd, SignCmd, TestCmd, Top, TraceCmd};
 
 pub(crate) type R<T> = Result<T, SafeError>;
 
@@ -180,6 +180,9 @@ pub fn run(cli: Cli) -> R<u8> {
         }
         Top::Create { cmd: CreateCmd::Key { key, algorithm, approval, reason, ticket, dry_run } } => crate::keys::create_key(&env, &algorithm, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() }),
         Top::Scan { cmd: ScanCmd::Secrets { path, all_files, json } } => crate::scan::scan_secrets(&env, &path, all_files, json),
+        Top::Trace { cmd: TraceCmd::Secret { path, key, line, all_files, backend, certs, lookup, output } } => {
+            crate::reach::trace_secret(&env, crate::reach::Args { path: &path, key: &key, line, all_files, backend: &backend, certs: &certs, lookup, output: &output })
+        }
         Top::Send { cmd: SendCmd::Events { target, name, from_start, batch, token_file, ca_file, timeout_seconds, dry_run, json } } => crate::forward::forward_events(
             &env,
             crate::forward::Args { target, name, from_start, batch, token_file, ca_file, timeout: timeout_seconds, dry: dry_run || command_spec::dry_run::latched(), json },

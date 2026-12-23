@@ -17,6 +17,7 @@
 aoex safe test ref --reference <REFERENCE>                      # parse, find the backend, check the policy, read once — never shown
 aoex safe check access --reference <REFERENCE> --operation OP   # would the policy allow it? which rule, or why not
 aoex safe check store [--backend B] [--output findings]  # the posture of the store and its keys as findings: audit, root tokens, TLS, policies, rotation — never a value
+aoex safe trace secret --path <PATH> [--lookup] [--output findings]  # where a found secret leads: accounts, certificates, the store's secrets, a token's policies — by fingerprint, never a value
 aoex safe show capabilities --backend [BACKEND]               # the backends, their drivers, what each can do
 aoex safe render manifest [--backend B]             # what AO needs inside each backend (OpenBao policies)
 aoex safe set secret --secret <REFERENCE>                    # store from stdin — the development driver, an OpenBao KV v2 field
@@ -73,13 +74,14 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - `send events`: the audit to a SIEM — syslog (UDP, TCP), HTTP or OTLP logs, a cursor per receiver, the chain head with every batch;
 - `scan secrets`: secret-looking values in any checkout or directory (the rules of the fleet gate), never printing a value;
 - `check store`: the posture of an OpenBao and its transit keys as findings — no audit device, a root token alive, AO logging in as root, TLS off, a policy that is too broad, keys that may leave, secrets and keys not rotated within a set age (from version metadata, never a value), old key versions never ended; a check that cannot be read is `unknown` with the reason; `--output findings` is the document a findings family reads — proven against OpenBao 2.7.3 in a container, the audit device and auto-unseal answers on recorded answers only ([docs/md/posture.md](docs/md/posture.md));
+- `trace secret`: where a secret found in a file leads — the accounts whose `authorized_keys` hold a private key's public key (this node, and the estate's list of fingerprints), the certificates it is the key of, the secrets of an OpenBao that hold the same value (a keyed hash of the run, both sides hashed in the worker, only what AO's policy lets the account probe), the policies of an OpenBao token (`--lookup true` only); a value is never shown, logged or kept; what was not read is `unknown` with the reason; `--output findings` is the document a findings family reads; proven on keys the tests make and on the stand-in OpenBao — partial until a recorded run on real nodes and a real OpenBao ([docs/md/reach.md](docs/md/reach.md));
 - `render manifest --format tofu`: AO's OpenBao policies as OpenTofu resources, applied end to end by OpenTofu;
 - the lease tracker: every lease recorded with its consumer, renewed while the consumer lives, revoked when it ended, the alert and the gauges ([docs/md/leases.md](docs/md/leases.md));
 - wfen resolves its `safe://` references through safe (the first consumer, [docs/md/references.md](docs/md/references.md) §3) and takes a step's dynamic credential through the lease tracker: revoked when the step ends ([docs/md/leases.md](docs/md/leases.md) §10);
 - the OpenBao driver names its node's member first and passes a sealed or unreachable one over for the next (`fallback_addresses`);
 - `move secrets`: AO's file secrets into the store with the configuration rewritten, each read back by its own consumer, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
 - `resolve ref` (a step, no card): safe's resolver for a family that reads its own secret from the store (prvd-conn's `_ref`, op/usrm's keys and client secrets, ctpl's JWT secret, the access key) — by AO's policy, audited, the value over a pipe;
-- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · delete key · encrypt file · decrypt file · sign file · move secrets · rotate secret · list events · send events · scan secrets · check store (and the step `resolve ref`);
+- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · delete key · encrypt file · decrypt file · sign file · move secrets · rotate secret · list events · send events · scan secrets · check store · trace secret (and the step `resolve ref`);
 - the fleet gate `check-secret-values` (op/ao): no secret-looking value in a config file.
 
 **Not yet:**
@@ -92,6 +94,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - ML-DSA signing keys (OpenBao 2.7.3's transit engine makes none);
 - a GUI window of safe;
 - the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; secm's reader of `check store --output findings`; a schedule for the reading;
+- for `trace secret`: the inventory of the family cert as a source, a key of a cloud account or another product traced at its issuer, accounts of a directory service, the compare with a backend of another kind than OpenBao; secm's reader of `trace secret --output findings`;
 - the envelope encryption of packages and backups through safe (pkmg, prot);
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
@@ -108,6 +111,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - [docs/md/envelope.md](docs/md/envelope.md) — encrypting a file: the two files, who may, a rotation
 - [docs/md/signing-keys.md](docs/md/signing-keys.md) — keys that sign and never leave their backend
 - [docs/md/posture.md](docs/md/posture.md) — `check store`: the posture of the store and its keys as findings, the checks, what the reading needs, the readers' document
+- [docs/md/reach.md](docs/md/reach.md) — `trace secret`: where a found secret leads, the three results, never the value, what the trace needs, the readers' document
 - [docs/md/leases.md](docs/md/leases.md) — the lease tracker: ledger, consumers, the pass, the alert, the gauges
 - [docs/md/moves.md](docs/md/moves.md) — `move secrets`: AO's file secrets into the store, the plan, the run, the second pass, the way back
 - [docs/md/secrets-today.md](docs/md/secrets-today.md) — how AO keeps secrets today and how safe takes them over

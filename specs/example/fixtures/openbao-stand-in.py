@@ -35,6 +35,13 @@ serves on 127.0.0.1 what safe's bao driver asks of OpenBao's HTTP API:
              (403). auth/token/lookup-self answers for the login;
              GET <transit mount>/keys?list=true names the keys. With
              "sys/seal-status" in the file, that answer is the seal status
+  found      what `aoex safe trace secret --lookup true` asks: GET
+             auth/token/lookup-self with a token that is no login of this
+             stand-in — DIR/found-tokens.json ({"<token>": {<the data of its
+             lookup-self answer>}}) names the tokens it knows (answered,
+             with nothing else opened to them); any other is refused (403).
+             state.json counts every such question in "found_lookups": a
+             test proves with it that a found token was sent, or was not
 
 After every change DIR/state.json says what a test checks: the live
 accounts and tokens, and how often each lease was revoked. Writes DIR/url
@@ -67,10 +74,11 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
     revoked = {}  # lease id -> times revoked
     keks = {}  # <mount>/<name> -> {made, dec, enc, kept, deks}
     n = [0]
+    found_lookups = [0]
 
     def state():
         tmp = d / ".state.tmp"
-        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0], "keys": {k: {"latest": len(v["made"]), "oldest_usable": v["dec"], "oldest_kept": max(1, v["kept"])} for k, v in keks.items()}}))
+        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0], "found_lookups": found_lookups[0], "keys": {k: {"latest": len(v["made"]), "oldest_usable": v["dec"], "oldest_kept": max(1, v["kept"])} for k, v in keks.items()}}))
         tmp.replace(d / "state.json")
 
     def drop_token(tok):
@@ -135,6 +143,14 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
                     return self.answer(200, {"auth": {"client_token": tok, "accessor": acc, "lease_duration": 600, "renewable": True}})
                 return self.answer(400, {"errors": ["invalid role or secret ID"]})
             tok = self.authed()
+            if tok is None and path == "auth/token/lookup-self":
+                # a FOUND token asks what it is: known from found-tokens.json
+                # (answered as OpenBao answers lookup-self), else refused
+                found_lookups[0] += 1
+                known = json.loads((d / "found-tokens.json").read_text()) if (d / "found-tokens.json").exists() else {}
+                given = self.headers.get("X-Vault-Token", "")
+                if given in known:
+                    return self.answer(200, {"data": dict(known[given], id=given)})
             if tok is None:
                 return self.answer(403, {"errors": ["permission denied"]})
             if path == "auth/token/revoke-self":

@@ -44,6 +44,8 @@ fndn-tls.workspace = true
 rustls-pki-types.workspace = true
 # scan secrets: the scanner's rules
 regex.workspace = true
+# trace secret: a private key's public half, the keyed hash of a run
+aws-lc-rs.workspace = true
 
 [dev-dependencies]
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.72", features = ["fixtures"] }

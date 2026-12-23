@@ -26,6 +26,7 @@ openbao-tofu-live       journey       wf/openbao-tofu-live.yaml
 reference-policy        single        wf/reference-policy.yaml
 resolve-ref             single        wf/resolve-ref.yaml
 scan-secrets            journey-fake  wf/scan-secrets.yaml
+secret-reach            journey-fake  wf/secret-reach.yaml
 secrets-inventory       single        wf/secrets-inventory.yaml
 send-events             journey-fake  wf/send-events.yaml
 sign-file               journey-fake  wf/sign-file.yaml

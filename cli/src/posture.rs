@@ -67,7 +67,7 @@ impl Settings {
         )
     }
 
-    fn get(&self, key: &str) -> &str {
+    pub(crate) fn get(&self, key: &str) -> &str {
         self.0.get(key).map(String::as_str).unwrap_or_default()
     }
 
@@ -118,7 +118,7 @@ fn duration_s(text: &str) -> Option<u64> {
 }
 
 /// A word for an id: lower case, letters and digits, the rest `-` (secm's rule).
-fn slug(s: &str) -> String {
+pub(crate) fn slug(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars() {
         if c.is_ascii_alphanumeric() {
