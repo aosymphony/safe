@@ -1,0 +1,37 @@
+# AO workflow — scenario: openbao-ha-live
+#
+# A LEADER CHANGE DURING A JOB against a real OpenBao cluster — the
+# end-to-end script specs/test/e2e/openbao-ha-e2e.sh as a scenario of the
+# suite: three OpenBao members (Raft, TLS) in containers on the loopback, AO
+# with the leader as address and the other two as fallback_addresses. A job
+# holds a dynamic PostgreSQL account; the leader is stopped, the others elect
+# a new one; the pass renews the lease and its login across the change; the
+# job's account is revoked through the new leader; the old leader returns as
+# a follower.
+# A LIVE scenario: it runs where podman and the images are (the gate hosts)
+# and SKIPs (77) elsewhere — the script's own `skip: …`.
+name: openbao-ha-live
+description: |-
+  Scenario: a leader change of a three-member OpenBao cluster during a job — the job's dynamic credential renewed across the change through a fallback member, revoked through the new leader, the old leader back as a follower (specs/test/e2e/openbao-ha-e2e.sh).
+runner: shell
+kinds: [integration, failure]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "podman image docker.io/library/postgres:16-alpine (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: a-leader-change-during-a-job
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    HA_E2E_DIR="${SCRATCH}/ha" AO_SAFE_BIN="$(command -v aoex-safe)"
+    bash "${REPO}/specs/test/e2e/openbao-ha-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-ha-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    grep -q '^PASS: ' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out
