@@ -3,6 +3,7 @@
 //! It runs when `AO_SAFE_PYKMIP_PYTHON` names a Python with PyKMIP; SKIP
 //! otherwise (the gate hosts have it).
 
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -10,9 +11,14 @@ use std::time::{Duration, Instant};
 use safe_core::{AccessContext, AoPrincipal, Channel, KeyAlgorithm, KeyBackend, KeyRef, KeyVersion};
 use safe_drv_kmip::KmipBackend;
 
+/// The server in a process group of its own: pykmip-server forks its policy
+/// monitor (multiprocessing), which a kill of the server alone leaves behind
+/// — holding every descriptor the test inherited (a build lock among them).
+/// The whole group goes.
 struct Server(Child);
 impl Drop for Server {
     fn drop(&mut self) {
+        let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", self.0.id())]).status();
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
@@ -51,6 +57,7 @@ fn start(python: &str, d: &Path, port: u16) -> Server {
         .arg(d.join("server.log"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()
         .unwrap();
     let s = Server(child);
