@@ -315,3 +315,143 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
     audit(env, Event::of(k.reference(), op, &p.ctx).result(if a.dry { "dry-run" } else { "ok" }, &format!("rule {} — {detail}; {} wrapped anew", p.rule, r.rewrapped.len())))?;
     Ok(if !r.blocked.is_empty() || (named && r.ended_before.is_none() && r.overlap_until.is_some()) { 1 } else { 0 })
 }
+
+// ── delete key: crypto-shredding ────────────────────────────────────
+
+/// The standing legal holds over a file: the first `legal-holds.json` in
+/// the file's directory or above it (prot's chain record, pkcm's format),
+/// its holds that were not released, one line each.
+pub(crate) fn standing_holds(file: &std::path::Path) -> Vec<String> {
+    let mut dir = file.parent();
+    while let Some(d) = dir {
+        let rec = d.join("legal-holds.json");
+        if let Ok(text) = std::fs::read_to_string(&rec) {
+            let v: serde_json::Value = match serde_json::from_str(&text) {
+                Ok(v) => v,
+                // a record that does not parse holds everything: fail closed
+                Err(e) => return vec![format!("{}: unreadable ({e}) — taken as a hold", rec.display())],
+            };
+            return v["holds"]
+                .as_array()
+                .map(|hs| {
+                    hs.iter()
+                        .filter(|h| h.get("released_at").is_none_or(|r| r.is_null()))
+                        .map(|h| format!("{} {} (case {}, placed by {})", rec.display(), h["id"].as_str().unwrap_or("?"), h["case_id"].as_str().unwrap_or("?"), h["placed_by"].as_str().unwrap_or("?")))
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        dir = d.parent();
+    }
+    Vec::new()
+}
+
+/// CRYPTO-SHREDDING (design §5.3): the versions of a key-encryption key up to
+/// `version` destroyed in the backend, for good — every data key wrapped
+/// under them, and so every file it encrypted, unreadable. A ticket, four
+/// eyes on a production backend, AO's policy for `destroy` (a rule may ask
+/// for assurance aal3), no legal hold over a file that loses its data, the
+/// list of those files in the audit.
+pub(crate) fn delete_key(env: &Env, version: u32, a: Args) -> R<u8> {
+    let k = KeyRef::parse(a.key)?;
+    let b = env.backends()?.resolve(k.backend())?;
+    let op = Operation::Destroy;
+    if a.ticket.as_deref().is_none_or(|t| t.trim().is_empty()) {
+        return refused(env, &k, op, &a, SafeError::Denied { why: "a key version is destroyed for good: name the change (--ticket)".into() });
+    }
+    if k.path().split('/').any(|s| s == "legal-hold") {
+        return refused(env, &k, op, &a, SafeError::Denied { why: format!("{k} is a legal-hold key: what it protects is held — nothing of it is destroyed") });
+    }
+    if version == 0 {
+        return refused(env, &k, op, &a, SafeError::InvalidRef { reference: k.canonical(), why: "--version: the newest version to destroy, 1 or more".into() });
+    }
+    let mut ctx = AccessContext::new(caller(), Channel::Cli, a.reason);
+    ctx.ticket = a.ticket.clone();
+    let looked = env.policy()?.decide(k.reference(), op, &ctx.clone().with_approver("another account")).and_then(|_| key_driver(&b)).and_then(|d| pollster::block_on(d.state(&k, &ctx)).map(|s| (d, s)));
+    let (d, s) = match looked {
+        Ok(x) => x,
+        Err(e) => return refused(env, &k, op, &a, e),
+    };
+    let fail = |m: String| SafeError::Backend { backend: b.id.clone(), message: m };
+    if s.signs() {
+        return refused(env, &k, op, &a, fail(format!("{k} is a signing key: it encrypts nothing — nothing to shred")));
+    }
+    if version >= s.latest.0 {
+        return refused(env, &k, op, &a, fail(format!("{k}: version {version} is the newest or does not exist (the newest is {}) — a key keeps its newest version; nothing destroyed", s.latest.0)));
+    }
+    if version < s.oldest_kept.0 {
+        println!("delete key {k}: the versions up to {version} are destroyed already (the oldest kept is {}) — nothing to do", s.oldest_kept.0);
+        return Ok(0);
+    }
+    if version >= s.oldest_usable.0 {
+        return refused(env, &k, op, &a, fail(format!("{k}: version {version} still unwraps — `aoex safe end key --key {k}` ends it first; nothing destroyed")));
+    }
+    // the files of this node that hold a data key wrapped under a version
+    // that goes: they become unreadable
+    let ledger = Ledger::of_data(&env.ao_data);
+    let rec = ledger.get(&k)?;
+    let mut affected: Vec<std::path::PathBuf> = Vec::new();
+    let mut holds: Vec<String> = Vec::new();
+    for f in rec.iter().flat_map(|r| r.holders.iter()) {
+        match safe_keys::read_holder(f) {
+            Ok(w) if w.kek == k && w.version.0 <= version => {
+                holds.extend(standing_holds(f));
+                affected.push(f.clone());
+            }
+            _ => {}
+        }
+    }
+    if !holds.is_empty() {
+        return refused(env, &k, op, &a, SafeError::Denied { why: format!("{} file(s) that would become unreadable are under legal hold: {} — nothing destroyed", affected.len(), holds.join("; ")) });
+    }
+    let change = Change { command: ["delete", "key"], facts: vec![("key".into(), k.canonical()), ("version".into(), version.to_string()), ("ticket".into(), a.ticket.clone().unwrap_or_default())] };
+    let p = match pass(env, &b, &k, op, &change, true, &a) {
+        Ok(p) => p,
+        Err(e) => return refused(env, &k, op, &a, e),
+    };
+    let listed = if affected.is_empty() { "no file of this node".to_string() } else { affected.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(", ") };
+    if a.dry {
+        audit(env, Event::of(k.reference(), op, &p.ctx).result("dry-run", &format!("rule {} — versions {}–{version}; unreadable: {listed}", p.rule, s.oldest_kept.0)))?;
+        println!("aoex safe: DRY RUN: nothing changed — delete key {k}");
+        println!("  backend    {} ({}){}", b.id, b.kind, if production(&b) { ", production" } else { ", not a production system" });
+        println!("  policy     allowed by rule {}", p.rule);
+        println!("  would      destroy versions {}–{version} for good; version {} and later stay", s.oldest_kept.0, version + 1);
+        println!("  unreadable {} file(s): {listed}", affected.len());
+        println!("  legal hold none over them");
+        println!("  four eyes  {}", p.needs.unwrap_or_else(|| "not needed".into()));
+        return Ok(0);
+    }
+    match pollster::block_on(d.destroy(&k, KeyVersion(version), &p.ctx)) {
+        Ok(()) => {
+            for f in &affected {
+                ledger.remove_holder(&k, f)?;
+            }
+            let approval = if p.approver.is_empty() { String::new() } else { format!(" ({})", p.approver) };
+            audit(env, Event::of(k.reference(), op, &p.ctx).result("ok", &format!("rule {} — versions {}–{version} destroyed{approval}; unreadable: {listed}", p.rule, s.oldest_kept.0)))?;
+            println!("deleted {k} versions {}–{version}: destroyed for good{approval}; {} file(s) of this node unreadable{}", s.oldest_kept.0, affected.len(), if affected.is_empty() { String::new() } else { format!(": {listed}") });
+            Ok(0)
+        }
+        Err(e) => refused(env, &k, op, &a, e),
+    }
+}
+
+#[cfg(test)]
+mod shred_tests {
+    use super::*;
+
+    #[test]
+    fn delete_key_finds_a_standing_hold_above_a_file_and_not_a_released_one() {
+        // tests: delete key
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("chain/pkg-7/data.enc.key");
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        assert!(standing_holds(&f).is_empty() || !d.path().starts_with("/"), "no record: no hold");
+        let rec = d.path().join("chain/legal-holds.json");
+        std::fs::write(&rec, r#"{"holds":[{"id":"hold-1","case_id":"C-1","reason":"r","placed_by":"anna","placed_at":"t"},{"id":"hold-2","case_id":"C-2","reason":"r","placed_by":"ben","placed_at":"t","released_by":"carl","released_at":"t2"}]}"#).unwrap();
+        let h = standing_holds(&f);
+        assert_eq!(h.len(), 1, "{h:?}");
+        assert!(h[0].contains("hold-1 (case C-1, placed by anna)"), "{h:?}");
+        std::fs::write(&rec, "not json").unwrap();
+        assert!(standing_holds(&f)[0].contains("taken as a hold"), "an unreadable record holds: fail closed");
+    }
+}

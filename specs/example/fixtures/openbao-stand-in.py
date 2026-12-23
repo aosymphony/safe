@@ -62,7 +62,7 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
 
     def state():
         tmp = d / ".state.tmp"
-        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0], "keys": {k: {"latest": len(v["made"]), "oldest_usable": v["dec"]} for k, v in keks.items()}}))
+        tmp.write_text(json.dumps({"accounts": len(leases), "tokens": len(tokens), "revoked": revoked, "renewed": n[0], "keys": {k: {"latest": len(v["made"]), "oldest_usable": v["dec"], "oldest_kept": max(1, v["kept"])} for k, v in keks.items()}}))
         tmp.replace(d / "state.json")
 
     def drop_token(tok):
@@ -250,6 +250,15 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
             b = self.body()
             if act == "config":
                 k["dec"], k["enc"] = b.get("min_decryption_version", k["dec"]), b.get("min_encryption_version", k["enc"])
+                return self.answer(204)
+            if act == "trim":
+                # as OpenBao: only versions that unwrap nothing any more, and the
+                # data keys of a trimmed version are gone with it
+                want = int(b.get("min_available_version", 0))
+                if want > k["dec"] or want > latest:
+                    return self.answer(400, {"errors": ["cannot trim versions that are still in use"]})
+                k["kept"] = max(k["kept"], want)
+                k["deks"] = {c: v for c, v in k["deks"].items() if int(c.split(":")[1][1:]) >= k["kept"]}
                 return self.answer(204)
             if op == "datakey":
                 raw = base64.b64encode(secrets.token_bytes(32)).decode()
