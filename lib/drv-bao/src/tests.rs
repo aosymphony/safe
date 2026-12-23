@@ -88,6 +88,12 @@ fn the_settings_name_sources_never_values() {
     assert!(matches!(&c.auth, Auth::AppRole { mount, role_id: RoleId::Inline(r), secret_id: Source::File(_) } if mount == "approle" && r == "r-1"));
     let t = ok("kind: bao\naddress: http://127.0.0.1:8200\ntoken_ref: env:BAO_T\n").unwrap();
     assert_eq!(t.auth, Auth::Token(Source::Env("BAO_T".into())));
+    let j = ok("kind: bao\naddress: https://x\nauth: jwt\njwt_role: ao-wfen\njwt_file: /run/ao/idra.jwt\n").unwrap();
+    assert_eq!(j.auth, Auth::Jwt { mount: "jwt".into(), role: "ao-wfen".into(), jwt: Source::File("/run/ao/idra.jwt".into()) });
+    let c = ok("kind: bao\naddress: https://x\nauth: cert\ncert_mount: ao-cert\ncert_role: ao\nclient_cert_file: /etc/pki/ao/c.pem\nclient_key_file: /etc/pki/ao/c.key\n").unwrap();
+    assert_eq!(c.auth, Auth::Cert { mount: "ao-cert".into(), role: Some("ao".into()) });
+    assert_eq!(c.client_cert, Some(("/etc/pki/ao/c.pem".into(), "/etc/pki/ao/c.key".into())));
+    assert_eq!((j.auth.method(), c.auth.method()), ("jwt", "cert"));
     for (y, why) in [
         ("kind: bao\n", "names its `address`"),
         ("kind: bao\naddress: http://bao.example.net:8200\ntoken_env: T\n", "loopback only"),
@@ -96,7 +102,13 @@ fn the_settings_name_sources_never_values() {
         ("kind: bao\naddress: https://x\nrole_id: r\n", "secret id's source"),
         ("kind: bao\naddress: https://x\nrole_id: r\nsecret_id: 3f0c-inline-value\n", "holds a value inline"),
         ("kind: bao\naddress: https://x\ntoken_ref: safe://other/kv/t\n", "comes from env: or file:"),
-        ("kind: bao\naddress: https://x\nauth: cert\n", "token · approle"),
+        ("kind: bao\naddress: https://x\nauth: magic\n", "token · approle · jwt · cert"),
+        ("kind: bao\naddress: https://x\nauth: cert\n", "client_cert_file and client_key_file"),
+        ("kind: bao\naddress: http://127.0.0.1:8200\nauth: cert\nclient_cert_file: /c.pem\nclient_key_file: /k.pem\n", "https:// addresses only"),
+        ("kind: bao\naddress: https://x\nauth: jwt\njwt_file: /j\n", "jwt_role"),
+        ("kind: bao\naddress: https://x\nauth: jwt\njwt_role: ao\n", "token's source (jwt_file"),
+        ("kind: bao\naddress: https://x\nauth: jwt\njwt_role: ao\njwt: eyJ3f0c-inline-value\n", "holds a value inline"),
+        ("kind: bao\naddress: https://x\ntoken_env: T\nclient_cert_file: /c.pem\n", "client_cert_file AND client_key_file"),
     ] {
         let e = ok(y).unwrap_err().to_string();
         assert!(e.contains(why), "{y}: {e}");
@@ -223,6 +235,32 @@ fn an_approle_login_is_a_session_of_its_own_and_is_ended() {
     // a wrong role: OpenBao's words, not the secret id
     let e = pollster::block_on(open("r-wrong").get(&r("safe://bao/kv/x"), &ctx())).err().unwrap().to_string();
     assert!(e.contains("AppRole login") && e.contains("invalid role or secret ID") && !e.contains("s-1"), "{e}");
+}
+
+#[test]
+fn a_jwt_login_presents_the_token_to_its_role_and_is_a_session() {
+    let (addr, seen) = stand_in(|m, p, h, b| match (m, p) {
+        ("POST", "/v1/auth/oidc-idra/login") if b.contains("\"role\":\"ao-wfen\"") && b.contains("\"jwt\":\"eyJ.payload.sig\"") => {
+            (200, r#"{"auth":{"client_token":"t-jwt","accessor":"acc-j","lease_duration":600,"renewable":false}}"#.into())
+        }
+        ("POST", "/v1/auth/oidc-idra/login") => (400, r#"{"errors":["error validating token: invalid audience (aud) claim"]}"#.into()),
+        ("GET", "/v1/kv/data/x") if h.get("x-vault-token").map(String::as_str) == Some("t-jwt") => (200, r#"{"data":{"data":{"value":"v"},"metadata":{"version":1}}}"#.into()),
+        ("POST", "/v1/auth/token/revoke-self") => (204, String::new()),
+        _ => (403, r#"{"errors":["permission denied"]}"#.into()),
+    });
+    let d = tempfile::tempdir().unwrap();
+    let open = |jwt: &str| {
+        let f = secret_file(d.path(), "jwt", jwt);
+        BaoBackend::open("bao", &settings(&format!("kind: bao\naddress: {addr}\nauth: jwt\njwt_mount: oidc-idra\njwt_role: ao-wfen\njwt_file: {}\n", f.display()))).unwrap()
+    };
+    let b = open("eyJ.payload.sig\n");
+    assert_eq!(pollster::block_on(b.get(&r("safe://bao/kv/x"), &ctx())).unwrap().expose(), b"v");
+    let s = b.session().unwrap();
+    assert_eq!((s.id.0.as_str(), s.method.as_str(), s.ttl.as_secs()), ("acc-j", "jwt", 600));
+    drop(b);
+    assert_eq!(seen.lock().unwrap().iter().filter(|(_, p, _, _)| p == "/v1/auth/token/revoke-self").count(), 1, "the JWT login's token is AO's: ended");
+    let e = pollster::block_on(open("eyJ.other.sig").get(&r("safe://bao/kv/x"), &ctx())).err().unwrap().to_string();
+    assert!(e.contains("JWT login at auth/oidc-idra (role ao-wfen)") && e.contains("invalid audience") && !e.contains("eyJ.other"), "{e}");
 }
 
 #[test]
