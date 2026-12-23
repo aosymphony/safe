@@ -1,4 +1,4 @@
-# ao-safe — secrets and keys
+# safe — secrets and keys
 
 **AO holds references, never secrets.**
 
