@@ -87,9 +87,12 @@ api POST auth/cert/certs/ao-safe $R --data-file "$D/out/cert-role.json" >/dev/nu
 ok "the owner's setup: a KV v2 secret, the jwt method trusting this run's issuer (audience ao-safe), the cert method trusting this run's client CA"
 
 # ── AO's estate ─────────────────────────────────────────────────────
-export AO_HOME="$D/estate/appl" AO_DATA="$D/estate/data" HOME="$D/estate/home"
+export AO_HOME="$D/estate/appl" AO_DATA="$D/estate/data"
+# HOME is the estate's for aoex only: podman keeps its containers under the real one
+SAFE_BIN="$SAFE"; SAFE="$D/estate/aoex-safe"; mkdir -p "$D/estate"
+printf '#!/bin/sh\nHOME="%s" exec "%s" "$@"\n' "$D/estate/home" "$SAFE_BIN" > "$SAFE"; chmod 700 "$SAFE"
 unset AO_SAFE_CONFIG_DIR AO_RUN_ID AO_DRY_RUN AO_TENANT AO_CONNECTIONS_DIR
-mkdir -p "$AO_HOME/config/safe" "$AO_DATA" "$HOME"
+mkdir -p "$AO_HOME/config/safe" "$AO_DATA" "$D/estate/home"
 backends() { # JWT_FILE CLIENT
   cat > "$AO_HOME/config/safe/backends.yaml" <<YAML
 backends:

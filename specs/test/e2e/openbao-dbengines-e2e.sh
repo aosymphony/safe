@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # openbao-dbengines-e2e.sh — DYNAMIC DATABASE CREDENTIALS BEYOND POSTGRESQL
 # against a REAL OpenBao and REAL databases, through the command line:
-# MySQL 8.4, MariaDB 11 and MongoDB 7 (OpenBao's built-in plugins
-# mysql-database-plugin and mongodb-database-plugin; PostgreSQL is
-# openbao-e2e.sh's).
+# MySQL 8.4 and MariaDB 11 (OpenBao's built-in mysql-database-plugin;
+# PostgreSQL is openbao-e2e.sh's). MongoDB 7 runs where the OpenBao image
+# has the mongodb-database-plugin (DBE_ENGINES="mysql mariadb mongodb");
+# OpenBao 2.7.3's image has not.
 #
 # Per engine:
 #   the owner's setup   the database in a container, OpenBao's database
@@ -19,7 +20,7 @@
 #
 #   DBE_E2E_DIR     the run directory (default: a new one under $TMPDIR)
 #   AO_SAFE_BIN     the binary (default: from the PATH)
-#   DBE_ENGINES     the engines to run (default: "mysql mariadb mongodb")
+#   DBE_ENGINES     the engines to run (default: "mysql mariadb"; mongodb as well where the plugin is)
 #   MYSQL_IMAGE · MARIADB_IMAGE · MONGO_IMAGE   default docker.io/library/mysql:8.4,
 #                   docker.io/library/mariadb:11, docker.io/library/mongo:7
 set -u
@@ -29,7 +30,7 @@ SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MYSQL_IMAGE="${MYSQL_IMAGE:-docker.io/library/mysql:8.4}"
 MARIADB_IMAGE="${MARIADB_IMAGE:-docker.io/library/mariadb:11}"
 MONGO_IMAGE="${MONGO_IMAGE:-docker.io/library/mongo:7}"
-ENGINES="${DBE_ENGINES:-mysql mariadb mongodb}"
+ENGINES="${DBE_ENGINES:-mysql mariadb}"
 SAFE="${AO_SAFE_BIN:-$(command -v aoex-safe 2>/dev/null || true)}"
 [ -x "$SAFE" ] || skip "no aoex-safe binary (AO_SAFE_BIN)"
 command -v podman >/dev/null 2>&1 || skip "no podman"
@@ -45,9 +46,12 @@ bao_scratch_start
 R="--token-file $ROOT"
 api POST sys/mounts/database $R --data '{"type":"database"}' >/dev/null || fail "mount database"
 
-export AO_HOME="$D/estate/appl" AO_DATA="$D/estate/data" HOME="$D/estate/home"
+export AO_HOME="$D/estate/appl" AO_DATA="$D/estate/data"
+# HOME is the estate's for aoex only: podman keeps its containers under the real one
+SAFE_BIN="$SAFE"; SAFE="$D/estate/aoex-safe"; mkdir -p "$D/estate"
+printf '#!/bin/sh\nHOME="%s" exec "%s" "$@"\n' "$D/estate/home" "$SAFE_BIN" > "$SAFE"; chmod 700 "$SAFE"
 unset AO_SAFE_CONFIG_DIR AO_RUN_ID AO_DRY_RUN AO_TENANT AO_CONNECTIONS_DIR
-mkdir -p "$AO_HOME/config/safe" "$AO_DATA" "$HOME"
+mkdir -p "$AO_HOME/config/safe" "$AO_DATA" "$D/estate/home"
 printf 'backends:\n  bao:\n    kind: bao\n    address: %s\n    ca_file: %s\n    token_file: %s\n' "$ADDR" "$BAO_CA" "$ROOT" > "$AO_HOME/config/safe/backends.yaml"
 cat > "$AO_HOME/config/safe/policy.yaml" <<'YAML'
 policy:
