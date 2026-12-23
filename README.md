@@ -62,26 +62,34 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - the access policy of design §7, including the worker-only release, four eyes, assurance, tickets and break-glass;
 - the audit with its hash chain and the run-journal line;
 - the development driver (systemd-creds) and the legacy driver (prvd);
-- the OpenBao driver's secrets plane: KV v2 and dynamic database credentials, token and AppRole login, namespaces, TLS against a named CA — proven against OpenBao 2.7 in a container ([docs/md/drivers.md](docs/md/drivers.md) §3);
+- the OpenBao driver's secrets plane: KV v2, dynamic database credentials (PostgreSQL, MySQL, MariaDB) and static roles, token, AppRole, JWT/OIDC and certificate logins, namespaces, TLS against a named CA — proven against OpenBao 2.7 in containers, one member and a cluster of three with a leader change during a job ([docs/md/drivers.md](docs/md/drivers.md) §3);
 - the OpenBao driver's keys plane on the transit engine, and the rotation of a key with an overlap: old and new version unwrap, then the old one ends; four eyes on a production backend ([docs/md/key-rotation.md](docs/md/key-rotation.md));
 - the envelope encryption of a file (`encrypt file`, `decrypt file`): a data key of its own, wrapped by a key that never leaves its backend, wrapped anew at a rotation without touching the data ([docs/md/envelope.md](docs/md/envelope.md));
 - signing keys that never leave OpenBao (`create key --key-algorithm`, `sign file`): the signer of `aoex cert`'s requests ([docs/md/signing-keys.md](docs/md/signing-keys.md));
+- the keys plane on a PKCS#11 token (`pkcs11`, proven against SoftHSM2) and in a KMIP key manager (`kmip`, KMIP 1.4 over mutual TLS, proven against PyKMIP) ([docs/md/drivers.md](docs/md/drivers.md) §7, §8);
+- crypto-shredding (`delete key`): ended key versions destroyed under a ticket, four eyes and the legal-hold check, the files made unreadable in the audit ([docs/md/key-rotation.md](docs/md/key-rotation.md) §6);
+- `rotate secret` of an OpenBao static role (a database or system account's password), and the shipped schedules `safe-leases` (the lease pass, seeded switched off) and `safe-rotate-daily` ([docs/md/moves.md](docs/md/moves.md) §7);
+- `send events`: the audit to a SIEM — syslog (UDP, TCP), HTTP or OTLP logs, a cursor per receiver, the chain head with every batch;
+- `scan secrets`: secret-looking values in any checkout or directory (the rules of the fleet gate), never printing a value;
+- `render manifest --format tofu`: AO's OpenBao policies as OpenTofu resources, applied end to end by OpenTofu;
 - the lease tracker: every lease recorded with its consumer, renewed while the consumer lives, revoked when it ended, the alert and the gauges ([docs/md/leases.md](docs/md/leases.md));
 - wfen resolves its `safe://` references through safe (the first consumer, [docs/md/references.md](docs/md/references.md) §3) and takes a step's dynamic credential through the lease tracker: revoked when the step ends ([docs/md/leases.md](docs/md/leases.md) §10);
 - the OpenBao driver names its node's member first and passes a sealed or unreachable one over for the next (`fallback_addresses`);
 - `move secrets`: AO's file secrets into the store with the configuration rewritten, each read back by its own consumer, the old files kept until a second pass, reversible ([docs/md/moves.md](docs/md/moves.md));
 - `resolve ref` (a step, no card): safe's resolver for a family that reads its own secret from the store (prvd-conn's `_ref`, op/usrm's keys and client secrets, ctpl's JWT secret, the access key) — by AO's policy, audited, the value over a pipe;
-- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · encrypt file · decrypt file · sign file · move secrets · list events (and the step `resolve ref`);
+- the command `aoex safe`: test ref · check access · show capabilities · render manifest · set secret · list secrets · show secret · list leases · renew leases · revoke lease · create key · show key · rotate key · end key · delete key · encrypt file · decrypt file · sign file · move secrets · rotate secret · list events · send events · scan secrets (and the step `resolve ref`);
 - the fleet gate `check-secret-values` (op/ao): no secret-looking value in a config file.
 
 **Not yet:**
 
 - an OpenBao on the nodes: op/ao's node kit installs, initialises and backs it up (`fleet/nodes/install/openbao-*.sh`, rehearsed in podman) — it goes onto ao01–ao03 with its five key holders present;
 - the consumers that read their secret by path (op/usrm, prvd-conn, vvft, ctpl, the session keys): their secrets stay files until each reads a reference ([docs/md/moves.md](docs/md/moves.md) §1);
-- the OpenBao driver's certificate and JWT logins;
-- a schedule that runs the pass on an estate, and a monitoring check over the gauges;
-- the other vault drivers (CyberArk, Conjur, KMIP, PKCS#11: Phase 3) — `show capabilities` says so per backend;
-- the envelope encryption of packages and backups through safe (pkmg, prot), and crypto-shredding;
+- Kubernetes and cloud IAM logins, and a Kubernetes delivery;
+- a monitoring check pack over the lease gauges (the pass is a shipped schedule, switched off);
+- the CyberArk, Conjur and Azure Key Vault drivers (each needs an instance of the product) — `show capabilities` says so per backend;
+- ML-DSA signing keys (OpenBao 2.7.3's transit engine makes none);
+- a GUI window of safe;
+- the envelope encryption of packages and backups through safe (pkmg, prot);
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
 
@@ -92,7 +100,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - [docs/md/references.md](docs/md/references.md) — the reference syntax and the legacy forms
 - [docs/md/commands.md](docs/md/commands.md) — the commands
 - [docs/md/configs.md](docs/md/configs.md) — the files, the policy, the audit
-- [docs/md/drivers.md](docs/md/drivers.md) — the drivers (development, legacy, OpenBao)
+- [docs/md/drivers.md](docs/md/drivers.md) — the drivers (development, legacy, OpenBao, PKCS#11, KMIP)
 - [docs/md/key-rotation.md](docs/md/key-rotation.md) — the runbook of a key rotation: the overlap, the end, the way back
 - [docs/md/envelope.md](docs/md/envelope.md) — encrypting a file: the two files, who may, a rotation
 - [docs/md/signing-keys.md](docs/md/signing-keys.md) — keys that sign and never leave their backend

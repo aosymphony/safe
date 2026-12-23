@@ -4,11 +4,11 @@ What is built is in the README's status; this is the work after it, by phase (de
 
 ## Phase 1: OpenBao / Vault
 
-- Authentication by FreeIPA client certificate or idra JWT beside the built token and AppRole logins; until FreeIPA runs, an AppRole secret id kept as an encrypted systemd credential ([secrets-today.md](secrets-today.md) §4.3).
-- The OpenBao cluster on ao01–ao03 (three nodes, Raft on local disks, cluster traffic on the 100 GbE network): open decisions — whether it runs on the nodes, and who holds the Shamir unseal keys (or which auto-unseal); nothing is installed there.
+- The OpenBao cluster on ao01–ao03 (three nodes, Raft on local disks, cluster traffic on the 100 GbE network): op/ao's node kit installs it; its start is the session of the key holders.
 - wfen's leases renewed by the engine itself for a step longer than its lease (today the scheduled pass renews them, [leases.md](leases.md) §10); a step of a Petri net taking a dynamic credential.
-- A schedule that runs `aoex safe renew leases` on an estate, and a moni check pack over the gauges of `aoex safe list leases --emit gauges` ([leases.md](leases.md) §7).
-- The driver against a cluster: a leader change during a job, a lease renewed across it; HashiCorp Vault itself; database engines beside PostgreSQL.
+- A moni check pack over the gauges of `aoex safe list leases --emit gauges` ([leases.md](leases.md) §7); the pass itself is shipped as the schedule `safe-leases`, switched off.
+- HashiCorp Vault itself; MongoDB where OpenBao ships its plugin; Oracle through its external plugin.
+- Kubernetes and cloud IAM logins; a Kubernetes delivery (an External Secrets Operator provider or a CSI driver) once the design is ruled.
 - The next consumers of references: prvd connection `<field>_ref`, then identity provider client secrets ([secrets-today.md](secrets-today.md) §4.2).
 - A per-job cache of resolved values (off by default, in memory, no longer than the job) for runs whose steps read one reference many times.
 - wfen's worker hardening (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0, design §3.3) before it holds a value.
@@ -17,16 +17,17 @@ What is built is in the README's status; this is the work after it, by phase (de
 
 ## Phase 1: signing keys
 
-- Built: OpenBao's transit engine signs ([signing-keys.md](signing-keys.md)), and `aoex cert` has its requests signed through the command; neither family links the other.
-- Signing keys in a PKCS#11 token and at a KMIP key manager, with those drivers.
-- ML-DSA keys, once OpenBao's transit engine has been proven to make them.
+- Built: OpenBao's transit engine and a PKCS#11 token sign ([signing-keys.md](signing-keys.md)), and `aoex cert` has its requests signed through the command; neither family links the other.
+- ML-DSA keys, once OpenBao's transit engine makes them (OpenBao 2.7.3 does not).
 
 ## Phase 2: envelope encryption
 
 - `safe-envelope` encrypts files ([envelope.md](envelope.md)); its integration with pkmg's package writer and reader.
-- Crypto-shredding with assurance aal3, four eyes, a ticket and the legal-hold check (prot's `legal-holds.json`).
+- Built: crypto-shredding (`delete key`, [key-rotation.md](key-rotation.md) §6); the assurance level aal3 for it once the principal comes from idpr.
 
 ## Phase 3: bank backends
 
-- `safe-drv-cyberark-ccp`, `safe-drv-conjur`, `safe-drv-kmip` (on `kmip-protocol`, tested against PyKMIP), `safe-drv-pkcs11` (on `cryptoki`, tested against SoftHSM2).
-- `aoex safe render manifest` for CyberArk and KMIP, and as Terraform where providers exist.
+- Built: `safe-drv-pkcs11` (on `cryptoki`, proven against SoftHSM2) and `safe-drv-kmip` (KMIP 1.4 of its own, proven against PyKMIP).
+- `safe-drv-cyberark-ccp`, `safe-drv-conjur` and an Azure Key Vault driver: each needs an instance of the product to be proven.
+- `aoex safe render manifest` for CyberArk and KMIP; as OpenTofu it renders the OpenBao policies (`--format tofu`).
+- A GUI window of safe (references, inventory, leases, keys, the audit with its chain state).
