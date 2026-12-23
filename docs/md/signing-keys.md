@@ -33,4 +33,5 @@ AO sends what is to be signed and gets the signature; the public key is open.
 
 ## 4. What is not built
 
-- ML-DSA keys, RSA-PSS signatures, a signing key in a PKCS#11 token or a TPM through safe.
+- ML-DSA keys, RSA-PSS signatures, a signing key in a TPM through safe.
+- A signing key on a PKCS#11 token: in preparation.

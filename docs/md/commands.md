@@ -70,7 +70,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 
 <!-- command-groups:end -->
 
-`aoex safe <verb> <object>`; every command has a card (`specs/run/wf/atomic/`) and a man page (`cli/man/`).
+`aoex safe <command> <object>`; every command has a card (`specs/run/wf/atomic/`) and a man page (`cli/man/`).
 The command line never shows a value.
 
 | command | what | exit |

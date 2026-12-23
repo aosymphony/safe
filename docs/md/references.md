@@ -66,7 +66,7 @@ The workflow engine wfen is the first consumer: it links `safe-core`, `safe-poli
 - A variable of a card is not resolved: it keeps the reference, so a command that takes a reference (`aoex safe test ref --reference "${REFERENCE}"`) receives the reference.
 - A dry run asks no store and writes no audit line: the reference is what is shown.
 - The value goes into the step's private directory (0700, an env file 0600 sourced by the step's shell, overwritten and removed when the step ends) and is redacted from the step's output; the engine's records keep the reference.
-- The store kinds wfen can read are the built ones: `file` (development builds), `env`, `plain`, `vault-kv`; a planned kind answers "not built yet".
+- The store kinds wfen can read are the built ones: `file` (development builds), `env`, `plain`, `vault-kv`; another kind answers "not built yet".
 
 ## 4. The other secret references of the fleet
 
