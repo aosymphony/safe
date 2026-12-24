@@ -81,7 +81,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - the OpenBao driver's certificate and JWT logins;
 - a schedule that runs the pass on an estate, and a monitoring check over the gauges;
 - the other vault drivers (CyberArk, Conjur, KMIP, PKCS#11: Phase 3) — `show capabilities` says so per backend;
-- the envelope encryption of packages and backups through safe (pkmg, prot), and crypto-shredding;
+- the envelope encryption of packages and backups through safe (pkgm, prot), and crypto-shredding;
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
 

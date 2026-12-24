@@ -126,7 +126,7 @@ It is built in every build, development and production.
 ## 5. The keys plane and fndn-crypto
 
 - A data key in memory is `safe_core::Dek`, a wrapper of fndn's `SymmetricKey` (zeroised on drop).
-- A wrapped data key is `safe_core::WrappedDek`: the KEK's reference and version plus fndn's `KeyEnvelope` — the record pkmg's encrypted packages (PKMG-1) already carry.
+- A wrapped data key is `safe_core::WrappedDek`: the KEK's reference and version plus fndn's `KeyEnvelope` — the record pkgm's encrypted packages (PKGM-1) already carry.
 - The envelope encryption of Phase 2 (`safe-envelope`) builds on fndn's segmented stream format; safe adds no second crypto stack.
 - The driver `bao` serves the keys plane with OpenBao's transit engine (§6); no other keys-plane driver is built.
 

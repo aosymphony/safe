@@ -237,7 +237,7 @@ impl Dek {
 
 /// A data key WRAPPED by a KEK version: stored in package metadata beside
 /// the data (design §5.1). Not secret: fndn's `KeyEnvelope` (the format
-/// pkmg's PKMG-1 packages already carry) plus the KEK's reference and version.
+/// pkgm's PKGM-1 packages already carry) plus the KEK's reference and version.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WrappedDek {
     pub kek: KeyRef,
