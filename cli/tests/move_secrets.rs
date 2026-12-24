@@ -292,7 +292,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     // never a value: not in the journals, not in the audit
     let all = e.everything();
     assert!(all.contains("move secrets") && all.contains("resolved for test"), "the audit records the moves and the consumers' reads");
-    assert!(all.contains("resolved for fgui") && all.contains("resolved for docs"), "the AI keys and the wiki's secrets are read back as their consumers read them");
+    assert!(all.contains("resolved for guip") && all.contains("resolved for docs"), "the AI keys and the wiki's secrets are read back as their consumers read them");
     for v in [VALUE, S3, IDP, SVC, JWT, PVE, OPENAI, ANN, CONFLUENCE, WIKIJS] {
         assert!(!all.contains(v), "a value in the journal or the audit");
     }

@@ -71,7 +71,7 @@ The workflow engine wfen is the first consumer: it links `safe-core`, `safe-poli
 ## 4. The other secret references of the fleet
 
 - A prvd connection file references its secret fields as `<field>_file`, `<field>_env` or `<field>_ref`; a `_ref` value uses fndn's key-provider grammar (`keyfile:`, `vault-kv:`, `vault-transit:`).
-- fndn-crypto's key providers (`keyfile:PATH`, `vault-transit:KEY`, `vault-kv:PATH`) select the key that wraps a package's data key (`pkmg --encryption-key`, `AO_ENCRYPTION_KEY`).
+- fndn-crypto's key providers (`keyfile:PATH`, `vault-transit:KEY`, `vault-kv:PATH`) select the key that wraps a package's data key (`pkgm --encryption-key`, `AO_ENCRYPTION_KEY`).
 - These forms stay accepted where they are; how safe takes them over is [secrets-today.md](secrets-today.md) §3.
 
 ## 5. The rule in the pipeline

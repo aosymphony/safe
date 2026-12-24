@@ -28,7 +28,7 @@ safe
 ```
 
 ### Goals
-- No secret or key value appears in AO configuration, logs, job definitions, the asset graph, or pkmg packages (except wrapped DEKs, §5).
+- No secret or key value appears in AO configuration, logs, job definitions, the asset graph, or pkgm packages (except wrapped DEKs, §5).
 - One API for all AO components, whatever product the tenant uses.
 - Banks keep their existing vault (typically CyberArk) and key manager (KMIP/HSM). AO adapts to them.
 - Backup data is encrypted with keys that the customer controls, and can be made unreadable by destroying a key.
@@ -135,12 +135,12 @@ Crate choices (`vaultrs` for OpenBao/Vault compatibility, a KMIP crate) are eval
 ```
 Tenant root key          (HSM / KMIP / OpenBao Transit; never leaves the backend)
   └── KEK per retention class   e.g. tenant-acme/retention-30d, /retention-10y, /legal-hold
-        └── DEK per pkmg package (or per backup set)   generated per job, used in AO memory only
+        └── DEK per pkgm package (or per backup set)   generated per job, used in AO memory only
 ```
 
 - **DEK:** AES-256-GCM (or XChaCha20-Poly1305), random per package. Data is encrypted in chunks with a per-chunk nonce derived from the chunk index; each chunk is authenticated.
-- **Wrapped DEK:** stored in the pkmg package metadata together with the KEK reference and KEK version. Without access to the KEK in the customer's backend, the package cannot be decrypted, including by aomation.
-- **Hashes:** the BLAKE3/xxh3 hashes of the pkmg package format are computed over the **plaintext** for deduplication and integrity, and are stored inside the encrypted manifest, so they do not leak content to anyone reading the storage. (Deduplication across tenants is not done.)
+- **Wrapped DEK:** stored in the pkgm package metadata together with the KEK reference and KEK version. Without access to the KEK in the customer's backend, the package cannot be decrypted, including by aomation.
+- **Hashes:** the BLAKE3/xxh3 hashes of the pkgm package format are computed over the **plaintext** for deduplication and integrity, and are stored inside the encrypted manifest, so they do not leak content to anyone reading the storage. (Deduplication across tenants is not done.)
 
 ### 5.2 Rotation
 - KEK rotation creates a new version in the backend. New packages use the new version.
@@ -244,7 +244,7 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 - A prot backup job uses a dynamic credential, which is revoked at job end.
 
 ### Phase 2: Envelope encryption (≈ 3 weeks)
-- `safe-envelope`, integrated with the pkmg package writer and reader (pack, unpack).
+- `safe-envelope`, integrated with the pkgm package writer and reader (pack, unpack).
 - Rotation and rewrap tested; crypto-shredding with approval and legal-hold check tested.
 - Restore of an encrypted package after KEK rotation tested.
 
@@ -276,7 +276,7 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 
 ## 13. Open questions
 
-1. **Granularity of DEKs:** one per pkmg package, or one per container inside a package (allows partial crypto-shredding)?
+1. **Granularity of DEKs:** one per pkgm package, or one per container inside a package (allows partial crypto-shredding)?
 2. **Customer-held keys only:** should AO refuse to encrypt with an AO-provided KMS for bank tenants, so the bank always controls the root key?
 3. **CyberArk access mode:** CCP only, or also the older Credential Provider agent for customers that require it?
 4. **Approval enforcement:** AO-only, or require backend-side dual control where available?

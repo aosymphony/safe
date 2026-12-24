@@ -126,7 +126,7 @@ fn destructive_operations_are_never_allowed_by_default() {
 #[test]
 fn break_glass_is_its_own_path_and_always_reviewed() {
     let p = policy();
-    let mut ctx = AccessContext::new(AoPrincipal::service("ao-fgui"), Channel::Worker, "outage INC-9");
+    let mut ctx = AccessContext::new(AoPrincipal::service("ao-guip"), Channel::Worker, "outage INC-9");
     assert!(p.decide(&r("safe://bao/kv/ao/pg#password"), Operation::Get, &ctx).is_err());
     ctx.break_glass = true;
     assert_eq!(p.decide(&r("safe://bao/kv/ao/pg#password"), Operation::Get, &ctx).unwrap(), Allowed { rule: 3, review: true });

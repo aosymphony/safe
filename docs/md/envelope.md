@@ -41,7 +41,7 @@ policy:
 
 ## Not covered
 
-- Packages and backups are encrypted by pkmg and prot with keys of their own configuration; they do not use these commands.
+- Packages and backups are encrypted by pkgm and prot with keys of their own configuration; they do not use these commands.
 - AO has no command that destroys key material, so there is no deletion by destroying a key.
 
 ## Proof

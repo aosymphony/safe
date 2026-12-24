@@ -103,14 +103,14 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     e("estate-node-key", "ao-key", "vvft", Root::Estate, "node.key"),
     private(e("service-key", "service-key", "usrm", Root::Data, "ao/service/<name>.key")),
     e("client-ca-key", "tls-key", "cert", Root::Data, "ao/tls/client-ca.key"),
-    e("fgui-tls-key", "tls-key", "fgui", Root::Data, "<family>/fgui/tls/self.key"),
+    e("guip-tls-key", "tls-key", "guip", Root::Data, "<family>/guip/tls/self.key"),
     private(e("idp-client-secret", "idp-client", "usrm", Root::Home, "config/secrets/keycloak/<client>")),
     private(e("idp-secret", "idp-client", "usrm", Root::Home, "config/secrets/<name>")),
     // the families' platform credentials (node-secrets.yaml, kind secret)
     e("access-env", "platform-credential", "ao", Root::Home, "config/ao/access.env"),
     mode(e("licence", "platform-credential", "sdlc", Root::Home, "config/ao/licence.toml"), 0o640),
-    e("ai-host-keys", "platform-credential", "fgui", Root::Home, "config/ai/keys.env"),
-    e("ai-account-keys", "platform-credential", "fgui", Root::Home, "config/ai/users/<account>/keys.env"),
+    e("ai-host-keys", "platform-credential", "guip", Root::Home, "config/ai/keys.env"),
+    e("ai-account-keys", "platform-credential", "guip", Root::Home, "config/ai/users/<account>/keys.env"),
     e("wfen-api-keys", "platform-credential", "wfen", Root::Home, "config/wfen/api-keys.json"),
     e("wlen-ibm-key", "platform-credential", "wlen", Root::Home, "config/wlen/ibm.key"),
     e("migr-automic", "platform-credential", "migr", Root::Home, "config/migr/automic.env"),
@@ -135,9 +135,9 @@ pub(crate) const CATALOGUE: &[Entry] = &[
     root_held(e("keycloak-node", "node-service", "usrm", Root::Abs, "/root/keycloak")),
     root_held(e("keycloak-cluster", "node-service", "usrm", Root::Abs, "/root/kc-cluster")),
     root_held(e("apps-db", "node-service", "docs", Root::Abs, "/root/apps-db")),
-    root_held(e("pomerium-credstore", "node-service", "fgui", Root::Abs, "/etc/credstore/pomerium")),
-    root_held(e("rustfs-access-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/access-key")),
-    root_held(e("rustfs-secret-key", "node-service", "pkmg", Root::Abs, "/etc/rustfs/secret-key")),
+    root_held(e("pomerium-credstore", "node-service", "guip", Root::Abs, "/etc/credstore/pomerium")),
+    root_held(e("rustfs-access-key", "node-service", "pkgm", Root::Abs, "/etc/rustfs/access-key")),
+    root_held(e("rustfs-secret-key", "node-service", "pkgm", Root::Abs, "/etc/rustfs/secret-key")),
     root_held(e("openbao-shares", "node-service", "safe", Root::Abs, "/root/openbao-init")),
     root_held(e("openbao-operator", "node-service", "safe", Root::Abs, "/root/openbao")),
     root_held(e("openbao-tls", "node-service", "safe", Root::Abs, "/etc/openbao.d/tls")),
@@ -952,7 +952,7 @@ mod tests {
         put(&data.join("ao/service/.review.key.tmp"), 0o600);
         // tls key
         put(&data.join("ao/tls/client-ca.key"), 0o600);
-        put(&data.join("prot/fgui/tls/self.key"), 0o600);
+        put(&data.join("prot/guip/tls/self.key"), 0o600);
         // idp client secrets: the keycloak directory too open (0755)
         dir(&home.join("config/secrets/keycloak"), 0o755);
         put(&home.join("config/secrets/keycloak/ao-fleet"), 0o600);
@@ -1024,7 +1024,7 @@ mod tests {
         assert_eq!(row(&rows, "service-key/wfen").kind, "service-key");
         assert!(!rows.iter().any(|r| r.name.contains("review")), "a hidden temp file is no secret");
         assert_eq!(row(&rows, "client-ca-key").kind, "tls-key");
-        assert_eq!(row(&rows, "fgui-tls-key/prot").check, "ok");
+        assert_eq!(row(&rows, "guip-tls-key/prot").check, "ok");
         let kc = row(&rows, "idp-client-secret/ao-fleet");
         assert_eq!(kc.check, "too open", "its directory is 0755");
         assert!(kc.note.contains("referenced by"), "the identity reference folded in: {}", kc.note);
@@ -1078,7 +1078,7 @@ mod tests {
             p.data.join("ctpl/jwt.secret"),
             p.data.join("ao/service/wfen.key"),
             p.data.join("ao/tls/client-ca.key"),
-            p.data.join("prot/fgui/tls/self.key"),
+            p.data.join("prot/guip/tls/self.key"),
             p.home.join("config/secrets/keycloak/ao-fleet"),
             p.home.join("creds/ontap-prod.pw"),
             p.home.join("config/migr/oracle-test.env"),

@@ -10,7 +10,7 @@
 #   service-key        service/<name>.key.ref        aoex usrm check service-account
 #   session-key        session.key.ref, access.key.ref  aoex usrm check keys (the fingerprints)
 #   ctpl-jwt-secret    ctpl/jwt.secret.ref           aoex ctpl check jwt-secret (where ctpl is installed)
-#   ai-key             keys.env <VAR>_ref=           safe's resolver for fgui (the daemon reads it so, per use)
+#   ai-key             keys.env <VAR>_ref=           safe's resolver for guip (the daemon reads it so, per use)
 #   docs-secret        confluence.env, api-key.txt.ref  safe's resolver for docs (the wiki sync reads it so)
 #
 # and the kinds that stay or are held on purpose: the host's Anthropic key
@@ -303,7 +303,7 @@ for v in "${VALUES[@]}"; do
   if grep -rqF -- "$v" "$AO_DATA/state" "$AO_DATA/ao/access.jsonl" "$WORK/out"; then fail "a value is in an output, the journal or the audit"; fi
 done
 audit=$(cat "$AO_DATA/state/safe/audit.jsonl")
-grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" && grep -q 'resolved for fgui' <<<"$audit" && grep -q 'resolved for docs' <<<"$audit" \
+grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" && grep -q 'resolved for guip' <<<"$audit" && grep -q 'resolved for docs' <<<"$audit" \
   || fail "the consumers' reads are not in safe's audit"
 grep -q 'rotate secret: session-key' <<<"$audit" || fail "the rotation is not in safe's audit"
 say "no value in any output, journal or audit line; every consumer read is audited"
