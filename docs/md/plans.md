@@ -30,7 +30,7 @@ What is built is in the README's status; this is the work after it, by phase (de
 
 ## Phase 2: envelope encryption
 
-- `safe-envelope` encrypts files ([envelope.md](envelope.md)); its integration with pkmg's package writer and reader.
+- `safe-envelope` encrypts files ([envelope.md](envelope.md)); its integration with pkgm's package writer and reader.
 - Built: crypto-shredding (`delete key`, [key-rotation.md](key-rotation.md) §6); the assurance level aal3 for it once the principal comes from idpr.
 
 ## Phase 3: bank backends

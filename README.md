@@ -92,7 +92,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - ML-DSA signing keys (OpenBao 2.7.3's transit engine makes none);
 - a GUI window of safe;
 - the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; secm's reader of `check store --output findings`; a schedule for the reading;
-- the envelope encryption of packages and backups through safe (pkmg, prot);
+- the envelope encryption of packages and backups through safe (pkgm, prot);
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
 
