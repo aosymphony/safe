@@ -1,0 +1,37 @@
+# AO workflow — scenario: openbao-rotation-live
+#
+# THE ROTATION OF A STATIC ROLE AGAINST A REAL OPENBAO AND POSTGRESQL — the
+# end-to-end script specs/test/e2e/openbao-rotation-e2e.sh as a scenario of
+# the suite: OpenBao's database engine with the static role ao-owner on a
+# PostgreSQL account, the OpenBao policy `render manifest` writes, an
+# AppRole with exactly that. test ref reads; rotate secret --dry-run changes
+# nothing; rotate secret: a new password at PostgreSQL, the old one refused
+# there; a role AO's policy does not allow to rotate refused (exit 3); the
+# shipped schedules read; the audit whole, no password in any file.
+# A LIVE scenario: it runs where podman and the images are (the gate hosts)
+# and SKIPs (77) elsewhere — the script's own `skip: …`.
+name: openbao-rotation-live
+description: |-
+  Scenario: rotate secret of an OpenBao static role end to end against a real OpenBao and PostgreSQL in containers — read, dry run, the new password at the database and the old one refused, a rotation AO's policy does not allow refused, the shipped schedules (specs/test/e2e/openbao-rotation-e2e.sh).
+runner: shell
+kinds: [integration, failure]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "podman image docker.io/library/postgres:16-alpine (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: a-static-role-rotated-end-to-end
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    ROT_E2E_DIR="${SCRATCH}/rot" AO_SAFE_BIN="$(command -v aoex-safe)"
+    bash "${REPO}/specs/test/e2e/openbao-rotation-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-rotation-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    grep -q '^PASS: ' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out

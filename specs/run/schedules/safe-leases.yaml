@@ -1,0 +1,14 @@
+# AO schedule — safe-leases
+#
+# A SCHEDULE SAYS WHEN, NOTHING ELSE. Shipped read-only beside safe's cards; a
+# schedule of the same name defined with `aoex wfen define schedule`
+# ($AO_DATA/wfen/schedules) takes its place. What it is for: the pass of the
+# lease tracker, `aoex safe renew leases` — renew what its consumers still
+# hold, raise the alert for a lease a consumer left and revoke it. Every five
+# minutes suits leases of an hour; a backend with shorter leases wants a
+# schedule of its own. The assignment is safe's entry in the live schedule
+# map (specs/run/schedule-map.yaml) — taken SWITCHED OFF (docs/md/leases.md).
+name: safe-leases
+description: |-
+  Every five minutes
+calendar: 'every 5m'

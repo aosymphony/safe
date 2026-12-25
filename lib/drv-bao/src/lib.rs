@@ -7,6 +7,7 @@
 //! |---|---|---|
 //! | `safe://<id>/<kv mount>/<path>#<field>` | a field of a KV v2 secret | get · probe · store · list · versions |
 //! | `safe://<id>/<database mount>/creds/<role>[#<field>]` | a DYNAMIC database account, made per request | lease · renew · revoke |
+//! | `safe://<id>/<database mount>/static-creds/<role>[#<field>]` | a STATIC database or system account whose password OpenBao keeps and rotates | get · probe · rotate ([`BaoBackend::rotate_static`]) |
 //! | `safe://<id>/<transit mount>/<name>` | a key-encryption key ([`transit`]) | create · wrap · rotate · rewrap · end · destroy |
 //!
 //! The first segment of a reference's path is the mount; which mounts are
@@ -277,6 +278,19 @@ struct Session {
 enum Target<'a> {
     Kv { mount: &'a str, path: &'a str },
     Dynamic { path: &'a str },
+    /// a static role of a database engine: one account, its password kept
+    /// (and rotated) by OpenBao
+    Static { mount: &'a str, role: &'a str },
+}
+
+/// A static role's state after a rotation — never the password.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticRole {
+    pub username: String,
+    /// when OpenBao set the password last (RFC 3339)
+    pub last_rotation: String,
+    /// seconds until OpenBao's own next rotation (0: none planned)
+    pub ttl: u64,
 }
 
 /// One OpenBao backend.
@@ -400,7 +414,8 @@ impl BaoBackend {
         if self.cfg.database_mounts.iter().any(|m| m == mount) {
             return match rest.split_once('/') {
                 Some(("creds", role)) if !role.contains('/') => Ok(Target::Dynamic { path: r.path() }),
-                _ => Err(bad(format!("a dynamic credential of the database mount `{mount}` is {mount}/creds/<role>"))),
+                Some(("static-creds", role)) if !role.contains('/') => Ok(Target::Static { mount, role }),
+                _ => Err(bad(format!("a credential of the database mount `{mount}` is {mount}/creds/<role> (dynamic) or {mount}/static-creds/<role> (a static role)"))),
             };
         }
         if self.cfg.kv_mounts.iter().any(|m| m == mount) {
@@ -615,6 +630,21 @@ impl BaoBackend {
                 let (a, _) = self.kv_read(mount, path, version, r)?.ok_or_else(|| SafeError::NotFound { reference: r.canonical(), backend: self.id.clone() })?;
                 self.field_of(&a.0["data"]["data"], r)
             }
+            Target::Static { mount, role } => {
+                if version.is_some() {
+                    return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "versions".into(), detail: "a static role has the current password only".into() });
+                }
+                let what = format!("read {mount}/static-creds/{role}");
+                let (status, bytes) = self.call("GET", &format!("{mount}/static-creds/{role}"), None)?;
+                if status >= 400 {
+                    return Err(self.refused(status, &bytes, &what, Some(r)));
+                }
+                let a = self.parse(&bytes, &what)?;
+                match r.field() {
+                    Some(_) => self.field_of(&a.0["data"], r),
+                    None => self.field_of(&a.0["data"], &SecretRef::parse(&format!("{}#password", r.canonical())).map_err(|_| self.err(format!("{what}: no password")))?),
+                }
+            }
             Target::Dynamic { .. } => Err(SafeError::NotSupported {
                 backend: self.id.clone(),
                 kind: "bao".into(),
@@ -622,6 +652,43 @@ impl BaoBackend {
                 detail: "a dynamic credential is leased: held by a consumer, renewed while it runs, revoked at its end".into(),
             }),
         }
+    }
+
+    /// The state of a static role (no password): who, when last set, when next.
+    pub fn static_role(&self, r: &SecretRef) -> Result<StaticRole> {
+        let Target::Static { mount, role } = self.target(r)? else {
+            return Err(SafeError::InvalidRef { reference: r.canonical(), why: "a static role is <database mount>/static-creds/<role>".into() });
+        };
+        let what = format!("read {mount}/static-creds/{role}");
+        let (status, bytes) = self.call("GET", &format!("{mount}/static-creds/{role}"), None)?;
+        if status >= 400 {
+            return Err(self.refused(status, &bytes, &what, Some(r)));
+        }
+        let a = self.parse(&bytes, &what)?;
+        let d = &a.0["data"];
+        Ok(StaticRole {
+            username: d["username"].as_str().unwrap_or_default().to_string(),
+            last_rotation: d["last_vault_rotation"].as_str().unwrap_or_default().to_string(),
+            ttl: d["ttl"].as_u64().unwrap_or(0),
+        })
+    }
+
+    /// ROTATE A STATIC ROLE NOW: OpenBao sets a new password at the database
+    /// (`POST <mount>/rotate-role/<role>`) and keeps it; the answer is the
+    /// role's state after it — `last_rotation` must have moved.
+    pub fn rotate_static(&self, r: &SecretRef) -> Result<(StaticRole, StaticRole)> {
+        let before = self.static_role(r)?;
+        let Target::Static { mount, role } = self.target(r)? else { unreachable!("checked by static_role") };
+        let what = format!("rotate {mount}/rotate-role/{role}");
+        let (status, bytes) = self.call("POST", &format!("{mount}/rotate-role/{role}"), Some("{}"))?;
+        if status >= 400 {
+            return Err(self.refused(status, &bytes, &what, Some(r)));
+        }
+        let after = self.static_role(r)?;
+        if after.last_rotation == before.last_rotation {
+            return Err(self.err(format!("{what}: OpenBao answered, but the role's last rotation is still {} — the password was not changed", before.last_rotation)));
+        }
+        Ok((before, after))
     }
 
     fn lease_term(&self, a: &Answer) -> LeaseTerm {
@@ -675,7 +742,7 @@ impl SecretBackend for BaoBackend {
     /// another writer came in between (check-and-set).
     async fn store(&self, r: &SecretRef, value: Secret, _ctx: &AccessContext) -> Result<()> {
         let Target::Kv { mount, path } = self.target(r)? else {
-            return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "store".into(), detail: "a dynamic credential is made by OpenBao, not stored".into() });
+            return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "store".into(), detail: "a database credential is made by OpenBao, not stored".into() });
         };
         let text = value.expose_str().ok_or_else(|| SafeError::Config { at: r.canonical(), why: "a KV value is text (UTF-8)".into() })?;
         if text.is_empty() {
@@ -723,7 +790,7 @@ impl SecretBackend for BaoBackend {
 
     async fn versions(&self, r: &SecretRef, _ctx: &AccessContext) -> Result<Vec<SecretVersion>> {
         let Target::Kv { mount, path } = self.target(r)? else {
-            return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "versions".into(), detail: "a dynamic credential has leases, not versions".into() });
+            return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "versions".into(), detail: "a database credential has leases or a current password, not versions".into() });
         };
         let what = format!("versions of {mount}/{path}");
         let (status, bytes) = self.call("GET", &format!("{mount}/metadata/{path}"), None)?;

@@ -1,0 +1,22 @@
+# safe's entry in THE LIVE SCHEDULE MAP (ao-wfen docs/md/schedules.md, "The
+# schedule map"): the pass of the lease tracker assigned to the schedule
+# safe-leases (specs/run/schedules/safe-leases.yaml, every five minutes).
+#
+# A SHIPPED SEED IS TAKEN SWITCHED OFF, once: the workflow engine copies it
+# into the estate's live map ($AO_DATA/wfen/schedule-maps/live.yaml) with
+# `enabled: false`, whatever stands here — no lease is renewed or revoked by
+# a schedule because safe was installed. THE GO IS THE OPERATOR'S, after one
+# pass run by hand came out as wanted:
+#
+#   aoex safe renew leases --dry-run true
+#   aoex safe renew leases
+#   aoex wfen schedule map enable safe.renew-leases@safe-leases --space live
+#
+# The moni check of the leases reads `aoex safe list leases --emit gauges`
+# (safe.leases.unrevoked > 0 is the alert). `rotate secret` of a static
+# role is assigned by the operator to safe-rotate-daily with its reference.
+assignments:
+- family: safe
+  command: renew leases
+  schedule: safe-leases
+  enabled: false

@@ -1,0 +1,14 @@
+# AO schedule — safe-rotate-daily
+#
+# A SCHEDULE SAYS WHEN, NOTHING ELSE. Shipped read-only beside safe's cards. What
+# it is for: `aoex safe rotate secret` of a static role of OpenBao's database
+# engine (`safe://<backend>/<database mount>/static-creds/<role>`) — a new
+# password set by OpenBao at the database every night, beside OpenBao's own
+# rotation period. The reference is the estate's: an operator assigns it
+# (`aoex wfen schedule map assign --family safe --command 'rotate secret'
+# --schedule safe-rotate-daily`, the reference as the assignment's
+# parameter); safe ships no assignment of it (docs/md/moves.md, "Rotation").
+name: safe-rotate-daily
+description: |-
+  Every day at 02:30
+calendar: 'daily 02:30'

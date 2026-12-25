@@ -527,6 +527,23 @@ fn vault_kv_mount(backends: &safe_core::config::Backends, id: &str) -> String {
         .unwrap_or_else(|| "secret".into())
 }
 
+/// A static role: `<mount>/static-creds/<role>` — read its password, rotate
+/// it (`<mount>/rotate-role/<role>`, the role read before and after).
+fn names_static(path: &str) -> bool {
+    path.split('/').nth(1) == Some("static-creds")
+}
+
+/// The paths a static role's reference uses in OpenBao, as the driver calls them.
+fn static_paths(op: Operation, path: &str) -> Vec<(String, &'static [&'static str])> {
+    let mut seg = path.splitn(3, '/');
+    let (mount, role) = (seg.next().unwrap_or_default(), seg.nth(1).unwrap_or("*"));
+    match op {
+        Operation::Get | Operation::Probe | Operation::Checkout => vec![(format!("{mount}/static-creds/{role}"), &["read"])],
+        Operation::Rotate => vec![(format!("{mount}/static-creds/{role}"), &["read"]), (format!("{mount}/rotate-role/{role}"), &["update"])],
+        _ => Vec::new(),
+    }
+}
+
 /// A dynamic credential: `<mount>/creds/<role>` (the driver's only other
 /// target of a mount beside KV version 2 and the key mounts).
 fn names_dynamic(path: &str) -> bool {
@@ -676,6 +693,15 @@ fn manifest_doc(env: &Env, only: Option<&str>) -> R<(Value, bool)> {
                             .entry(bao_path(&format!("{mount}/data/{}", path.trim_matches('/')))).or_default();
                         if !caps.contains(&"read") {
                             caps.push("read");
+                        }
+                    }
+                } else if kind == "bao" && names_static(path) {
+                    for (sp, needed) in ops.iter().flat_map(|o| static_paths(*o, path)) {
+                        let caps = bao.entry(backend.to_string()).or_default().entry(p.clone()).or_default().entry(bao_path(&sp)).or_default();
+                        for c in needed {
+                            if !caps.contains(c) {
+                                caps.push(c);
+                            }
                         }
                     }
                 } else if kind == "bao" && !names_dynamic(path) {
@@ -935,6 +961,8 @@ mod command_tests {
         assert_eq!(kv2_paths(Operation::Probe, "kv/ao/*"), vec![("kv/data/ao/*".to_string(), &["read"][..])]);
         assert_eq!(kv2_paths(Operation::List, "kv/ao"), vec![("kv/metadata/ao".to_string(), &["list", "read"][..])]);
         assert!(names_dynamic("database/creds/ao-ro") && !names_dynamic("kv/ao/creds"));
+        assert!(names_static("database/static-creds/ao-owner") && !names_static("database/creds/ao-ro"));
+        assert_eq!(static_paths(Operation::Rotate, "database/static-creds/ao-owner"), vec![("database/static-creds/ao-owner".to_string(), &["read"][..]), ("database/rotate-role/ao-owner".to_string(), &["update"][..])]);
         assert!(backend_matches("*", "bao") && backend_matches("ba*", "bao") && !backend_matches("x*", "bao") && backend_matches("bao", "bao"));
         let d = tempfile::tempdir().unwrap();
         let cfg = d.path().join("appl/config/safe");
