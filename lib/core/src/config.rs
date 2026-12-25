@@ -52,7 +52,7 @@ pub const KINDS: &[(&str, Status, &str)] = &[
     ("bao", Status::Built, "OpenBao (safe-drv-bao): KV v2 and dynamic database credentials over its HTTP API — token or AppRole login, namespaces, TLS against a named CA"),
     ("cyberark-ccp", Status::Planned("Phase 3: bank backends"), "CyberArk Central Credential Provider (safe-drv-cyberark-ccp)"),
     ("conjur", Status::Planned("Phase 3: bank backends"), "CyberArk Conjur / Secrets Manager (safe-drv-conjur)"),
-    ("kmip", Status::Planned("Phase 3: bank backends"), "KMIP key managers (safe-drv-kmip)"),
+    ("kmip", Status::Built, "KMIP key managers (safe-drv-kmip): the keys plane — key-encryption keys made in the key manager over mutual TLS, never leaving it"),
     ("pkcs11", Status::Built, "HSMs and tokens via PKCS#11 (safe-drv-pkcs11): the keys plane — key-encryption keys and signing keys made on the token, never leaving it"),
     ("azure", Status::Planned("later"), "Azure Key Vault (safe-drv-azure)"),
     ("aws", Status::Planned("later"), "AWS Secrets Manager and KMS (safe-drv-aws)"),

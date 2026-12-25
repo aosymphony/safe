@@ -4,7 +4,7 @@
 # AO's access policy and records every access.
 [workspace]
 resolver = "2"
-members = ["lib/core", "lib/policy", "lib/audit", "lib/drv-file", "lib/drv-prvd", "lib/drv-bao", "lib/lease", "lib/keys", "lib/envelope", "lib/drv-pkcs11", "cli"]
+members = ["lib/core", "lib/policy", "lib/audit", "lib/drv-file", "lib/drv-prvd", "lib/drv-bao", "lib/lease", "lib/keys", "lib/envelope", "lib/drv-pkcs11", "lib/drv-kmip", "cli"]
 
 [workspace.package]
 version = "1.0.0"
@@ -23,6 +23,7 @@ safe-lease = { path = "lib/lease" }
 safe-keys = { path = "lib/keys" }
 safe-envelope = { path = "lib/envelope" }
 safe-drv-pkcs11 = { path = "lib/drv-pkcs11" }
+safe-drv-kmip = { path = "lib/drv-kmip" }
 # the OpenBao driver's HTTP client: TLS on AO's provider (fndn-tls: aws-lc-rs,
 # hybrid post-quantum key exchange first), as op/usrm's OIDC client
 fndn-tls = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.74" }
