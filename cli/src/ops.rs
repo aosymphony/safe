@@ -13,7 +13,7 @@ use safe_core::config::{kind_status, Backends, Resolved, Status, KINDS};
 use safe_core::{AccessContext, AoPrincipal, Assurance, Channel, KeyCaps, Operation, SafeError, Secret, SecretBackend, SecretCaps, SecretRef};
 use safe_policy::Policy;
 
-use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, ScanCmd, SendCmd, SetCmd, ShowCmd, SignCmd, TestCmd, Top};
+use crate::{CheckCmd, Cli, CreateCmd, DecryptCmd, DeleteCmd, EncryptCmd, EndCmd, ListCmd, MoveCmd, RenderCmd, RenewCmd, ResolveCmd, RevokeCmd, RotateCmd, ScanCmd, SendCmd, SetCmd, ShowCmd, SignCmd, TestCmd, Top};
 
 pub(crate) type R<T> = Result<T, SafeError>;
 
@@ -174,6 +174,9 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Sign { cmd: SignCmd::File { file, key, out, reason, dry_run } } => crate::envelope::sign_file(&env, &file, &key, out.as_deref(), &reason, dry_run || command_spec::dry_run::latched()),
         Top::Encrypt { cmd: EncryptCmd::File { file, key, out, reason, dry_run } } => crate::envelope::encrypt_file(&env, &file, &key, out.as_deref(), &reason, dry_run || command_spec::dry_run::latched()),
         Top::Decrypt { cmd: DecryptCmd::File { file, out, reason, dry_run } } => crate::envelope::decrypt_file(&env, &file, &out, &reason, dry_run || command_spec::dry_run::latched()),
+        Top::Delete { cmd: DeleteCmd::Key { key, version, approval, reason, ticket, dry_run } } => {
+            crate::keys::delete_key(&env, version, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() })
+        }
         Top::Show { cmd: ShowCmd::Key { key, json } } => crate::keys::show_key(&env, &key, json),
         Top::End { cmd: EndCmd::Key { key, forget_missing, approval, reason, ticket, dry_run } } => {
             crate::keys::end_key(&env, forget_missing, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() })

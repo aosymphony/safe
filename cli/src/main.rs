@@ -130,6 +130,12 @@ pub enum Top {
         #[command(subcommand)]
         cmd: CreateCmd,
     },
+    /// Delete: key — the old versions of a key-encryption key destroyed for
+    /// good (crypto-shredding).
+    Delete {
+        #[command(subcommand)]
+        cmd: DeleteCmd,
+    },
     /// End: key — the old versions of a rotated key whose overlap is over.
     End {
         #[command(subcommand)]
@@ -616,6 +622,50 @@ pub enum DecryptCmd {
         reason: String,
         /// true = a DRY RUN: the policy and the key's version checked;
         /// nothing opened, nothing written.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DeleteCmd {
+    /// Destroy the old versions of a key for good: crypto-shredding.
+    ///
+    /// The versions of a key-encryption key up to `--version` are destroyed
+    /// in its backend (OpenBao's transit trim, a token's objects): every
+    /// data key wrapped under them, and so every file it encrypted, can
+    /// never be read again — the end of a retention. Only versions that
+    /// were ended first (`end key`) and never the newest. Needs a ticket,
+    /// AO's policy for `destroy` (a rule may ask for assurance aal3), four
+    /// eyes on a production backend, and no standing legal hold
+    /// (`legal-holds.json` of a chain) over a file of this node that loses
+    /// its data; a key under `legal-hold/` is never shredded. The files that
+    /// become unreadable are listed in the audit. Signing keys are refused.
+    /// Exit 0, 1 the backend refused or a version still unwraps, 2 usage,
+    /// 3 refused (policy, ticket, four eyes, legal hold).
+    #[command(name = "key")]
+    Key {
+        /// The key's reference.
+        #[arg(long = "key", value_name = "KEY_REFERENCE")]
+        key: String,
+        /// The newest version to destroy (every older one goes with it).
+        #[arg(long = "version", value_name = "VERSION")]
+        version: u32,
+        /// The approval of exactly this change by another account (`aoex usrm
+        /// request approval --for …` — the dry run prints the line); empty =
+        /// none. Used once.
+        #[arg(long = "changes-approval", value_name = "CHANGES_APPROVAL", default_value = "")]
+        approval: String,
+        /// Why — recorded in the audit; empty = no reason recorded.
+        #[arg(long, value_name = "REASON", default_value = "")]
+        reason: String,
+        /// The change reference. A must.
+        #[arg(long)]
+        ticket: Option<String>,
+        /// true = a DRY RUN: the versions that would go, the files that would
+        /// become unreadable, the legal-hold check and the four eyes it
+        /// needs; nothing destroyed.
         #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         dry_run: bool,

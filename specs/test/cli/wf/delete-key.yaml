@@ -1,0 +1,74 @@
+# AO workflow — scenario: delete-key
+#
+# CRYPTO-SHREDDING through the command line, against the stand-in OpenBao of
+# specs/example/fixtures/openbao-stand-in.py on the loopback (the same
+# against a real OpenBao: the scenario openbao-keys-live). A file is
+# encrypted under version 1 of a key-encryption key in a chain directory,
+# the key rotated and version 1 ended by the backend's owner (the file's
+# data key is left under it). delete key is refused without a ticket, for
+# the newest version, for a version that still unwraps, on a production
+# backend without four eyes, for a key under legal-hold/, and while a
+# standing legal hold (the chain's legal-holds.json) covers the file that
+# would become unreadable; the dry run names that file. The hold released,
+# version 1 is destroyed: the file can never be opened again, the audit
+# names it, a second delete has nothing to do.
+name: delete-key
+description: |-
+  Scenario: delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused; the dry run naming the file that becomes unreadable; the destruction and the unreadable file.
+runner: shell
+kinds: [cli, failure]
+variables:
+  WORK: ''   # the scratch for captures. Required.
+  REPO: ''   # this checkout (the stand-in lies in it). The case runner exports it.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+tier: journey-fake
+tasks:
+- name: a-scratch-estate-a-chain-and-the-stand-in
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; test -n "${AO_RUN_ID}";
+    command -v python3 >/dev/null || { echo "no python3 — the stand-in OpenBao cannot run — SKIP"; exit 77; };
+    mkdir -p "${WORK}/bao" "${WORK}/chain" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/safe";
+    ( umask 077; python3 -c 'import secrets; print("tok-" + secrets.token_hex(16))' > "${WORK}/bao/token" );
+    { setsid python3 "${REPO}/specs/example/fixtures/openbao-stand-in.py" serve "${WORK}/bao" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/bao/url" && break; sleep 0.2; done; test -s "${WORK}/bao/url";
+    printf '%s\n' 'backends:' '  bao:' '    kind: bao' "    address: $(cat "${WORK}/bao/url")" "    token_file: ${WORK}/bao/token" '  lab:' '    kind: bao' '    production: false' "    address: $(cat "${WORK}/bao/url")" "    token_file: ${WORK}/bao/token" > "${AO_HOME}/config/safe/backends.yaml";
+    printf '%s\n' 'policy:' '  - refs: "safe://*/kek/*"' '    operations: [create-key, rotate, list, generate-dek, unwrap, destroy]' > "${AO_HOME}/config/safe/policy.yaml";
+    echo 'the records of 2016' > "${WORK}/chain/records";
+    printf '%s\n' 'import json, pathlib, sys, urllib.request' 'bao = pathlib.Path(sys.argv[1])' 'ask = urllib.request.Request((bao / "url").read_text().strip() + "/v1/kek/acme/keys/r10y/config", json.dumps({"min_decryption_version": int(sys.argv[2])}).encode(), {"X-Vault-Token": (bao / "token").read_text().strip()}, method="POST")' 'urllib.request.urlopen(ask)' > "${WORK}/owner-ends.py"
+- name: encrypt-rotate-and-the-owner-ends-version-1
+  depends_on: [a-scratch-estate-a-chain-and-the-stand-in]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; K=safe://lab/kek/acme/r10y;
+    aoex safe create key --key $K > /dev/null;
+    aoex safe encrypt file --file "${WORK}/chain/records" --key $K | grep -q 'version 1'; test -s "${WORK}/chain/records.enc.key";
+    aoex safe rotate key --key $K --overlap-seconds 1 > /dev/null;
+    python3 "${WORK}/owner-ends.py" "${WORK}/bao" 2;
+    aoex safe show key --key $K | grep -q 'version 2 .*in use'
+- name: what-is-refused
+  depends_on: [encrypt-rotate-and-the-owner-ends-version-1]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; K=safe://lab/kek/acme/r10y;
+    kept() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["keys"]["kek/acme/r10y"]["oldest_kept"])' "${WORK}/bao/state.json"; };
+    rc=0; aoex safe delete key --key $K --version 1 2> "${WORK}/noticket.err" || rc=$?; test "$rc" -eq 3; grep -q -- '--ticket' "${WORK}/noticket.err";
+    rc=0; aoex safe delete key --key $K --version 2 --ticket CHG-9 2> "${WORK}/newest.err" || rc=$?; test "$rc" -eq 1; grep -q 'is the newest' "${WORK}/newest.err";
+    rc=0; aoex safe delete key --key safe://bao/kek/acme/r10y --version 1 --ticket CHG-9 2> "${WORK}/eyes.err" || rc=$?; test "$rc" -eq 3; grep -q 'four eyes' "${WORK}/eyes.err";
+    rc=0; aoex safe delete key --key safe://lab/kek/acme/legal-hold/r10y --version 1 --ticket CHG-9 2> "${WORK}/lhkey.err" || rc=$?; test "$rc" -eq 3; grep -q 'legal-hold key' "${WORK}/lhkey.err";
+    printf '%s\n' '{"holds": [{"id": "hold-1", "case_id": "C-17", "reason": "litigation", "placed_by": "anna", "placed_at": "2026-12-01T00:00:00Z"}]}' > "${WORK}/chain/legal-holds.json";
+    rc=0; aoex safe delete key --key $K --version 1 --ticket CHG-9 2> "${WORK}/held.err" || rc=$?; test "$rc" -eq 3; grep -q 'under legal hold' "${WORK}/held.err"; grep -q 'hold-1 (case C-17' "${WORK}/held.err"; test "$(kept)" = 1
+- name: the-hold-released-version-1-is-shredded
+  depends_on: [what-is-refused]
+  command: >-
+    set -e; unset AO_SAFE_CONFIG_DIR; K=safe://lab/kek/acme/r10y;
+    kept() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["keys"]["kek/acme/r10y"]["oldest_kept"])' "${WORK}/bao/state.json"; };
+    printf '%s\n' '{"holds": [{"id": "hold-1", "case_id": "C-17", "reason": "litigation", "placed_by": "anna", "placed_at": "2026-12-01T00:00:00Z", "released_by": "ben", "released_at": "2026-12-20T00:00:00Z"}]}' > "${WORK}/chain/legal-holds.json";
+    aoex safe delete key --key $K --version 1 --ticket CHG-9 --dry-run true > "${WORK}/dry.txt"; grep -q 'DRY RUN: nothing changed' "${WORK}/dry.txt"; grep -q "unreadable 1 file(s): ${WORK}/chain/records.enc.key" "${WORK}/dry.txt"; test "$(kept)" = 1;
+    aoex safe delete key --key $K --version 1 --ticket CHG-9 --reason 'retention of 2016 over' > "${WORK}/done.txt"; grep -q 'versions 1–1: destroyed for good' "${WORK}/done.txt"; test "$(kept)" = 2;
+    rm -f "${WORK}/opened"; rc=0; aoex safe decrypt file --file "${WORK}/chain/records.enc" --out "${WORK}/opened" 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; test ! -e "${WORK}/opened";
+    aoex safe delete key --key $K --version 1 --ticket CHG-9 | grep -q 'destroyed already';
+    aoex safe list events --pattern "$K" --output json > "${WORK}/events.json"; grep -q 'destroyed' "${WORK}/events.json"; grep -q 'records.enc.key' "${WORK}/events.json"; grep -q 'CHG-9' "${WORK}/events.json";
+    kill "$(cat "${WORK}/bao/pid")"
