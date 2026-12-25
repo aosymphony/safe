@@ -13,21 +13,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 23 cases in 23 scenario files |
-| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 10 |
-| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 8 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 25 cases in 25 scenario files |
+| CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 11 |
+| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 9 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 158 |
-| integration tests | `#[test]` in the crates' `tests/` | 26 |
+| unit tests | `#[test]` in the crates' `src/` | 178 |
+| integration tests | `#[test]` in the crates' `tests/` | 31 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 58 | 22 | 0 |
+| `aoex-safe` | 64 | 27 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 31 | 0 | 0 |
-| `safe-drv-bao` | 12 | 1 | 0 |
+| `safe-drv-bao` | 26 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-kmip` | 5 | 1 | 0 |
 | `safe-drv-pkcs11` | 3 | 1 | 0 |
@@ -39,7 +39,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-29 commands; 26 have every test kind their class requires.
+30 commands; 27 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -50,6 +50,21 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check access` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
 | `check access` | unit | `aoex-safe` `check_access_answers_by_the_rule_and_records_nothing` | test | check access answers by the rule and records nothing |
 | `check access` | integration | `aoex-safe` `check_access_answers_the_policy_question` | test | check access answers the policy question |
+| `check store` | cli | `store-posture` | asserted | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
+| `check store` | unit | `aoex-safe` `the_settings_come_from_the_environment_then_the_file_then_the_catalogue` | test | the settings come from the environment then the file then the catalogue |
+| `check store` | unit | `aoex-safe` `the_commands_messages_stand_in_the_catalogue_with_the_texts_it_prints` | test | the commands messages stand in the catalogue with the texts it prints |
+| `check store` | unit | `aoex-safe` `a_setting_that_is_no_time_or_no_word_is_refused_with_its_key` | test | a setting that is no time or no word is refused with its key |
+| `check store` | unit | `aoex-safe` `the_readers_document_holds_findings_in_secms_fields_and_names_what_was_read_whole` | test | the readers document holds findings in secms fields and names what was read whole |
+| `check store` | unit | `aoex-safe` `nothing_answered_is_the_state_unknown_never_an_empty_list_of_findings` | test | nothing answered is the state unknown never an empty list of findings |
+| `check store` | unit | `aoex-safe` `the_text_names_every_check_its_fix_and_the_counts_and_the_exit_code_follows` | test | the text names every check its fix and the counts and the exit code follows |
+| `check store` | unit | 14 more in `safe-drv-bao` | test | |
+| `check store` | integration | `aoex-safe` `a_badly_kept_store_is_findings_with_their_fixes_and_no_value_is_opened` | test | a badly kept store is findings with their fixes and no value is opened |
+| `check store` | integration | `aoex-safe` `the_readers_document_and_the_json_name_the_same_findings` | test | the readers document and the json name the same findings |
+| `check store` | integration | `aoex-safe` `what_openbao_refuses_to_the_login_is_unknown_with_the_reason_never_fine` | test | what openbao refuses to the login is unknown with the reason never fine |
+| `check store` | integration | `aoex-safe` `aos_policy_gates_the_reading_and_usage_errors_are_named` | test | aos policy gates the reading and usage errors are named |
+| `check store` | integration | `aoex-safe` `an_approle_login_made_for_the_reading_is_ended_and_a_sealed_store_answers_nothing` | test | an approle login made for the reading is ended and a sealed store answers nothing |
+| `check store` | failure | `store-posture` | asserted | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
+| `check store` | cli, integration | `openbao-posture-live` | live-unverified | check store end to end against a real OpenBao in a container — the findings of a store after its initialisation, the ages from metadata only, a least-privilege login unknown with the reason, the root token revoked and t… |
 | `create key` | cli | `delete-key` | exit | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `create key` | cli | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `create key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
@@ -62,6 +77,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `create key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `create key` | failure | `send-events` | exit | send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused unde… |
 | `create key` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
+| `create key` | integration | `cert:sign-through-safe` | live-unverified | a certificate request signed with a key that never leaves OpenBao's transit engine, through aoex safe, and the certificate issued and renewed by OpenBao's PKI, live in podman |
 | `decrypt file` | cli | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `decrypt file` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `decrypt file` | unit | `aoex-safe` `what_the_policy_refuses_writes_nothing_and_is_recorded` | test | what the policy refuses writes nothing and is recorded |
@@ -81,10 +97,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `encrypt file` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
+| `end key` | cli | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `end key` | unit | `safe-keys` `old_and_new_unwrap_in_the_overlap_and_the_old_one_ends_after_it` | test | old and new unwrap in the overlap and the old one ends after it |
 | `end key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
 | `end key` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
+| `end key` | failure | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
 | `info` | unit | `aoex-safe` `the_title_and_class_come_from_repo_conf` | test | the title and class come from repo conf |
@@ -94,6 +112,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list events` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list events` | cli | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
+| `list events` | cli | `store-posture` | asserted | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `list events` | unit | `aoex-safe` `list_events_reads_the_audit_chain_and_reports_a_break` | test | list events reads the audit chain and reports a break |
 | `list events` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `list events` | integration | `aoex-safe` `a_broken_audit_chain_is_reported` | test | a broken audit chain is reported |
@@ -102,6 +121,9 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list events` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list events` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
+| `list events` | failure | `store-posture` | asserted | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
+| `list events` | cli, integration, failure | `cert:acme-account-key` | live-unverified | the ACME account key in OpenBao through safe, live against Pebble — made there at the first order, never in a file |
+| `list events` | cli, integration | `cert:sign-through-safe` | live-unverified | a certificate request signed with a key that never leaves OpenBao's transit engine, through aoex safe, and the certificate issued and renewed by OpenBao's PKI, live in podman |
 | `list leases` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `list leases` | unit | `aoex-safe` `list_leases_shows_the_ledger_and_exits_1_on_a_lease_left_unrevoked` | test | list leases shows the ledger and exits 1 on a lease left unrevoked |
 | `list leases` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
@@ -125,6 +147,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `move secrets` | unit | `aoex-safe` `move_secrets_plans_what_a_consumer_reads_and_holds_the_rest_with_its_follow_up` | test | move secrets plans what a consumer reads and holds the rest with its follow up |
 | `move secrets` | unit | `aoex-safe` `move_secrets_holds_even_a_movable_kind_its_consumer_cannot_read_from_the_store` | test | move secrets holds even a movable kind its consumer cannot read from the store |
 | `move secrets` | unit | `aoex-safe` `move_secrets_rewrites_a_line_only_as_planned_and_keeps_the_mode` | test | move secrets rewrites a line only as planned and keeps the mode |
+| `move secrets` | integration | `secm:findings` (findings) | exit | secm collect node + list findings + show finding — sudo NOPASSWD ALL (high) and a port opened with nothing listening (low) with the note that no AO command fixes them |
 | `move secrets` | integration | `aoex-safe` `file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_a_value_shown` | test | file secrets move into the store are verified removed and moved back without a value shown |
 | `move secrets` | integration | `aoex-safe` `a_move_the_policy_refuses_changes_nothing` | test | a move the policy refuses changes nothing |
 | `move secrets` | integration | `aoex-safe` `another_value_in_the_store_is_not_overwritten_unless_replace_says_so` | test | another value in the store is not overwritten unless replace says so |
@@ -148,6 +171,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `resolve ref` | unit | `aoex-safe` `resolve_ref_gives_by_the_policy_and_audits_every_access` | test | resolve ref gives by the policy and audits every access |
 | `resolve ref` | integration | `aoex-safe` `resolve_ref_without_its_family_is_refused` | test | resolve ref without its family is refused |
 | `resolve ref` | integration | `aoex-safe` `resolve_ref_hands_the_value_to_its_consumer_by_policy_and_audit` | test | resolve ref hands the value to its consumer by policy and audit |
+| `resolve ref` | integration | `cert:acme-cloudns` | live-unverified | the ClouDNS dns-01 driver live against Pebble with its own DNS — secrets by safe:// reference, rate limit waited out, an add without an id, is-updated asked |
 | `revoke lease` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `revoke lease` | unit | `aoex-safe` `revoke_lease_names_its_leases_checks_the_policy_and_dry_runs` | test | revoke lease names its leases checks the policy and dry runs |
 | `revoke lease` | integration | `aoex-safe` `a_lease_lives_with_its_consumer_alert_and_revocation` | test | a lease lives with its consumer alert and revocation |
@@ -161,6 +185,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `rotate key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `rotate key` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
 | `rotate key` | cli | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
+| `rotate key` | cli | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `rotate key` | unit | `aoex-safe` `a_change_is_named_by_its_sorted_facts_and_a_backend_is_production_unless_it_says_no` | test | a change is named by its sorted facts and a backend is production unless it says no |
 | `rotate key` | unit | `safe-core` `the_keys_plane_rotates_rewraps_and_shreds_through_dyn` | test | the keys plane rotates rewraps and shreds through dyn |
 | `rotate key` | unit | `safe-keys` `old_and_new_unwrap_in_the_overlap_and_the_old_one_ends_after_it` | test | old and new unwrap in the overlap and the old one ends after it |
@@ -170,11 +195,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `rotate key` | failure | `encrypt-file` | exit | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `rotate key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `rotate key` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
+| `rotate key` | failure | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `rotate secret` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
+| `rotate secret` | cli | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `rotate secret` | unit | `aoex-safe` `a_static_role_is_named_by_its_static_creds_path` | test | a static role is named by its static creds path |
 | `rotate secret` | unit | `aoex-safe` `a_new_key_is_32_random_bytes_in_the_form_its_consumer_reads` | test | a new key is 32 random bytes in the form its consumer reads |
 | `rotate secret` | integration | `aoex-safe` `a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one` | test | a moved session key is rotated and its consumer loads the new one |
 | `rotate secret` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
+| `rotate secret` | failure | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `scan secrets` | cli | `scan-secrets` | asserted | scan secrets over a configuration tree — a literal password found (file, line, rule, length |
 | `scan secrets` | unit | `aoex-safe` `the_gate_self_test_holds` | test | the gate self test holds |
 | `scan secrets` | unit | `aoex-safe` `a_finding_names_file_line_rule_key_and_length_never_the_value` | test | a finding names file line rule key and length never the value |
@@ -188,7 +216,9 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set policy` | — | — | — | excluded by the test plan |
 | `set secret` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
 | `set secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `set secret` | cli | `wfen:safe-references` (safe-references) | asserted | a safe:// credential and safe:// entries of a step's env are resolved through safe (policy, audit) — the value in the step, the reference everywhere else |
 | `set secret` | unit | `aoex-safe` `set_secret_dry_runs_store_nothing_and_a_vault_takes_no_value` | test | set secret dry runs store nothing and a vault takes no value |
+| `set secret` | integration | `wfen:safe-references` (safe-references) | asserted | a safe:// credential and safe:// entries of a step's env are resolved through safe (policy, audit) — the value in the step, the reference everywhere else |
 | `set secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `set secret` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `set secret` | integration | `aoex-safe` `refusals_carry_the_fleet_exit_codes` | test | refusals carry the fleet exit codes |
@@ -207,6 +237,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `show key` | failure | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `show key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `show key` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
+| `show key` | cli, integration | `cert:sign-through-safe` | live-unverified | a certificate request signed with a key that never leaves OpenBao's transit engine, through aoex safe, and the certificate issued and renewed by OpenBao's PKI, live in podman |
 | `show secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `show secret` | unit | `aoex-safe` `show_secret_needs_a_rule_and_a_versioned_store` | test | show secret needs a rule and a versioned store |
 | `show secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
