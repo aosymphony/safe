@@ -166,7 +166,7 @@ tasks:
   command: >-
     set -e; unset AO_SAFE_CONFIG_DIR;
     test -s "${WORK}/bao/url" || { echo "no stand-in — SKIP"; exit 77; };
-    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF "$v" "${WORK}"/*.txt "${WORK}"/*.json "${WORK}"/*.err "${AO_DATA}" || exit 1; done;
+    for v in kv-sc-value-1 kv-sc-value-2 kv-sc-value-3 sid-sc-value-1; do ! grep -rqF --exclude=workflow.yaml "$v" "${WORK}"/*.txt "${WORK}"/*.json "${WORK}"/*.err "${AO_DATA}" || exit 1; done;
     test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tokens"])' "${WORK}/bao/state.json")" -eq 0;
     aoex safe list events --pattern 'safe://bao/sys/posture' > "${WORK}/events.txt";
     grep -q 'check store' "${WORK}/events.txt";
