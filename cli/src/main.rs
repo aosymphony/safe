@@ -25,6 +25,7 @@
 
 mod about;
 mod eyes;
+mod forward;
 mod inventory;
 mod envelope;
 mod keys;
@@ -148,6 +149,12 @@ pub enum Top {
     Sign {
         #[command(subcommand)]
         cmd: SignCmd,
+    },
+    /// Send: events — the audit, hash chain and all, to a SIEM: syslog,
+    /// an HTTP endpoint or an OpenTelemetry collector (OTLP logs).
+    Send {
+        #[command(subcommand)]
+        cmd: SendCmd,
     },
     /// Move: secrets — AO's file secrets into the estate's secret store
     /// (OpenBao), the configuration naming each rewritten to the reference.
@@ -400,6 +407,73 @@ fn key_algorithm() -> clap::builder::PossibleValuesParser {
         })
         .collect::<Vec<_>>()
         .into()
+}
+
+#[derive(Subcommand)]
+pub enum SendCmd {
+    /// Send the audit to a SIEM: the lines not forwarded yet, each with
+    /// its place in the hash chain.
+    ///
+    /// The receiver (`--target`): `syslog+udp://HOST:PORT` or
+    /// `syslog+tcp://HOST:PORT` (RFC 5424, facility authpriv, one message
+    /// per event, its MSG the event's JSON; TCP with octet counting),
+    /// `http://` or `https://…` (one JSON document per batch: the events,
+    /// the first and last line, the chain's head after them, whether the
+    /// chain held), `otlp+http://HOST:PORT` or `otlp+https://…` (OTLP/HTTP
+    /// logs as JSON to `/v1/logs` — obsv's collector). Every event carries
+    /// its line number, the link of the line before (`prev`) and its own
+    /// link, so a receiver sees a removed or rewritten line; a line whose
+    /// chain is broken is forwarded, marked `chain_break` (exit 1).
+    ///
+    /// A cursor per receiver (`$AO_DATA/state/safe/forward/<name>.json`)
+    /// keeps the last line forwarded and its link: the next forward starts
+    /// after it, once it found that line unchanged — a rewritten or cut
+    /// audit is refused (exit 1) until `--from-start`. Run it on a schedule
+    /// (its card, `send events`) to stream the audit. Never a value: the
+    /// audit holds none. Exit 0 forwarded (or nothing new), 1 the receiver
+    /// failed, the chain is broken or the audit changed under the cursor,
+    /// 2 usage.
+    Events {
+        /// The receiver: syslog+udp://HOST:PORT · syslog+tcp://HOST:PORT ·
+        /// http(s)://HOST[:PORT]/PATH · otlp+http(s)://HOST:PORT[/PATH]
+        /// (default path /v1/logs).
+        #[arg(long = "target", value_name = "TARGET")]
+        target: String,
+        /// The cursor's name (letters, digits, - _ .; empty = made from the
+        /// receiver's scheme, host and port).
+        #[arg(long = "name", value_name = "NAME", default_value = "")]
+        name: String,
+        /// true = forward the whole audit again from its first line (a
+        /// new receiver, or an audit the cursor no longer matches).
+        #[arg(long = "from-start", value_name = "FROM_START", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        from_start: bool,
+        /// Events per message to an HTTP or OTLP receiver (1–5000).
+        #[arg(long = "batch", value_name = "BATCH", default_value_t = 200)]
+        batch: usize,
+        /// A file holding the receiver's token (an HTTP or OTLP header
+        /// `Authorization: Bearer <token>`, or the file's text as the
+        /// header's value when it holds a space: `Splunk <token>`); empty =
+        /// none.
+        #[arg(long = "token-file", value_name = "TOKEN_FILE", default_value = "")]
+        token_file: String,
+        /// The CA that signed an https receiver's certificate (PEM); empty =
+        /// the public roots.
+        #[arg(long = "ca-file", value_name = "CA_FILE", default_value = "")]
+        ca_file: String,
+        /// Seconds to wait for the receiver.
+        #[arg(long = "timeout-seconds", value_name = "SECONDS", default_value_t = 10)]
+        timeout_seconds: u64,
+        /// true = a DRY RUN: the receiver, the cursor, the lines that would
+        /// be forwarded and the chain's state; nothing sent, the cursor not
+        /// moved.
+        #[arg(long = "dry-run", value_name = "DRY_RUN", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        dry_run: bool,
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]

@@ -19,8 +19,11 @@
 //!    wfen writes for every decision and operator action — so a run's
 //!    audit names the secrets its steps used.
 //!
-//! The SIEM reads both files (Wazuh agent on each node, as for the login
-//! audit and the run journal).
+//! A SIEM reads both files (Wazuh agent on each node, as for the login
+//! audit and the run journal), or takes the family's audit forwarded
+//! ([`forward`]: syslog, HTTP, OTLP logs — `aoex safe send events`).
+
+pub mod forward;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
