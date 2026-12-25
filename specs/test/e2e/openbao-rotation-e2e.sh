@@ -70,9 +70,12 @@ api POST database/roles/ao-ro $R --data '{"db_name":"pg","default_ttl":"60s","cr
 login "$D/keys/owner-first" && fail "OpenBao took the static role, the first password should be gone"
 ok "the owner's setup: PostgreSQL with the account ao_owner, the static role ao-owner (OpenBao set its password at once: the first one is refused)"
 
-export AO_HOME="$D/estate/appl" AO_DATA="$D/estate/data" HOME="$D/estate/home"
+export AO_HOME="$D/estate/appl" AO_DATA="$D/estate/data"
+# HOME is the estate's for aoex only: podman keeps its containers under the real one
+SAFE_BIN="$SAFE"; SAFE="$D/estate/aoex-safe"; mkdir -p "$D/estate"
+printf '#!/bin/sh\nHOME="%s" exec "%s" "$@"\n' "$D/estate/home" "$SAFE_BIN" > "$SAFE"; chmod 700 "$SAFE"
 unset AO_SAFE_CONFIG_DIR AO_RUN_ID AO_DRY_RUN AO_TENANT AO_CONNECTIONS_DIR
-mkdir -p "$AO_HOME/config/safe" "$AO_DATA" "$HOME"
+mkdir -p "$AO_HOME/config/safe" "$AO_DATA" "$D/estate/home"
 cat > "$AO_HOME/config/safe/policy.yaml" <<'YAML'
 policy:
   - refs: "safe://bao/database/static-creds/ao-owner"

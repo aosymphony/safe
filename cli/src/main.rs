@@ -728,12 +728,20 @@ pub enum RenderCmd {
     /// setup the backend's owners create (manifest mode, the default for
     /// banks). For an OpenBao / Vault backend (kinds bao, vault-kv) also
     /// the policy paths with their capabilities, one policy per principal.
-    /// YAML, for the customer's team.
+    /// YAML, for the customer's team. `--format tofu`: the OpenBao policies
+    /// as OpenTofu resources instead (`vault_policy` of the vault provider,
+    /// one provider per OpenBao backend with its address and namespace) —
+    /// `tofu plan` and `tofu apply` with the backend owner's token; AO
+    /// applies nothing.
     #[command(name = "manifest")]
     Manifest {
         /// One backend id (default: every backend the policy names).
         #[arg(long)]
         backend: Option<String>,
+        /// manifest (YAML or JSON, the default) | tofu (OpenTofu HCL of the
+        /// OpenBao policies)
+        #[arg(long = "format", value_name = "FORMAT", default_value = "manifest", value_parser = ["manifest", "tofu"])]
+        format: String,
         /// text (YAML) | json
         #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,

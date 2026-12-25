@@ -162,7 +162,13 @@ pub fn run(cli: Cli) -> R<u8> {
         }
         Top::Renew { cmd: RenewCmd::Leases { before_seconds, revoke_ended, dry_run, json } } => crate::leases::renew_leases(&env, before_seconds, revoke_ended, dry_run || command_spec::dry_run::latched(), json),
         Top::Revoke { cmd: RevokeCmd::Lease { lease, job_id, ended, reason, dry_run } } => crate::leases::revoke_lease(&env, lease.as_deref(), job_id.as_deref(), ended, &reason, dry_run || command_spec::dry_run::latched()),
-        Top::Render { cmd: RenderCmd::Manifest { backend, json } } => render_manifest(&env, backend.as_deref(), json),
+        Top::Render { cmd: RenderCmd::Manifest { backend, format, json } } => {
+            if format == "tofu" {
+                render_tofu(&env, backend.as_deref())
+            } else {
+                render_manifest(&env, backend.as_deref(), json)
+            }
+        }
         Top::Set { cmd: SetCmd::Secret { reference, reason, dry_run } } => set_secret(&env, &reference, &reason, dry_run || command_spec::dry_run::latched()),
         Top::Rotate { cmd: RotateCmd::Secret { reference, via, grace_seconds, home, data, verify, reason, ticket, dry_run, json } } => crate::rotate::rotate_secret(
             &env,
@@ -635,6 +641,87 @@ fn render_manifest(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
     Ok(0)
 }
 
+/// An OpenTofu identifier: letters, digits and `_`.
+fn tofu_id(s: &str) -> String {
+    let id: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    if id.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("_{id}")
+    } else {
+        id
+    }
+}
+
+/// A string as an HCL literal (escapes, no interpolation).
+fn hcl_str(s: &str) -> String {
+    let mut out = String::from("\"");
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            // `${` and `%{` would start a template: doubled, they are text
+            '$' | '%' if it.peek() == Some(&'{') => {
+                out.push(c);
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// THE OPENBAO POLICIES AS OPENTOFU: one `vault` provider per OpenBao
+/// backend (its address, CA file and namespace; the token is the owner's,
+/// from the environment: VAULT_TOKEN), one `vault_policy` per principal —
+/// the policy text exactly as the manifest renders it.
+pub(crate) fn tofu_text(env: &Env, doc: &Value) -> R<String> {
+    let backends = env.backends()?;
+    let mut out = String::from("# What AO needs inside each OpenBao backend, from AO's policy (aoex safe render manifest --format tofu).\n# Applied by the backend's owners with their own token (VAULT_TOKEN): tofu init && tofu plan && tofu apply.\n# OpenBao speaks the API of HashiCorp Vault: the provider is the vault provider of the OpenTofu registry.\n\nterraform {\n  required_providers {\n    vault = {\n      source  = \"hashicorp/vault\"\n      version = \">= 4.0.0\"\n    }\n  }\n}\n");
+    let empty = serde_json::Map::new();
+    for (backend, b) in doc["manifest"]["backends"].as_object().unwrap_or(&empty) {
+        let Some(pols) = b["openbao_policies"].as_object() else { continue };
+        let alias = tofu_id(backend);
+        let cfg = backends.resolve(backend).ok().and_then(|r| r.config);
+        let setting = |k: &str| cfg.as_ref().and_then(|c| c.setting(k)).map(str::to_string);
+        out.push_str(&format!("\nprovider \"vault\" {{\n  alias   = {}\n", hcl_str(&alias)));
+        out.push_str(&format!("  address = {}\n", hcl_str(&setting("address").unwrap_or_else(|| format!("https://{backend}.invalid:8200")))));
+        if let Some(ca) = setting("ca_file") {
+            out.push_str(&format!("  ca_cert_file = {}\n", hcl_str(&ca)));
+        }
+        if let Some(ns) = setting("namespace") {
+            out.push_str(&format!("  namespace = {}\n", hcl_str(ns.trim_matches('/'))));
+        }
+        out.push_str("  skip_child_token = true\n}\n");
+        for (name, p) in pols {
+            let text: String = p["paths"].as_array().map(|a| a.iter().map(|x| format!("path \"{}\" {{ capabilities = {} }}\n", x["path"].as_str().unwrap_or_default(), serde_json::to_string(&x["capabilities"]).unwrap_or_default())).collect()).unwrap_or_default();
+            out.push_str(&format!(
+                "\n# for {}\nresource \"vault_policy\" {} {{\n  provider = vault.{alias}\n  name     = {}\n  policy   = {}\n}}\n",
+                p["principal"].as_str().unwrap_or("*"),
+                hcl_str(&format!("{alias}__{}", tofu_id(name))),
+                hcl_str(name),
+                hcl_str(&text)
+            ));
+        }
+    }
+    Ok(out)
+}
+
+fn render_tofu(env: &Env, only: Option<&str>) -> R<u8> {
+    let (doc, empty) = manifest_doc(env, only)?;
+    if empty {
+        eprintln!("aoex safe: the policy names no reference{} — nothing to render", only.map(|o| format!(" of backend {o}")).unwrap_or_default());
+        return Ok(0);
+    }
+    let text = tofu_text(env, &doc)?;
+    if !text.contains("resource \"vault_policy\"") {
+        eprintln!("aoex safe: no OpenBao backend among those the policy names — OpenTofu renders the policies of OpenBao backends (kind bao)");
+    }
+    print!("{text}");
+    Ok(0)
+}
+
 /// The manifest as a document, and whether the policy named no reference.
 fn manifest_doc(env: &Env, only: Option<&str>) -> R<(Value, bool)> {
     let policy = env.policy()?;
@@ -952,6 +1039,20 @@ mod command_tests {
     }
 
     // tests: render manifest
+    #[test]
+    fn render_manifest_as_opentofu_names_one_provider_and_one_policy_per_principal() {
+        // tests: render manifest
+        assert_eq!(hcl_str("a\"b\\c\n${x} %{y} $5"), r#""a\"b\\c\n$${x} %%{y} $5""#);
+        assert_eq!((tofu_id("bao-prod"), tofu_id("9x")), ("bao_prod".to_string(), "_9x".to_string()));
+        let (_d, env) = estate();
+        let (doc, _) = manifest_doc(&env, Some("bao")).unwrap();
+        let t = tofu_text(&env, &doc).unwrap();
+        assert!(t.contains("source  = \"hashicorp/vault\"") && t.contains("provider \"vault\" {\n  alias   = \"bao\""), "{t}");
+        assert!(t.contains("resource \"vault_policy\" \"bao__ao_prot_worker\"") && t.contains("provider = vault.bao"), "{t}");
+        assert!(t.contains("path \\\"database/creds/oracle-*\\\" { capabilities = "), "{t}");
+        assert_eq!(render_tofu(&env, Some("bao")).unwrap(), 0);
+    }
+
     #[test]
     fn render_manifest_writes_the_vault_policies_from_the_rules() {
         let (_d, env) = estate();

@@ -1,0 +1,34 @@
+# AO workflow — scenario: openbao-tofu-live
+#
+# AO'S OPENBAO POLICIES APPLIED BY OPENTOFU against a real OpenBao — the
+# end-to-end script specs/test/e2e/openbao-tofu-e2e.sh as a scenario of the
+# suite: `render manifest --format tofu`, tofu init, validate and apply with
+# the owner's token; the policy in OpenBao is the manifest's; AO works under
+# it and OpenBao refuses a path outside it; a second plan changes nothing.
+# A LIVE scenario: it runs where podman, the image, OpenTofu and the OpenTofu
+# registry are (the gate hosts) and SKIPs (77) elsewhere.
+name: openbao-tofu-live
+description: |-
+  Scenario: render manifest --format tofu applied by OpenTofu to a real OpenBao in a container — the policy in OpenBao is the manifest's, AO works under it, a path outside it refused, a second plan changes nothing (specs/test/e2e/openbao-tofu-e2e.sh).
+runner: shell
+kinds: [integration, failure]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "tofu (OpenTofu), the OpenTofu registry for the vault provider"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: the-policies-applied-by-opentofu
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    TOFU_E2E_DIR="${SCRATCH}/tofu" AO_SAFE_BIN="$(command -v aoex-safe)" TOFU_BIN="$(command -v tofu || true)"
+    bash "${REPO}/specs/test/e2e/openbao-tofu-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-tofu-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    grep -q '^PASS: ' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out
