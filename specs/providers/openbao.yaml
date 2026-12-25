@@ -14,9 +14,9 @@
 provider: openbao
 title: OpenBao
 vendor: the OpenBao project (Linux Foundation)
-what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 secrets read, written, listed and versioned and dynamic database credentials leased through its HTTP API (token or AppRole login, namespaces, TLS against a named CA), their leases tracked, renewed and revoked; the policies AO needs in it rendered from AO's access policy; Transit keys declared, not built"
+what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 secrets read, written, listed and versioned and dynamic database credentials leased through its HTTP API (token or AppRole login, namespaces, TLS against a named CA), their leases tracked, renewed and revoked; the policies AO needs in it rendered from AO's access policy; key-encryption keys and signing keys of its transit engine (made, rotated with an overlap, their old versions ended, files signed), which never leave it"
 class: secrets
-version: 0.2.0
+version: 0.2.1
 state: live
 licence: MPL-2.0
 docs: [docs/md/drivers.md, docs/md/leases.md]
