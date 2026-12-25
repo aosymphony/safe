@@ -143,6 +143,7 @@ pub fn run(cli: Cli) -> R<u8> {
         Top::Check { cmd: CheckCmd::Access { reference, operation, principal, assurance, job_id, job_kind, ticket, approvers, channel, break_glass, json } } => {
             check_access(&env, &reference, &operation, principal, &assurance, job_id, job_kind, ticket, approvers, &channel, break_glass, json)
         }
+        Top::Check { cmd: CheckCmd::Store { backend, scope, output } } => crate::posture::check_store(&env, Some(backend.as_str()), &scope, &output),
         Top::Show { cmd: ShowCmd::Capabilities { backend, json } } => show_capabilities(&env, backend.as_deref(), json),
         Top::Show { cmd: ShowCmd::Secret { reference, json } } => crate::leases::show_secret(&env, &reference, json),
         Top::List { cmd: ListCmd::Leases { state, near_seconds, emit, json } } => crate::leases::list_leases(&env, &state, near_seconds, &emit, json),

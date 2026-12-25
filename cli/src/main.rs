@@ -32,6 +32,7 @@ mod keys;
 mod leases;
 mod moves;
 mod ops;
+mod posture;
 mod rotate;
 mod scan;
 #[cfg(test)]
@@ -73,7 +74,8 @@ pub enum Top {
         cmd: TestCmd,
     },
     /// Check: access — would AO's policy allow this operation on this
-    /// reference, for this principal, in this job?
+    /// reference, for this principal, in this job? store — the posture of
+    /// the secret store and its key service, as findings.
     Check {
         #[command(subcommand)]
         cmd: CheckCmd,
@@ -298,6 +300,46 @@ pub enum CheckCmd {
         /// text | json
         #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
+    },
+    /// Check the posture of the secret store and its key service: findings.
+    ///
+    /// What a security platform reports about a key vault, read of the
+    /// estate's own OpenBao backend(s) — read only, metadata only. The
+    /// backend: no audit device enabled (`store-audit-off`), the seal's kind
+    /// reported and a sealed store (`store-seal`, `store-sealed`), AO asking
+    /// in clear text or a listener with TLS switched off (`store-tls-off`,
+    /// `store-listener-tls-off`). Access: AO itself logging in with a root
+    /// token (`store-login-root`), a root token alive (`store-root-token`),
+    /// a policy granting every path or a whole mount (`policy-too-broad`).
+    /// Keys of the transit mounts: the newest version older than
+    /// safe.posture.key-max-age (`key-not-rotated`), old versions that still
+    /// unwrap after safe.posture.key-overlap-max (`key-old-versions-open`),
+    /// exportable, plain-text backup or deletion allowed (`key-exportable`,
+    /// `key-plaintext-backup`, `key-deletion-allowed`). Secrets of the KV v2
+    /// mounts: the current version written longer ago than
+    /// safe.posture.secret-max-age (`secret-not-rotated`) — from the store's
+    /// version metadata, NEVER opening a value. A check that cannot be read
+    /// (OpenBao refuses it to AO's login) is `unknown` with the reason, never
+    /// fine. Needs a rule of AO's policy allowing `list` on
+    /// `safe://<backend>/sys/posture`; a secret or key is named only where
+    /// the policy allows `list` on it. One line of the audit per backend.
+    /// `--output findings`: one JSON document for a reader (secm): state,
+    /// reason, the sources read whole, the findings. Exit 0 no finding
+    /// (unknowns are named), 1 a finding or a backend that answered nothing,
+    /// 2 usage, 3 refused by AO's policy.
+    #[command(name = "store")]
+    Store {
+        /// One OpenBao backend (empty = every backend of kind bao).
+        #[arg(long, value_name = "BACKEND", default_value = "")]
+        backend: String,
+        /// The part read: all, or one of backend (seal, audit, TLS) ·
+        /// access (logins, root tokens, policies) · keys · secrets.
+        #[arg(long, value_name = "SCOPE", default_value = "all", value_parser = ["all", "backend", "access", "keys", "secrets"])]
+        scope: String,
+        /// The form: text, json (every check), or findings (the readers'
+        /// document: findings and unknowns only).
+        #[arg(long, value_name = "OUTPUT", default_value = "text", value_parser = ["text", "json", "findings"])]
+        output: String,
     },
 }
 

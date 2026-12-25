@@ -1,12 +1,33 @@
 # SAFE message catalog — the family's numbered messages (ao-msgh
 # doctrine: the catalog IS the implementation). Message id:
 # SAFE<NNNN><severity>.
+#   1300-1319  check store (the posture of the store)
 #   8000-8099  the shared policy command (ao-clap policy-lib, every family)
 family: safe
 
 # EVERY MESSAGE IS PREFIXED BY ITS COMMAND AND SUB-COMMAND (msgh renders
 # `<command> <sub>: ` in front of the text).
 messages:
+  # ── check store: the posture of the store (block 1300-1319) ────────
+  1301:
+    severity: I
+    text: "{backends} backend(s): {findings} finding(s), {unknown} unknown, {ok} ok"
+  1302:
+    severity: E
+    text: "--backend {backend} is of kind {kind}: the posture is read of an OpenBao backend (kind bao)"
+  1303:
+    severity: E
+    text: "no OpenBao backend is configured (backends.yaml, kind bao)"
+  1304:
+    severity: E
+    text: "{setting}: `{value}` is no time (a number with s, m, h or d: 180d; or off)"
+  1305:
+    severity: W
+    text: "{backend} — {reason}"
+  1306:
+    severity: E
+    text: "--scope {scope}: all · backend · access · keys · secrets"
+
   # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
   # every family) ─────────────────────────────────────────────────
   8001:

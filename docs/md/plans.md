@@ -15,6 +15,14 @@ What is built is in the README's status; this is the work after it, by phase (de
 - A prot backup job takes a dynamic database credential and revokes it at job end (the tracker raises the alert when it does not).
 - The principal comes from idpr (`idpr-core`'s `AoPrincipal` replaces `safe_core::AoPrincipal`).
 
+## Phase 1: the posture of the store
+
+- Built: `aoex safe check store` ([posture.md](posture.md)) — the posture of an OpenBao and its transit keys as findings, and the readers' document.
+- secm reads the document into its ledger (its reader belongs to secm), with secm's standards ids on the store's findings.
+- A shipped schedule for the reading, with the login of the reader's policy.
+- The posture of a KMIP key manager, a PKCS#11 token and a cloud key service, once each has a driver that can be asked.
+- An auto-unseal seal and a listener without TLS read on a real OpenBao (judged from recorded answers so far).
+
 ## Phase 1: signing keys
 
 - Built: OpenBao's transit engine and a PKCS#11 token sign ([signing-keys.md](signing-keys.md)), and `aoex cert` has its requests signed through the command; neither family links the other.

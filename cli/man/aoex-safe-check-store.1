@@ -1,0 +1,52 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-check-store 1  "aoex-safe-check-store " 
+.SH NAME
+aoex\-safe\-check\-store \- Check the posture of the secret store and its key service: findings
+.SH SYNOPSIS
+\fBaoex\-safe\-check\-store\fR [\fB\-\-backend\fR] [\fB\-\-scope\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Check the posture of the secret store and its key service: findings.
+.PP
+What a security platform reports about a key vault, read of the estate\*(Aqs own OpenBao backend(s) — read only, metadata only. The backend: no audit device enabled (`store\-audit\-off`), the seal\*(Aqs kind reported and a sealed store (`store\-seal`, `store\-sealed`), AO asking in clear text or a listener with TLS switched off (`store\-tls\-off`, `store\-listener\-tls\-off`). Access: AO itself logging in with a root token (`store\-login\-root`), a root token alive (`store\-root\-token`), a policy granting every path or a whole mount (`policy\-too\-broad`). Keys of the transit mounts: the newest version older than safe.posture.key\-max\-age (`key\-not\-rotated`), old versions that still unwrap after safe.posture.key\-overlap\-max (`key\-old\-versions\-open`), exportable, plain\-text backup or deletion allowed (`key\-exportable`, `key\-plaintext\-backup`, `key\-deletion\-allowed`). Secrets of the KV v2 mounts: the current version written longer ago than safe.posture.secret\-max\-age (`secret\-not\-rotated`) — from the store\*(Aqs version metadata, NEVER opening a value. A check that cannot be read (OpenBao refuses it to AO\*(Aqs login) is `unknown` with the reason, never fine. Needs a rule of AO\*(Aqs policy allowing `list` on `safe://<backend>/sys/posture`; a secret or key is named only where the policy allows `list` on it. One line of the audit per backend. `\-\-output findings`: one JSON document for a reader (secm): state, reason, the sources read whole, the findings. Exit 0 no finding (unknowns are named), 1 a finding or a backend that answered nothing, 2 usage, 3 refused by AO\*(Aqs policy.
+.SH OPTIONS
+.TP
+\fB\-\-backend\fR \fI<BACKEND>\fR [default: ]
+One OpenBao backend (empty = every backend of kind bao)
+.TP
+\fB\-\-scope\fR \fI<SCOPE>\fR [default: all]
+The part read: all, or one of backend (seal, audit, TLS) · access (logins, root tokens, policies) · keys · secrets
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+all
+.IP \(bu 2
+backend
+.IP \(bu 2
+access
+.IP \(bu 2
+keys
+.IP \(bu 2
+secrets
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+The form: text, json (every check), or findings (the readers\*(Aq document: findings and unknowns only)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.IP \(bu 2
+findings
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

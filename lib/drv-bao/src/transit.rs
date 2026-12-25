@@ -62,7 +62,7 @@ fn public_pem(given: &str) -> Option<String> {
 }
 
 /// Seconds since the epoch of a time OpenBao writes (`2030-01-02T03:04:05.6Z`, UTC); 0 = not read.
-fn epoch(t: &str) -> u64 {
+pub(crate) fn epoch(t: &str) -> u64 {
     let n = |r: std::ops::Range<usize>| t.get(r).and_then(|s| s.parse::<i64>().ok());
     let (Some(y), Some(m), Some(d), Some(h), Some(mi), Some(s)) = (n(0..4), n(5..7), n(8..10), n(11..13), n(14..16), n(17..19)) else { return 0 };
     // days from the civil date (Gregorian, years starting in March)
