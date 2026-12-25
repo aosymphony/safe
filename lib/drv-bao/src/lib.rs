@@ -14,9 +14,16 @@
 //! (`kv_mounts`, default `kv` and `secret`; `database_mounts`, default
 //! `database`; `key_mounts`, default `transit` and `kek`).
 //!
-//! THE LOGIN: a token (`token_file` · `token_env` · `token_ref`) or AppRole
+//! THE LOGIN: a token (`token_file` · `token_env` · `token_ref`), AppRole
 //! (`role_id` or `role_id_file`, and `secret_id_file` · `secret_id_env` ·
-//! `secret_id_ref`). An AppRole login gives a token with a time to live:
+//! `secret_id_ref`), a JWT (`auth: jwt` — `jwt_role`, `jwt_file` ·
+//! `jwt_env` · `jwt_ref`, `jwt_mount` default `jwt`: a token of an OIDC
+//! provider such as idra or Keycloak, OpenBao checks it against the
+//! provider's keys) or a TLS client certificate (`auth: cert` —
+//! `client_cert_file`, `client_key_file`, `cert_role` (optional),
+//! `cert_mount` default `cert`: the certificate is presented in the TLS
+//! handshake of every request, an https address only). A login of
+//! AppRole, JWT or certificate gives a token with a time to live:
 //! that token is this driver's SESSION — a lease of its own, reported by
 //! [`SecretBackend::session`] with its accessor and revoked by
 //! [`SecretBackend::end_session`] (and when the driver is dropped). A
@@ -87,6 +94,23 @@ pub enum Auth {
     Token(Source),
     /// AppRole: the role id (no secret) and the secret id
     AppRole { mount: String, role_id: RoleId, secret_id: Source },
+    /// JWT/OIDC: a role of the jwt auth method and the token presented to it
+    Jwt { mount: String, role: String, jwt: Source },
+    /// a TLS client certificate (the agent presents it); `role` names one of
+    /// the cert method's roles, none = any that matches
+    Cert { mount: String, role: Option<String> },
+}
+
+impl Auth {
+    /// The login method's word (a session lease names it).
+    pub fn method(&self) -> &'static str {
+        match self {
+            Auth::Token(_) => "token",
+            Auth::AppRole { .. } => "approle",
+            Auth::Jwt { .. } => "jwt",
+            Auth::Cert { .. } => "cert",
+        }
+    }
 }
 
 /// An AppRole's role id: inline (it is an identifier) or from a source.
@@ -105,6 +129,8 @@ pub struct BaoConfig {
     pub fallbacks: Vec<String>,
     pub namespace: Option<String>,
     pub ca_file: Option<PathBuf>,
+    /// the TLS client certificate and its key (PEM) — `auth: cert`
+    pub client_cert: Option<(PathBuf, PathBuf)>,
     pub auth: Auth,
     pub kv_mounts: Vec<String>,
     pub database_mounts: Vec<String>,
@@ -201,13 +227,31 @@ impl BaoConfig {
                 role_id: role_id.ok_or_else(|| bad("AppRole login: name the role (role_id or role_id_file)".into()))?,
                 secret_id: secret_id.ok_or_else(|| bad("AppRole login: name the secret id's source (secret_id_file, secret_id_env or secret_id_ref)".into()))?,
             },
-            other => return Err(bad(format!("auth `{other}`: token · approle"))),
+            "jwt" => Auth::Jwt {
+                mount: text(c, "jwt_mount").unwrap_or_else(|| "jwt".into()).trim_matches('/').to_string(),
+                role: text(c, "jwt_role").ok_or_else(|| bad("JWT login: name the role of the jwt auth method (jwt_role)".into()))?,
+                jwt: source(id, c, "jwt")?.ok_or_else(|| bad("JWT login: name the token's source (jwt_file, jwt_env or jwt_ref)".into()))?,
+            },
+            "cert" => {
+                if !address.starts_with("https://") || fallbacks.iter().any(|f| !f.starts_with("https://")) {
+                    return Err(bad("certificate login: the certificate is presented in TLS — https:// addresses only".into()));
+                }
+                Auth::Cert { mount: text(c, "cert_mount").unwrap_or_else(|| "cert".into()).trim_matches('/').to_string(), role: text(c, "cert_role") }
+            }
+            other => return Err(bad(format!("auth `{other}`: token · approle · jwt · cert"))),
+        };
+        let client_cert = match (text(c, "client_cert_file"), text(c, "client_key_file")) {
+            (Some(cert), Some(key)) => Some((PathBuf::from(cert), PathBuf::from(key))),
+            (None, None) if matches!(auth, Auth::Cert { .. }) => return Err(bad("certificate login: name client_cert_file and client_key_file".into())),
+            (None, None) => None,
+            _ => return Err(bad("a client certificate is client_cert_file AND client_key_file".into())),
         };
         Ok(BaoConfig {
             address,
             fallbacks,
             namespace: text(c, "namespace").map(|n| n.trim_matches('/').to_string()).filter(|n| !n.is_empty()),
             ca_file: text(c, "ca_file").map(PathBuf::from),
+            client_cert,
             auth,
             kv_mounts: names(c, "kv_mounts", &["kv", "secret"]),
             database_mounts: names(c, "database_mounts", &["database"]),
@@ -264,7 +308,26 @@ fn agent(id: &str, cfg: &BaoConfig) -> Result<ureq::Agent> {
         }
         None => ureq::tls::RootCerts::WebPki,
     };
-    let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::Rustls).unversioned_rustls_crypto_provider(fndn_tls::provider()).root_certs(roots).build();
+    let client = match &cfg.client_cert {
+        Some((cert, key)) => {
+            let bad = |what: &Path, e: String| SafeError::Config { at: format!("backends.{id} {}", what.display()), why: e };
+            let mut chain: Vec<ureq::tls::Certificate<'static>> = Vec::new();
+            for c in rustls_pki_types::CertificateDer::pem_file_iter(cert).map_err(|e| bad(cert, e.to_string()))? {
+                let c = c.map_err(|e| bad(cert, e.to_string()))?;
+                chain.push(ureq::tls::Certificate::from_der(c.as_ref()).to_owned());
+            }
+            if chain.is_empty() {
+                return Err(bad(cert, "no certificate in it (PEM expected)".into()));
+            }
+            // the key file is read as a secret file (mode 0600 or stricter)
+            let pem = safe_core::legacy::read_secret_file(key).map_err(|e| bad(key, e.to_string()))?;
+            let pem = Zeroizing::new(pem);
+            let k = ureq::tls::PrivateKey::from_pem(pem.as_bytes()).map_err(|e| bad(key, format!("no private key (PEM expected): {e}")))?;
+            Some(ureq::tls::ClientCert::new_with_certs(&chain, k))
+        }
+        None => None,
+    };
+    let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::Rustls).unversioned_rustls_crypto_provider(fndn_tls::provider()).root_certs(roots).client_cert(client).build();
     Ok(ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(cfg.timeout_secs.max(1))))
         .user_agent("ao-safe")
@@ -439,24 +502,41 @@ impl BaoBackend {
                 };
                 let secret = secret_id.read(&self.id, "the secret id")?;
                 let body = Zeroizing::new(json!({ "role_id": role.as_str(), "secret_id": secret.as_str() }).to_string());
-                let what = format!("AppRole login at auth/{mount}");
-                let (status, bytes) = self.send("POST", &format!("auth/{mount}/login"), Some(body.as_str()), None)?;
-                if status >= 400 {
-                    return Err(self.refused(status, &bytes, &what, None));
-                }
-                let a = self.parse(&bytes, &what)?;
-                let auth = &a.0["auth"];
-                let token = auth["client_token"].as_str().filter(|t| !t.is_empty()).ok_or_else(|| self.err(format!("{what}: the answer holds no token")))?;
-                Ok(Session {
-                    token: Zeroizing::new(token.to_string()),
-                    accessor: auth["accessor"].as_str().unwrap_or_default().to_string(),
-                    ttl: Duration::from_secs(auth["lease_duration"].as_u64().unwrap_or(0)),
-                    renewable: auth["renewable"].as_bool().unwrap_or(false),
-                    at: Instant::now(),
-                    ours: true,
-                })
+                self.login_at(&format!("AppRole login at auth/{mount}"), &format!("auth/{mount}/login"), &body)
+            }
+            Auth::Jwt { mount, role, jwt } => {
+                let token = jwt.read(&self.id, "the JWT")?;
+                let body = Zeroizing::new(json!({ "role": role, "jwt": token.as_str() }).to_string());
+                self.login_at(&format!("JWT login at auth/{mount} (role {role})"), &format!("auth/{mount}/login"), &body)
+            }
+            Auth::Cert { mount, role } => {
+                let body = Zeroizing::new(match role {
+                    Some(r) => json!({ "name": r }).to_string(),
+                    None => "{}".to_string(),
+                });
+                self.login_at(&format!("certificate login at auth/{mount}"), &format!("auth/{mount}/login"), &body)
             }
         }
+    }
+
+    /// A login that gives this driver a token of its own (AppRole, JWT,
+    /// certificate): AO's to renew and revoke.
+    fn login_at(&self, what: &str, path: &str, body: &str) -> Result<Session> {
+        let (status, bytes) = self.send("POST", path, Some(body), None)?;
+        if status >= 400 {
+            return Err(self.refused(status, &bytes, what, None));
+        }
+        let a = self.parse(&bytes, what)?;
+        let auth = &a.0["auth"];
+        let token = auth["client_token"].as_str().filter(|t| !t.is_empty()).ok_or_else(|| self.err(format!("{what}: the answer holds no token")))?;
+        Ok(Session {
+            token: Zeroizing::new(token.to_string()),
+            accessor: auth["accessor"].as_str().unwrap_or_default().to_string(),
+            ttl: Duration::from_secs(auth["lease_duration"].as_u64().unwrap_or(0)),
+            renewable: auth["renewable"].as_bool().unwrap_or(false),
+            at: Instant::now(),
+            ours: true,
+        })
     }
 
     /// The token of the session, logging in when there is none and renewing
@@ -746,7 +826,7 @@ impl SecretBackend for BaoBackend {
 
     fn session(&self) -> Option<SessionLease> {
         let g = self.session.lock().unwrap_or_else(|e| e.into_inner());
-        g.as_ref().filter(|s| s.ours && !s.accessor.is_empty()).map(|s| SessionLease { id: LeaseId(s.accessor.clone()), method: "approle".into(), ttl: s.ttl, renewable: s.renewable })
+        g.as_ref().filter(|s| s.ours && !s.accessor.is_empty()).map(|s| SessionLease { id: LeaseId(s.accessor.clone()), method: self.cfg.auth.method().into(), ttl: s.ttl, renewable: s.renewable })
     }
 
     fn leave_session(&self) {

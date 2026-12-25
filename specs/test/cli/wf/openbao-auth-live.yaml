@@ -1,0 +1,37 @@
+# AO workflow — scenario: openbao-auth-live
+#
+# THE LOGINS BY JWT AND BY CERTIFICATE AGAINST A REAL OPENBAO — the
+# end-to-end script specs/test/e2e/openbao-auth-e2e.sh as a scenario of the
+# suite: an OpenBao in a container on the loopback, its jwt auth method
+# trusting an issuer of the run (the stand-in of idra or Keycloak) and its
+# cert auth method trusting a client CA of the run. `aoex safe test ref`
+# through a backend with `auth: jwt` and one with `auth: cert`: the trusted
+# token and certificate read; another audience, an expired token, a token of
+# another key and a certificate of another CA are refused; every login's
+# token is revoked by the command that obtained it; no JWT in any file.
+# A LIVE scenario: it runs where podman and the image are (the gate hosts) and
+# SKIPs (77) elsewhere — the script's own `skip: …`.
+name: openbao-auth-live
+description: |-
+  Scenario: OpenBao logins by JWT (an issuer's key, a role bound to an audience) and by TLS client certificate end to end against a real OpenBao in a container — the trusted ones read, the wrong audience, an expired token, another key and another CA refused, every login's token revoked (specs/test/e2e/openbao-auth-e2e.sh).
+runner: shell
+kinds: [integration, failure]
+audience: live
+needs:
+  - "podman"
+  - "podman image quay.io/openbao/openbao (pulled when absent)"
+  - "openssl, python3"
+variables:
+  SCRATCH: ''     # the script's run directory and its captured output. Required.
+  REPO: ''        # this checkout (the script lies in it). The case runner exports it.
+tier: journey
+tasks:
+- name: the-logins-end-to-end
+  # the script says `skip: <why>` and exits 0 where it cannot run
+  command: >-
+    AUTH_E2E_DIR="${SCRATCH}/auth" AO_SAFE_BIN="$(command -v aoex-safe)"
+    bash "${REPO}/specs/test/e2e/openbao-auth-e2e.sh" > "${SCRATCH}"/e2e.out 2>&1; rc=$?;
+    if grep -q '^skip: ' "${SCRATCH}"/e2e.out; then echo "openbao-auth-live: $(grep -m1 '^skip: ' "${SCRATCH}"/e2e.out) — SKIP"; exit 77; fi;
+    test "$rc" = 0 || { tail -40 "${SCRATCH}"/e2e.out >&2; exit 1; };
+    grep -q '^PASS: ' "${SCRATCH}"/e2e.out
+    && grep -q 'the containers are gone: 0 container(s) left' "${SCRATCH}"/e2e.out
