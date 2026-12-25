@@ -103,7 +103,7 @@ settings:
     applies: [next-command]
   - key: safe.reach.accounts-file
     group: security
-    scope: node
+    scope: estate
     store: env-file
     file: config/safe/safe.env
     env: AO_SAFE_REACH_ACCOUNTS_FILE
@@ -143,7 +143,7 @@ settings:
     applies: [next-command]
   - key: safe.reach.certificates
     group: security
-    scope: node
+    scope: estate
     store: env-file
     file: config/safe/safe.env
     env: AO_SAFE_REACH_CERTIFICATES
