@@ -89,6 +89,12 @@ pub(crate) fn driver(env: &Env, b: &Resolved) -> R<Arc<dyn SecretBackend>> {
             let dir = b.config.as_ref().and_then(|c| c.setting("dir")).map(PathBuf::from).unwrap_or_else(|| safe_drv_file::default_dir(&env.ao_data, &b.id));
             Ok(Arc::new(safe_drv_file::FileBackend::open(&b.id, &dir)?))
         }
+        "pkcs11" => Err(SafeError::NotSupported {
+            backend: b.id.clone(),
+            kind: "pkcs11".into(),
+            operation: "secrets".into(),
+            detail: "a pkcs11 backend is a token of the keys plane: its keys never leave it, it holds no secrets to read".into(),
+        }),
         k => match safe_drv_prvd::Kind::parse(k) {
             Some(kind) => Ok(Arc::new(safe_drv_prvd::PrvdBackend::new(&b.id, kind))),
             None => Err(SafeError::NotBuilt {
@@ -417,7 +423,10 @@ fn show_capabilities(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
     };
     let mut rows = Vec::new();
     for b in &list {
-        let (status, secrets, keys) = match driver(env, b) {
+        let (status, secrets, keys) = if b.kind == "pkcs11" {
+            ("built — the keys plane on a token (no secrets plane)".to_string(), SecretCaps::default(), safe_drv_pkcs11::CAPS)
+        } else {
+            match driver(env, b) {
             Ok(d) if b.kind == "bao" => ("built".to_string(), d.capabilities(), crate::keys::key_driver(b).map(|k| k.capabilities()).unwrap_or_default()),
             Ok(d) => ("built".to_string(), d.capabilities(), KeyCaps::default()),
             Err(SafeError::Refused(_)) => ("refused in this production build".to_string(), SecretCaps { get: true, store: true, ..Default::default() }, KeyCaps::default()),
@@ -426,6 +435,7 @@ fn show_capabilities(env: &Env, only: Option<&str>, json: bool) -> R<u8> {
                 (format!("not built yet — {phase}"), s, k)
             }
             Err(e) => (format!("unusable: {e}"), SecretCaps::default(), KeyCaps::default()),
+            }
         };
         let about = KINDS.iter().find(|k| k.0 == b.kind).map(|k| k.2).unwrap_or_default();
         rows.push(json!({
