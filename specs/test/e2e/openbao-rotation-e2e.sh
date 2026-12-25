@@ -46,7 +46,7 @@ R="--token-file $ROOT"
 # ── PostgreSQL and the owner's setup ────────────────────────────────
 PG_PORT="$(free_port)"
 openssl rand -hex 16 > "$D/keys/pg-password"; openssl rand -hex 16 > "$D/keys/owner-first"
-podman run -d --name "$PG_C" --memory 512m --network host -e PGPORT="$PG_PORT" -e POSTGRES_PASSWORD_FILE=/run/pgpw \
+podman run -d --name "$PG_C" --memory 512m --network host -e PGPORT="$PG_PORT" -e POSTGRES_PASSWORD_FILE=/run/pgpw -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 \
   -v "$D/keys/pg-password:/run/pgpw:ro,Z" "$PG_IMAGE" -c listen_addresses=127.0.0.1 >/dev/null 2>"$D/out/pg-run.err" || fail "the PostgreSQL container: $(cat "$D/out/pg-run.err")"
 for i in $(seq 100); do podman exec "$PG_C" pg_isready -q -h 127.0.0.1 -p "$PG_PORT" 2>/dev/null && break; sleep 0.3; done
 sleep 1

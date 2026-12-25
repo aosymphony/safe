@@ -44,10 +44,23 @@ Nothing here runs by itself: AO ships no schedule for a rotation or for its end.
 
 - A rotation is not undone: the old version stays readable for the overlap, which is the time to find what does not work with the new one.
 - An ended version is put back by OpenBao's operators, as long as its material was not trimmed: `min_decryption_version` of the key set to the old version (`POST <mount>/keys/<name>/config`).
-- AO has no command that destroys key material.
+- `aoex safe delete key` destroys key material for good: crypto-shredding, §6; after it the way back is gone.
 - An answer that never came (the network, a crash) is settled by the next `end key` or `rotate key`: the ledger was written before OpenBao was asked and is compared with the versions OpenBao names.
 
 ## 5. What is recorded
 
 - The audit (`aoex safe list events`): who, which key, which version, the ticket, the approval; never a key.
 - The ledger: versions, times, the approval, and the files that hold a wrapped data key; no key material.
+
+## 6. Crypto-shredding: `delete key`
+
+`aoex safe delete key --key <KEY_REFERENCE> --version <N> --ticket CHG-…` destroys the material of version N and of every version before it, for good: every data key wrapped under them can never be unwrapped again, and the data it encrypted is unreadable.
+
+- Only ended versions (`end key` first), never the newest; a signing key is not shredded.
+- A ticket is required; on a production backend the approval of another account (`--changes-approval`), as for `rotate key`; AO's policy must allow `destroy` on the key.
+- A key whose path has a `legal-hold` segment is refused.
+- The files of the node's ledger that hold a data key wrapped under those versions are the files that become unreadable; a standing legal hold over any of them refuses the whole command. The hold is the record of the chain the file lies in (`legal-holds.json` of prot and pkcm, the first one above the file); an active hold has no `released_at`; a record that cannot be read counts as a hold.
+- `--dry-run true` names the versions and the files that would become unreadable and destroys nothing.
+- The audit names the key, the versions, the ticket, the approval and every file made unreadable; the ledger drops those files.
+- Exit 0 destroyed (or nothing left to destroy), 1 a backend failure, 2 usage, 3 refused (policy, four eyes, ticket, legal hold).
+- On OpenBao the versions are trimmed (`min_available_version`); on a PKCS#11 token the objects are destroyed (`C_DestroyObject`); in a KMIP key manager the objects are destroyed (`Destroy`).

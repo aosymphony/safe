@@ -11,11 +11,11 @@ An operation the driver does not implement answers "not supported" (exit 2); it 
 | `env` | `safe-drv-prvd` | secrets: get | built (legacy `env:`) |
 | `plain` | `safe-drv-prvd` | secrets: get | built (legacy `file:`) |
 | `vault-kv` | `safe-drv-prvd` | secrets: get | built (legacy `vault:`, through `aoex-prvd secret read`) |
-| `bao` | `safe-drv-bao` | secrets: get, store, list, versions, lease (renew, revoke); keys: wrap, generate, rotate, destroy, versions | both planes built, proven against OpenBao 2.7 |
+| `bao` | `safe-drv-bao` | secrets: get, store, list, versions, lease (renew, revoke), rotate (a static role); keys: wrap, generate, rotate, destroy, versions, sign | both planes built, proven against OpenBao 2.7 (one member and a cluster of three) |
 | `cyberark-ccp` | `safe-drv-cyberark-ccp` | secrets: get, checkout | Phase 3 |
 | `conjur` | `safe-drv-conjur` | secrets: get | Phase 3 |
-| `kmip` | `safe-drv-kmip` | keys: wrap, generate, rotate, destroy, versions | Phase 3 |
-| `pkcs11` | `safe-drv-pkcs11` | keys: wrap, generate, destroy | Phase 3 |
+| `kmip` | `safe-drv-kmip` | keys: wrap, generate, rotate, destroy, versions | built, proven against PyKMIP 0.11 (§8) |
+| `pkcs11` | `safe-drv-pkcs11` | keys: wrap, generate, rotate, destroy, versions, sign | built, proven against SoftHSM2 2.6 (§7) |
 | `azure`, `aws` | `safe-drv-azure`, `safe-drv-aws` | secrets: get; keys: wrap, generate, rotate, versions | later |
 
 `aoex safe show capabilities` shows the same per configured backend, for the running build.
@@ -42,6 +42,7 @@ It is built in every build, development and production.
 |---|---|---|
 | `safe://<id>/<kv mount>/<path>#<field>` | one field of a KV v2 secret | get, probe, store, list, versions |
 | `safe://<id>/<database mount>/creds/<role>[#<field>]` | a dynamic database account, made per request | lease, renew, revoke |
+| `safe://<id>/<database mount>/static-creds/<role>[#<field>]` | a static database or system account whose password OpenBao keeps | get, probe, rotate (`rotate secret`) |
 
 - The first segment of the path is the mount.
 - `kv_mounts` names the KV v2 mounts (default `kv`, `secret`); `database_mounts` names the database secrets engines (default `database`).
@@ -67,17 +68,19 @@ It is built in every build, development and production.
 |---|---|
 | `token_file`, `token_env` or `token_ref` | a token an operator configured |
 | `role_id` (or `role_id_file`, `role_id_env`) and `secret_id_file`, `secret_id_env` or `secret_id_ref` | AppRole (`auth/<approle_mount>/login`, mount default `approle`) |
+| `auth: jwt`, `jwt_role`, and `jwt_file`, `jwt_env` or `jwt_ref` | JWT/OIDC (`auth/<jwt_mount>/login`, mount default `jwt`): a token of an identity provider (idra, Keycloak), checked by OpenBao against the provider's keys and the role's audience |
+| `auth: cert`, `client_cert_file`, `client_key_file`, `cert_role` (optional) | TLS certificate (`auth/<cert_mount>/login`, mount default `cert`): the client certificate presented in every TLS handshake, `https://` addresses only |
 
 - A credential of the login is never inline: `secret_id: <value>` and `token: <value>` are refused.
 - A `_ref` is `env:NAME` or `file:/path` only: the vault's own credential cannot be kept in the vault it opens.
 - A file source must be mode 0600 or stricter (prvd's rule).
 - The login happens with the first request; `show capabilities` asks the server nothing.
-- An AppRole login gives a token with a time to live: the driver's session, a lease of its own.
+- An AppRole, JWT or certificate login gives a token with a time to live: the driver's session, a lease of its own.
 - The driver renews its session once two thirds of its time are gone, and logs in again when the renewal is refused.
 - A command ends its own session before it exits (`auth/token/revoke-self`), and a driver that is dropped does the same: no token of AO outlives the process that obtained it.
 - A configured token is the operator's: the driver never renews or revokes it.
 - OpenBao revokes a token's leases with the token, so a consumer that holds a dynamic credential holds the session that took it ([leases.md](leases.md) §3).
-- Certificate and JWT logins (design §6) are not built.
+- The client key of a certificate login is read from a file of mode 0600 or stricter; a JWT file likewise.
 
 ### 3.4 The transport
 
@@ -108,11 +111,16 @@ It is built in every build, development and production.
 - Proven there: KV v2 write, read, list and versions; AppRole and token logins; a namespace; a wrong CA; a wrong secret id; OpenBao's own refusal; a sealed server; the database secrets engine on PostgreSQL 16 (lease, renew, revoke — PostgreSQL itself asked whether the account is gone).
 - With the workflow engine's binary (`AO_WFEN_BIN`) also: a step takes a dynamic credential, logs in to PostgreSQL with it, the pass renews it while the step runs, and the account and the login are gone when the step ended.
 - The unit tests and the examples run against stand-ins (`lib/drv-bao/src/tests.rs`, `specs/example/fixtures/openbao-stand-in.py`).
-- Not proven: HashiCorp Vault (it shares the API; no Vault was asked), a cluster of several nodes and a leader change, database engines other than PostgreSQL, KV version 1.
+- `specs/test/e2e/openbao-auth-e2e.sh` (`openbao-auth-live`): JWT logins against a role bound to an audience (another audience, an expired token and a token of another key refused) and certificate logins (a certificate of another CA refused); every login's token revoked by its command.
+- `specs/test/e2e/openbao-dbengines-e2e.sh` (`openbao-dbengines-live`): dynamic accounts of MySQL 8.4 and MariaDB 11 — leased and revoked at once, held by a job, renewed, revoked by job, a left lease revoked by the pass.
+- `specs/test/e2e/openbao-rotation-e2e.sh` (`openbao-rotation-live`): a static role on PostgreSQL rotated by `rotate secret` — the new password logs in, the old one is refused by PostgreSQL.
+- `specs/test/e2e/openbao-ha-e2e.sh` (`openbao-ha-live`): three members (Raft, TLS); the leader stopped during a job, the job's lease and login renewed across the change through a fallback member, its account revoked through the new leader, the old leader back as a follower.
+- `specs/test/e2e/openbao-tofu-e2e.sh` (`openbao-tofu-live`): `render manifest --format tofu` applied by OpenTofu; AO works under the applied policy, a path outside it is refused.
+- Not proven: HashiCorp Vault (it shares the API; no Vault was asked), MongoDB (OpenBao 2.7.3's image has no mongodb-database-plugin; the script runs it where the plugin is), Oracle (its plugin is not part of OpenBao), KV version 1, OpenBao on ao01–ao03 (its start is the key holders' session).
 
 ### 3.7 Not built
 
-- Certificate and JWT logins.
+- Kubernetes and cloud IAM logins.
 - An OpenBao on the nodes: no node is installed or configured by safe; where OpenBao runs and who holds its unseal keys is the estate's decision.
 
 ## 4. The legacy driver (`env`, `plain`, `vault-kv`)
@@ -128,7 +136,7 @@ It is built in every build, development and production.
 - A data key in memory is `safe_core::Dek`, a wrapper of fndn's `SymmetricKey` (zeroised on drop).
 - A wrapped data key is `safe_core::WrappedDek`: the KEK's reference and version plus fndn's `KeyEnvelope` — the record pkgm's encrypted packages (PKGM-1) already carry.
 - The envelope encryption of Phase 2 (`safe-envelope`) builds on fndn's segmented stream format; safe adds no second crypto stack.
-- The driver `bao` serves the keys plane with OpenBao's transit engine (§6); no other keys-plane driver is built.
+- The keys plane is served by OpenBao's transit engine (`bao`, §6), a PKCS#11 token (`pkcs11`, §7) and a KMIP key manager (`kmip`, §8).
 
 ## 6. Process hardening
 
@@ -143,8 +151,30 @@ A worker that will hold a value calls it first; children inherit both.
 - A rotation adds a version: new data keys are wrapped under it, every version from OpenBao's `min_decryption_version` on still unwraps.
 - The end of an old version raises `min_decryption_version`: it unwraps nothing any more, its material is kept by OpenBao.
 - The end is verified by asking OpenBao again.
-- Destroying the material of ended versions (`trim`) is in the driver; no command calls it.
+- Destroying the material of ended versions (`trim`) is `aoex safe delete key` (crypto-shredding: a ticket, four eyes on a production backend, AO's policy, the legal-hold check — [key-rotation.md](key-rotation.md)).
 - `aoex safe render manifest` writes the OpenBao policy these operations need. OpenBao judges a request by the most specific path alone, so a narrow path in it carries what a wider one beside it grants.
 - A signing key is made the same way; OpenBao signs and gives the public key ([signing-keys.md](signing-keys.md)).
 - How a rotation is run: [key-rotation.md](key-rotation.md).
 - `specs/test/e2e/openbao-keys-e2e.sh` (the scenario `openbao-keys-live`) proves it against OpenBao 2.7.3 in a container, with the policy of AO's own manifest and real accounts for the four eyes.
+
+## 7. The keys plane on a PKCS#11 token (`pkcs11`)
+
+- A backend names the token's module (`module`), its label (`token`) and where its user PIN is (`pin_file` or `pin_env`); the PIN is handed to the module and dropped.
+- A token whose user PIN is LOCKED or on its FINAL TRY is refused without a login.
+- A key-encryption key is an AES-256 secret key made on the token: token object, private, sensitive, not extractable; each version one object labelled `ao-safe:<name>` with `CKA_ID` `v<N>`.
+- A data key is made by AO and wrapped on the token with AES-GCM (`C_Encrypt`, a 96-bit IV from the token, the reference and version as additional data); unwrapped there (`C_Decrypt`).
+- A rotation makes the next version; every version whose `CKA_DECRYPT` is true unwraps — the overlap.
+- `end key` sets `CKA_DECRYPT` and `CKA_ENCRYPT` false and asks the token again; `delete key` destroys the objects (`C_DestroyObject`) of ended versions, never the newest.
+- A signing key is a key pair made on the token (EC P-256, P-384, RSA 2048–4096; the private half sensitive and not extractable); AO hashes, the token signs; the public half is read as PEM. A signing key is not rotated: another key is made.
+- `lib/drv-pkcs11/tests/softhsm.rs` proves it against SoftHSM2 2.6 (`AO_SAFE_SOFTHSM_MODULE`, `AO_SAFE_SOFTHSM_UTIL`): make, wrap, unwrap, rotate with an overlap, end, destroy; ECDSA and RSA signatures checked by openssl.
+- Not proven against a hardware token.
+
+## 8. The keys plane in a KMIP key manager (`kmip`)
+
+- A backend names the key manager (`address: host:5696`), the CA that signed its certificate (`ca_file`, the only trust anchor) and AO's client certificate and key (`client_cert_file`, `client_key_file`, 0600 or stricter); KMIP 1.4 over mutual TLS on `fndn-tls`.
+- A key-encryption key is an AES-256 symmetric key per version, made there (`Create`, usage Encrypt and Decrypt, no Export) and activated; named `ao-safe:<name>` and `ao-safe:<name>#v<N>`.
+- A data key is made by AO and wrapped there with AES-GCM (`Encrypt`, a 96-bit IV, the reference and version as authenticated additional data, a 128-bit tag); unwrapped there (`Decrypt`). The driver never calls `Get`; the key manager's operation policy should refuse it to AO's certificate too.
+- `end key` revokes the versions before one (reason: cessation of operation): the key manager keeps them, deactivated, and decrypts nothing with them; `delete key` destroys them (`Destroy`), never the newest.
+- Signing keys are not made on a kmip backend.
+- `lib/drv-kmip/tests/pykmip.rs` proves it against PyKMIP 0.11 (`AO_SAFE_PYKMIP_PYTHON`): make, wrap, unwrap, a changed ciphertext refused, rotate with an overlap, rewrap, end, destroy, a client certificate of another CA refused.
+- Not proven against a commercial key manager or a storage array's KMIP client side.

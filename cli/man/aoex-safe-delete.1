@@ -2,16 +2,19 @@
 .el .ds Aq '
 .TH aoex-safe-delete 1  "aoex-safe-delete " 
 .SH NAME
-aoex\-safe\-delete \- Delete a named policy (`delete policy`)
+aoex\-safe\-delete \- Delete: key — the old versions of a key\-encryption key destroyed for good (crypto\-shredding)
 .SH SYNOPSIS
 \fBaoex\-safe\-delete\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
 .SH DESCRIPTION
-Delete a named policy (`delete policy`)
+Delete: key — the old versions of a key\-encryption key destroyed for good (crypto\-shredding)
 .SH OPTIONS
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
 .SH SUBCOMMANDS
+.TP
+aoex\-safe\-delete\-key(1)
+Destroy the old versions of a key for good: crypto\-shredding
 .TP
 aoex\-safe\-delete\-policy(1)
 Delete a policy — where it is used first; restorable for 30 days

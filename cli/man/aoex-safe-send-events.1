@@ -1,0 +1,74 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-send-events 1  "aoex-safe-send-events " 
+.SH NAME
+aoex\-safe\-send\-events \- Send the audit to a SIEM: the lines not forwarded yet, each with its place in the hash chain
+.SH SYNOPSIS
+\fBaoex\-safe\-send\-events\fR <\fB\-\-target\fR> [\fB\-\-name\fR] [\fB\-\-from\-start\fR] [\fB\-\-batch\fR] [\fB\-\-token\-file\fR] [\fB\-\-ca\-file\fR] [\fB\-\-timeout\-seconds\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Send the audit to a SIEM: the lines not forwarded yet, each with its place in the hash chain.
+.PP
+The receiver (`\-\-target`): `syslog+udp://HOST:PORT` or `syslog+tcp://HOST:PORT` (RFC 5424, facility authpriv, one message per event, its MSG the event\*(Aqs JSON; TCP with octet counting), `http://` or `https://…` (one JSON document per batch: the events, the first and last line, the chain\*(Aqs head after them, whether the chain held), `otlp+http://HOST:PORT` or `otlp+https://…` (OTLP/HTTP logs as JSON to `/v1/logs` — obsv\*(Aqs collector). Every event carries its line number, the link of the line before (`prev`) and its own link, so a receiver sees a removed or rewritten line; a line whose chain is broken is forwarded, marked `chain_break` (exit 1).
+.PP
+A cursor per receiver (`$AO_DATA/state/safe/forward/<name>.json`) keeps the last line forwarded and its link: the next forward starts after it, once it found that line unchanged — a rewritten or cut audit is refused (exit 1) until `\-\-from\-start`. Run it on a schedule (its card, `send events`) to stream the audit. Never a value: the audit holds none. Exit 0 forwarded (or nothing new), 1 the receiver failed, the chain is broken or the audit changed under the cursor, 2 usage.
+.SH OPTIONS
+.TP
+\fB\-\-target\fR \fI<TARGET>\fR
+The receiver: syslog+udp://HOST:PORT · syslog+tcp://HOST:PORT · http(s)://HOST[:PORT]/PATH · otlp+http(s)://HOST:PORT[/PATH] (default path /v1/logs)
+.TP
+\fB\-\-name\fR \fI<NAME>\fR [default: ]
+The cursor\*(Aqs name (letters, digits, \- _ .; empty = made from the receiver\*(Aqs scheme, host and port)
+.TP
+\fB\-\-from\-start\fR [\fI<FROM_START>\fR] [default: false]
+true = forward the whole audit again from its first line (a new receiver, or an audit the cursor no longer matches)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-batch\fR \fI<BATCH>\fR [default: 200]
+Events per message to an HTTP or OTLP receiver (1–5000)
+.TP
+\fB\-\-token\-file\fR \fI<TOKEN_FILE>\fR [default: ]
+A file holding the receiver\*(Aqs token (an HTTP or OTLP header `Authorization: Bearer <token>`, or the file\*(Aqs text as the header\*(Aqs value when it holds a space: `Splunk <token>`); empty = none
+.TP
+\fB\-\-ca\-file\fR \fI<CA_FILE>\fR [default: ]
+The CA that signed an https receiver\*(Aqs certificate (PEM); empty = the public roots
+.TP
+\fB\-\-timeout\-seconds\fR \fI<SECONDS>\fR [default: 10]
+Seconds to wait for the receiver
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+true = a DRY RUN: the receiver, the cursor, the lines that would be forwarded and the chain\*(Aqs state; nothing sent, the cursor not moved
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

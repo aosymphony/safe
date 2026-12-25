@@ -54,6 +54,9 @@ Revoke: lease — end a lease at its backend now
 aoex\-safe\-create(1)
 Create: key — a key\-encryption key or a signing key in its backend, which it never leaves
 .TP
+aoex\-safe\-delete(1)
+Delete: key — the old versions of a key\-encryption key destroyed for good (crypto\-shredding)
+.TP
 aoex\-safe\-end(1)
 End: key — the old versions of a rotated key whose overlap is over
 .TP
@@ -66,6 +69,12 @@ Decrypt: file — an encrypted file back into a plain one
 aoex\-safe\-sign(1)
 Sign: file — with a key that never leaves its backend
 .TP
+aoex\-safe\-scan(1)
+Scan: secrets — secret\-looking values in the files under a path (never shown: file, line, rule, key, length)
+.TP
+aoex\-safe\-send(1)
+Send: events — the audit, hash chain and all, to a SIEM: syslog, an HTTP endpoint or an OpenTelemetry collector (OTLP logs)
+.TP
 aoex\-safe\-move(1)
 Move: secrets — AO\*(Aqs file secrets into the estate\*(Aqs secret store (OpenBao), the configuration naming each rewritten to the reference
 .TP
@@ -77,8 +86,5 @@ The documents of safe, or one of them
 .TP
 aoex\-safe\-get(1)
 Show the stored parameter policies (`get policy`)
-.TP
-aoex\-safe\-delete(1)
-Delete a named policy (`delete policy`)
 .SH VERSION
 v1.0.0

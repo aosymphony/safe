@@ -1,0 +1,20 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-scan 1  "aoex-safe-scan " 
+.SH NAME
+aoex\-safe\-scan \- Scan: secrets — secret\-looking values in the files under a path (never shown: file, line, rule, key, length)
+.SH SYNOPSIS
+\fBaoex\-safe\-scan\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Scan: secrets — secret\-looking values in the files under a path (never shown: file, line, rule, key, length)
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-safe\-scan\-secrets(1)
+Scan files for secret values: configuration that should hold a reference
+.TP
+aoex\-safe\-scan\-help(1)
+Print this message or the help of the given subcommand(s)

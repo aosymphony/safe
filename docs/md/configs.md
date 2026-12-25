@@ -9,6 +9,7 @@
 | `$AO_DATA/state/safe/audit.jsonl` | the audit: one hash-chained JSON line per access (0600, directory 0700) | every safe operation |
 | `$AO_DATA/wfen/journal/<run>/audit.jsonl` | inside a run: one line per access, in the run journal's format | every safe operation inside a run |
 | `$AO_DATA/state/safe/leases/<short>.json` | the lease ledger: one record per lease, no value (0600, directory 0700) — [leases.md](leases.md) §1 | the lease tracker (`test ref` of a dynamic credential, `renew leases`, `revoke lease`, a consumer) |
+| `$AO_DATA/state/safe/forward/<name>.json` | the cursor of `send events` per receiver: the last line sent and its chain link (0600) | `aoex safe send events` |
 | `$AO_DATA/state/safe/file/<backend>/<path>/<field>.cred` | the development driver's credentials (systemd-creds encrypted, 0600, directories 0700) | `aoex safe set secret` |
 
 One estate per customer: the design's per-tenant backends table is the customer estate's `backends.yaml`.
@@ -45,6 +46,29 @@ backends:
     database_mounts: [database]                       # default: database
     key_mounts: [kek]                                 # default: transit, kek
     # production: false                               # a lab: keys change without four eyes
+  bao-idp:
+    kind: bao
+    address: https://bao.aomation.net:8200
+    auth: jwt                                         # a token of idra or Keycloak
+    jwt_role: ao-wfen
+    jwt_file: /run/ao/wfen.jwt
+  bao-cert:
+    kind: bao
+    address: https://bao.aomation.net:8200
+    auth: cert                                        # a TLS client certificate
+    client_cert_file: /etc/pki/ao/node.pem
+    client_key_file: /etc/pki/ao/node.key
+  hsm:
+    kind: pkcs11                                      # a PKCS#11 token: keys plane only
+    module: /usr/lib64/pkcs11/libsofthsm2.so
+    token: ao-keys
+    pin_file: /etc/credstore/ao/hsm-pin
+  km:
+    kind: kmip                                        # a KMIP key manager: keys plane only
+    address: kmip.aomation.net:5696
+    ca_file: /etc/pki/ao/kmip-ca.pem
+    client_cert_file: /etc/pki/ao/kmip-client.pem
+    client_key_file: /etc/pki/ao/kmip-client.key
 ```
 
 The settings of a `bao` backend:
@@ -54,16 +78,25 @@ The settings of a `bao` backend:
 | `address` | `https://host:port`; `http://` for a loopback address only |
 | `ca_file` | a PEM file; with it only its certificates are trusted, without it the public web roots |
 | `namespace` | sent as `X-Vault-Namespace` |
-| `auth` | `token` or `approle`; default: `approle` when a role or secret id is named, else `token` |
+| `auth` | `token`, `approle`, `jwt` or `cert`; default: `approle` when a role or secret id is named, else `token` |
 | `token_file` · `token_env` · `token_ref` | where the configured token is: a 0600 file, a variable, `env:NAME` or `file:/path` |
 | `role_id` · `role_id_file` · `role_id_env` | the AppRole's role id (an identifier: inline is allowed) |
 | `secret_id_file` · `secret_id_env` · `secret_id_ref` | where the AppRole's secret id is; never inline |
 | `approle_mount` | the AppRole auth mount (default `approle`) |
+| `jwt_role` · `jwt_mount` | the role of the jwt auth method and its mount (default `jwt`) — `auth: jwt` |
+| `jwt_file` · `jwt_env` · `jwt_ref` | where the JWT is; never inline |
+| `client_cert_file` · `client_key_file` | the TLS client certificate and its key (PEM, the key 0600) — `auth: cert` |
+| `cert_role` · `cert_mount` | the role of the cert auth method (optional) and its mount (default `cert`) |
+| `fallback_addresses` | the other members of the same cluster, asked when a member cannot be reached or answers 503 |
 | `kv_mounts` | the KV v2 mounts (default `kv`, `secret`) |
 | `database_mounts` | the database secrets engines (default `database`) |
 | `key_mounts` | the transit engines; a mount below one of them counts too (default `transit`, `kek`) |
 | `production` | `false`: a lab whose keys rotate and end without a second person; absent or `true`: four eyes |
 | `timeout` | a request's limit in seconds (default 15) |
+
+The settings of a `pkcs11` backend: `module` (the token's PKCS#11 module), `token` (its label), `pin_file` or `pin_env` (the user PIN).
+
+The settings of a `kmip` backend: `address` (`host:port`, default port 5696), `ca_file`, `client_cert_file`, `client_key_file` (0600), `server_name` (default the host), `timeout_seconds` (default 15).
 
 - The kinds: `file`, `env`, `plain`, `vault-kv`, `bao`, `cyberark-ccp`, `conjur`, `kmip`, `pkcs11`, `azure`, `aws`; which are built is [drivers.md](drivers.md).
 - `env` and `plain` are built in and cannot be configured.
@@ -118,6 +151,7 @@ The decision (crate `safe-policy`):
 - Appends take an exclusive `flock` on the file, so concurrent workers keep the chain whole.
 - `aoex safe list events` checks the chain and names a removed or edited line.
 - The format and the chain are those of cfgs' setting changes and op/usrm's login audit; the SIEM reads the file as it reads those.
+- `aoex safe send events --target <receiver>` sends the lines a receiver has not had: syslog (RFC 5424 over UDP, or TCP with octet counting), HTTP (a JSON batch with the chain head) or OTLP logs; a cursor per receiver; a rewritten audit is refused, a chain break is sent and reported (exit 1).
 
 <!-- GENERATED by ao-ao/scripts/build/gen-firewall-docs.py — do not edit; source: specs/deploy/host/ports.yaml -->
 ## Firewall configuration

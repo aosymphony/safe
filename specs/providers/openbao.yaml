@@ -14,9 +14,9 @@
 provider: openbao
 title: OpenBao
 vendor: the OpenBao project (Linux Foundation)
-what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 secrets read, written, listed and versioned and dynamic database credentials leased through its HTTP API (token or AppRole login, namespaces, TLS against a named CA), their leases tracked, renewed and revoked; the policies AO needs in it rendered from AO's access policy; key-encryption keys and signing keys of its transit engine (made, rotated with an overlap, their old versions ended, files signed), which never leave it"
+what: "the open-source secrets manager (a fork of HashiCorp Vault) — KV v2 secrets read, written, listed and versioned and dynamic database credentials leased through its HTTP API (token, AppRole, JWT/OIDC or TLS-certificate login, namespaces, TLS against a named CA, the members of a cluster), static database roles rotated, their leases tracked, renewed and revoked; the policies AO needs in it rendered from AO's access policy; key-encryption keys and signing keys of its transit engine (made, rotated with an overlap, their old versions ended, files signed), which never leave it"
 class: secrets
-version: 0.2.1
+version: 0.3.0
 state: live
 licence: MPL-2.0
 docs: [docs/md/drivers.md, docs/md/leases.md]
@@ -33,7 +33,7 @@ contributes:
     crate: safe-drv-bao
     operations: [get, store, list, versions, lease, renew, revoke]
     state: live
-    note: "lib/drv-bao: KV v2 (one field read; a field written as a new version with check-and-set, the other fields kept; names below a path; versions) and the database secrets engine (a dynamic account leased, renewed and revoked by lease id); token and AppRole login (the AppRole token ended by the command that obtained it), namespace header, TLS on fndn-tls with ca_file as the only trust anchor; a sealed server, a refusal of OpenBao's policy and a refused login are clean failures without data. Live: specs/test/e2e/openbao-e2e.sh (scenario openbao-live) against OpenBao 2.7.3 in a container — integrated Raft storage on disk, initialised and unsealed by the script, PostgreSQL 16 behind the database engine, PostgreSQL asked whether a revoked account is gone; with the workflow engine's binary a step logs in to PostgreSQL with its dynamic account and the account is gone when the step ended. Not proven: a cluster and a leader change, HashiCorp Vault, database engines beside PostgreSQL, KV version 1. Not built: certificate and JWT logins"
+    note: "lib/drv-bao: KV v2 (one field read; a field written as a new version with check-and-set, the other fields kept; names below a path; versions) and the database secrets engine (a dynamic account leased, renewed and revoked by lease id); token and AppRole login (the AppRole token ended by the command that obtained it), namespace header, TLS on fndn-tls with ca_file as the only trust anchor; a sealed server, a refusal of OpenBao's policy and a refused login are clean failures without data. Live: specs/test/e2e/openbao-e2e.sh (scenario openbao-live) against OpenBao 2.7.3 in a container — integrated Raft storage on disk, initialised and unsealed by the script, PostgreSQL 16 behind the database engine, PostgreSQL asked whether a revoked account is gone; with the workflow engine's binary a step logs in to PostgreSQL with its dynamic account and the account is gone when the step ended. Also proven in containers: JWT and certificate logins (openbao-auth-live), MySQL 8.4 and MariaDB 11 (openbao-dbengines-live), a static role rotated (openbao-rotation-live), a leader change of three members during a job with the lease renewed across it (openbao-ha-live), the rendered policies applied by OpenTofu (openbao-tofu-live). Not proven: HashiCorp Vault, MongoDB (no plugin in OpenBao 2.7.3's image), Oracle, KV version 1. Not built: Kubernetes and cloud IAM logins"
   - point: safe.manifest@1
     name: bao
     load: builtin

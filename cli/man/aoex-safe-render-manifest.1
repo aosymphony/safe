@@ -4,15 +4,28 @@
 .SH NAME
 aoex\-safe\-render\-manifest \- Render the manifest: what AO needs inside each backend
 .SH SYNOPSIS
-\fBaoex\-safe\-render\-manifest\fR [\fB\-\-backend\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-safe\-render\-manifest\fR [\fB\-\-backend\fR] [\fB\-\-format\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Render the manifest: what AO needs inside each backend.
 .PP
-From the policy: per backend, the path patterns AO uses, which principals use them and for which operations — the least\-privilege setup the backend\*(Aqs owners create (manifest mode, the default for banks). For an OpenBao / Vault backend (kinds bao, vault\-kv) also the policy paths with their capabilities, one policy per principal. YAML, for the customer\*(Aqs team.
+From the policy: per backend, the path patterns AO uses, which principals use them and for which operations — the least\-privilege setup the backend\*(Aqs owners create (manifest mode, the default for banks). For an OpenBao / Vault backend (kinds bao, vault\-kv) also the policy paths with their capabilities, one policy per principal. YAML, for the customer\*(Aqs team. `\-\-format tofu`: the OpenBao policies as OpenTofu resources instead (`vault_policy` of the vault provider, one provider per OpenBao backend with its address and namespace) — `tofu plan` and `tofu apply` with the backend owner\*(Aqs token; AO applies nothing.
 .SH OPTIONS
 .TP
 \fB\-\-backend\fR \fI<BACKEND>\fR
 One backend id (default: every backend the policy names)
+.TP
+\fB\-\-format\fR \fI<FORMAT>\fR [default: manifest]
+manifest (YAML or JSON, the default) | tofu (OpenTofu HCL of the OpenBao policies)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+manifest
+.IP \(bu 2
+tofu
+.RE
 .TP
 \fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
 text (YAML) | json
