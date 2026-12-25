@@ -179,7 +179,7 @@ pub fn run(cli: Cli) -> R<u8> {
             crate::keys::rotate_key(&env, overlap_seconds, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() })
         }
         Top::Create { cmd: CreateCmd::Key { key, algorithm, approval, reason, ticket, dry_run } } => crate::keys::create_key(&env, &algorithm, crate::keys::Args { key: &key, reason: &reason, ticket, approval: &approval, dry: dry_run || command_spec::dry_run::latched() }),
-        Top::Scan { cmd: ScanCmd::Secrets { path, all_files, json } } => crate::scan::scan_secrets(&env, &path, all_files, json),
+        Top::Scan { cmd: ScanCmd::Secrets { path, all_files, source, output } } => crate::scan::scan_secrets(&env, &path, all_files, &source, &output),
         Top::Trace { cmd: TraceCmd::Secret { path, key, line, all_files, backend, certs, lookup, output } } => {
             crate::reach::trace_secret(&env, crate::reach::Args { path: &path, key: &key, line, all_files, backend: &backend, certs: &certs, lookup, output: &output })
         }

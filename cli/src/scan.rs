@@ -14,6 +14,15 @@
 //!   Vault/OpenBao, Google API key, a JSON Web Token);
 //! - `url-password`: a URL with a password in it.
 //!
+//! `--output findings` is THE READERS' DOCUMENT (`safe-secret-scan/1`, as
+//! `check store` and `trace secret` write theirs): the findings in secm's
+//! fields, one per file, rule and key (its lines in the place — a line
+//! that moves is the same finding), under the source `scan@<source>`.
+//! The source counts as read whole only when no file was left out (too
+//! large, unreadable): only then a later document fixes what it no longer
+//! names. A pipeline step writes it for a repository and secm reads it
+//! (`aoex secm import findings --format safe`).
+//!
 //! Test fixtures (`specs/test/`, `tests/`, `fixtures/`) get the
 //! high-confidence rules only (private-key, token). A reviewed line passes
 //! with `# safe-scan: allow <why>` (or `// safe-scan: allow …`) on it.
@@ -23,7 +32,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::ops::{print_json, Env, R};
 
@@ -257,17 +266,41 @@ pub(crate) fn files(root: &Path, all: bool) -> Vec<PathBuf> {
     out
 }
 
+/// The readers' document of `scan secrets`.
+pub(crate) const SCHEMA: &str = "safe-secret-scan/1";
+
 /// Scan a path: (files read, findings).
 pub(crate) fn scan(root: &Path, all: bool) -> (usize, Vec<Finding>) {
+    let (n, found, _) = scan_all(root, all);
+    (n, found)
+}
+
+/// Scan a path: (files read, findings, the files left out with the reason).
+pub(crate) fn scan_all(root: &Path, all: bool) -> (usize, Vec<Finding>, Vec<String>) {
     let mut n = 0;
     let mut found = Vec::new();
+    let mut left = Vec::new();
     let base = if root.is_file() { root.parent().unwrap_or(Path::new("")) } else { root };
     for p in files(root, all) {
-        let Ok(md) = std::fs::metadata(&p) else { continue };
+        let shown = p.strip_prefix(base).unwrap_or(&p).display().to_string();
+        let md = match std::fs::metadata(&p) {
+            Ok(md) => md,
+            Err(e) => {
+                left.push(format!("{shown}: {e}"));
+                continue;
+            }
+        };
         if md.len() > MAX_BYTES {
+            left.push(format!("{shown}: larger than {MAX_BYTES} bytes"));
             continue;
         }
-        let Ok(bytes) = std::fs::read(&p) else { continue };
+        let bytes = match std::fs::read(&p) {
+            Ok(b) => b,
+            Err(e) => {
+                left.push(format!("{shown}: {e}"));
+                continue;
+            }
+        };
         if bytes.iter().take(8192).any(|b| *b == 0) {
             continue; // binary
         }
@@ -278,17 +311,111 @@ pub(crate) fn scan(root: &Path, all: bool) -> (usize, Vec<Finding>) {
             found.push(Finding { file: rel.display().to_string(), line, rule, key, length });
         }
     }
-    (n, found)
+    (n, found, left)
 }
 
-pub(crate) fn scan_secrets(_env: &Env, path: &str, all_files: bool, json: bool) -> R<u8> {
+/// A source's name: lower-case letters, digits and `-`, 32 at most.
+pub(crate) fn source_ok(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 32 && !name.starts_with('-') && !name.ends_with('-') && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// The source's name of a path: its last part in the form of a name
+/// (None: the path gives none — `/`, `..`).
+pub(crate) fn source_of(root: &Path) -> Option<String> {
+    let last = root.canonicalize().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))?;
+    let name: String = crate::posture::slug(&last).trim_matches('-').chars().take(32).collect();
+    let name = name.trim_matches('-').to_string();
+    source_ok(&name).then_some(name)
+}
+
+/// `--output findings`: THE READERS' DOCUMENT (docs/md/references.md,
+/// "The readers' document").
+///
+/// One finding per file, rule and key, in secm's fields; its id is
+/// `secret-in-code.<source>.<file>.<rule>-<key>` and names no line. The
+/// source `scan@<source>` is in `read` only when no file was left out; a
+/// file left out is `secret-scan-unread.<source>` (unknown).
+pub(crate) fn as_findings(source: &str, found: &[Finding], left: &[String], read_at: &str) -> Value {
+    use crate::posture::slug;
+    let src = format!("scan@{source}");
+    // (file, rule, key) → the lines and the longest value
+    let mut by: std::collections::BTreeMap<(String, &'static str, String), (Vec<usize>, usize)> = std::collections::BTreeMap::new();
+    for f in found {
+        let e = by.entry((f.file.clone(), f.rule, f.key.clone())).or_default();
+        e.0.push(f.line);
+        e.1 = e.1.max(f.length);
+    }
+    let mut value = Vec::new();
+    let mut ids = std::collections::BTreeSet::new();
+    for ((file, rule, key), (lines, length)) in by {
+        let said = lines.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+        let size = if length > 0 { format!(" ({length} characters)") } else { String::new() };
+        let mut id = format!("secret-in-code.{source}.{}.{}", slug(&file).trim_matches('-'), slug(&format!("{rule}-{key}")).trim_matches('-'));
+        id.truncate(380);
+        // two keys that differ only in what a slug drops: the second says its line
+        if !ids.insert(id.clone()) {
+            id = format!("{id}-l{}", lines[0]);
+            ids.insert(id.clone());
+        }
+        value.push(json!({
+            "id": id,
+            "kind": "secret",
+            "severity": if rule == "secret-key" { "high" } else { "critical" },
+            "node": "estate",
+            "what": format!("a secret value stands in {file} of {source}: {rule} {key}{size} — configuration holds references, never values"),
+            "place": format!("{source}: {file}: line {said}"),
+            "source": src,
+            "fix": {
+                "family": "safe", "command": "aoex safe set secret", "dry_run": "",
+                "note": format!("keep the value in safe and write its reference (safe://<backend>/<path>#<field>, env:, file:) into {file}; a value that was committed is in the history: rotate it at its issuer; a reviewed fake is marked `# safe-scan: allow <why>`"),
+            },
+        }));
+    }
+    if !left.is_empty() {
+        let shown = left.iter().take(3).cloned().collect::<Vec<_>>().join("; ");
+        let more = if left.len() > 3 { format!(" (+{} more)", left.len() - 3) } else { String::new() };
+        value.push(json!({
+            "id": format!("secret-scan-unread.{source}"), "kind": "unread", "severity": "unknown", "node": "estate",
+            "what": format!("{} file(s) of {source} were not scanned for secret values: {shown}{more}", left.len()),
+            "place": source, "source": src,
+            "fix": { "note": "the account that scans must read every file; a file above the size limit is scanned by hand or left out of the checkout" },
+        }));
+    }
+    json!({
+        "schema": SCHEMA,
+        "state": "read",
+        "reason": "",
+        "read_at": read_at,
+        "read": if left.is_empty() { vec![src.clone()] } else { Vec::<String>::new() },
+        "value": value,
+    })
+}
+
+pub(crate) fn scan_secrets(_env: &Env, path: &str, all_files: bool, source: &str, output: &str) -> R<u8> {
     let root = PathBuf::from(path);
     if path.trim().is_empty() || !root.exists() {
         eprintln!("aoex safe: scan secrets: --path {path}: no such file or directory");
         return Ok(2);
     }
-    let (n, found) = scan(&root, all_files);
-    if json {
+    let json = output == "json";
+    let (n, found, left) = scan_all(&root, all_files);
+    if output == "findings" {
+        let source = match source.trim() {
+            "" => match source_of(&root) {
+                Some(s) => s,
+                None => {
+                    eprintln!("aoex safe: scan secrets: --path {path} gives no name for the readers' document — name it with --source");
+                    return Ok(2);
+                }
+            },
+            s if source_ok(s) => s.to_string(),
+            s => {
+                eprintln!("aoex safe: scan secrets: --source {s}: not a name (lower-case letters, digits and `-`, 32 at most)");
+                return Ok(2);
+            }
+        };
+        print_json(&as_findings(&source, &found, &left, &safe_audit::now_rfc3339()));
+    } else if json {
         print_json(&json!({ "path": root.display().to_string(), "all_files": all_files, "files": n, "findings": found }));
     } else {
         for f in &found {
@@ -442,5 +569,41 @@ mod tests {
         let (_, one) = scan(&root.join("conf/app.yaml"), false);
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].file, "app.yaml");
+    }
+
+    #[test]
+    fn the_readers_document_holds_one_finding_per_file_rule_and_key_in_secms_fields() {
+        // tests: scan secrets
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("Shop_API");
+        std::fs::create_dir_all(root.join("conf")).unwrap();
+        std::fs::write(root.join("conf/app.yaml"), "a:\n  password: Zq8-v4lue-of-this-run\nb:\n  password: Zq8-v4lue-two\nurl: https://bob:Zq8pw0rdXy@db.example/x\n").unwrap();
+        std::fs::write(root.join("conf/id.conf"), "-----BEGIN PRIVATE KEY-----\n").unwrap();
+        let (n, found, left) = scan_all(&root, false);
+        assert_eq!((n, found.len(), left.len()), (2, 4, 0), "{found:?}");
+        assert_eq!(source_of(&root).as_deref(), Some("shop-api"));
+        let doc = as_findings("shop-api", &found, &left, "2026-12-25T00:00:00Z");
+        assert_eq!((doc["schema"].as_str(), doc["state"].as_str(), doc["reason"].as_str(), doc["read_at"].as_str()), (Some(SCHEMA), Some("read"), Some(""), Some("2026-12-25T00:00:00Z")));
+        assert_eq!(doc["read"], json!(["scan@shop-api"]));
+        let v = doc["value"].as_array().unwrap();
+        assert_eq!(v.iter().map(|f| f["id"].as_str().unwrap()).collect::<Vec<_>>(), ["secret-in-code.shop-api.conf-app-yaml.secret-key-password", "secret-in-code.shop-api.conf-app-yaml.url-password-bob", "secret-in-code.shop-api.conf-id-conf.private-key-pem-block"]);
+        let p = &v[0];
+        assert_eq!((p["kind"].as_str(), p["severity"].as_str(), p["node"].as_str(), p["place"].as_str(), p["source"].as_str()), (Some("secret"), Some("high"), Some("estate"), Some("shop-api: conf/app.yaml: line 2, 4"), Some("scan@shop-api")));
+        assert_eq!((p["fix"]["family"].as_str(), p["fix"]["command"].as_str()), (Some("safe"), Some("aoex safe set secret")));
+        assert_eq!(v[2]["severity"], "critical");
+        assert!(v.iter().all(|f| f.as_object().unwrap().len() == 8), "exactly secm's eight fields");
+        let shown = doc.to_string();
+        assert!(!shown.contains("Zq8"), "never the value: {shown}");
+        // a file left out: the source is not read whole, and the document says which
+        let part = as_findings("shop-api", &found, &["big.json: larger than 2000000 bytes".to_string()], "t");
+        assert_eq!(part["read"], json!([]));
+        let u = part["value"].as_array().unwrap().last().unwrap();
+        assert_eq!((u["id"].as_str(), u["kind"].as_str(), u["severity"].as_str()), (Some("secret-scan-unread.shop-api"), Some("unread"), Some("unknown")));
+        assert!(u["what"].as_str().unwrap().contains("big.json: larger than"));
+        // clean: read whole, nothing found — a reader fixes what an earlier document named
+        let clean = as_findings("shop-api", &[], &[], "t");
+        assert_eq!((clean["read"].clone(), clean["value"].as_array().map(Vec::len)), (json!(["scan@shop-api"]), Some(0)));
+        assert!(source_ok("shop-api") && !source_ok("Shop") && !source_ok("-x") && !source_ok("") && !source_ok(&"x".repeat(33)));
+        assert_eq!(source_of(Path::new("/")), None);
     }
 }

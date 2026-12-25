@@ -83,3 +83,26 @@ The other families start safe's resolver, `aoex-safe resolve ref` ([moves.md](mo
 - Test fixtures (`specs/test/`, `tests/`, `fixtures/`) get the private-key and token rules only: a scenario's deliberately fake password is no configuration.
 - A reviewed line passes with `# safe-scan: allow <why>`.
 - A finding names the key, the rule and the value's length — never the value.
+- The same rules for any checkout or directory: `aoex safe scan secrets --path <PATH>` (exit 0 clean, 1 a finding, 2 no such path).
+
+### The readers' document
+
+- `aoex safe scan secrets --path <PATH> --source <name> --output findings` writes one JSON document for a reader (secm: `aoex secm import findings --source <name> --format safe --file <FILE>`), schema `safe-secret-scan/1`, in the shape of `check store` and `trace secret`.
+- `--source` names what is scanned (a pipeline names its repository): lower-case letters, digits and `-`, 32 at most; empty = the last part of the path in that form.
+
+| Field | What |
+|---|---|
+| `schema` | `safe-secret-scan/1` |
+| `state` | `read`: the path was scanned |
+| `read_at` | when |
+| `read` | `scan@<source>` when no file was left out; empty when one was (too large, unreadable): only a source read whole fixes what a later document no longer names |
+| `value` | the findings, in secm's eight fields |
+
+| Finding | Kind, severity | When |
+|---|---|---|
+| `secret-in-code.<source>.<file>.<rule>-<key>` | `secret`; high for `secret-key`, critical for `private-key`, `token`, `url-password` | a secret value stands in the file; the place names its lines — a line that moves is the same finding |
+| `secret-scan-unread.<source>` | `unread`, unknown | a file was left out of the scan |
+
+- The fix names `aoex safe set secret` and the reference to write; a value that was committed stays in the history and is rotated at its issuer.
+- Never a value: the document holds the file, the lines, the rule, the key and the value's length.
+- A pipeline step for a customer's repository that writes the document and hands it to secm is shipped with secm (`specs/deploy/pipeline/`).

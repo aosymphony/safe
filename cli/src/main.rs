@@ -561,7 +561,13 @@ pub enum ScanCmd {
     /// output, vendored code and lock files; `--all-files` every text
     /// file. A finding names the file, the line, the rule, the key and the
     /// value's length — NEVER the value. Reads only; nothing recorded.
-    /// Exit 0 clean, 1 a finding, 2 no such path.
+    /// `--output findings`: one JSON document for a reader (secm,
+    /// `aoex secm import findings --format safe`): state, the source read
+    /// whole (`scan@<source>`), one finding per file, rule and key in
+    /// secm's fields — a later document of the same source without it
+    /// fixes it. `--source` names the checkout there (a pipeline names
+    /// its repository). Exit 0 clean, 1 a finding, 2 no such path or no
+    /// source name.
     Secrets {
         /// A directory (a checkout, a configuration tree) or one file.
         #[arg(long = "path", value_name = "PATH")]
@@ -570,9 +576,15 @@ pub enum ScanCmd {
         #[arg(long = "all-files", value_name = "ALL_FILES", num_args = 0..=1, default_missing_value = "true",
               action = clap::ArgAction::Set, default_value_t = false)]
         all_files: bool,
-        /// text | json
-        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
-        json: bool,
+        /// The name of what is scanned in the readers' document (lower-case
+        /// letters, digits and `-`, 32 at most); empty = the last part of
+        /// the path, in that form.
+        #[arg(long = "source", value_name = "SOURCE", default_value = "")]
+        source: String,
+        /// The form: text, json (file, line, rule, key, length), or
+        /// findings (the readers' document).
+        #[arg(long, value_name = "OUTPUT", default_value = "text", value_parser = ["text", "json", "findings"])]
+        output: String,
     },
 }
 
