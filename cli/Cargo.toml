@@ -13,7 +13,7 @@ path = "src/main.rs"
 [dependencies]
 # THE FLEET PRIMITIVES (open leaf): the node-secret catalogue (node-secrets.yaml) as its
 # shared schema (fndn_prim::fleet::NodeSecrets — this family owns it)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.76", features = ["fleet"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77", features = ["fleet"] }
 # THE FLEET POLICY: set | get policy, --policy P | none, the default policy
 command-spec = { workspace = true, features = ["generate"] }
 safe-core.workspace = true
@@ -48,7 +48,7 @@ regex.workspace = true
 aws-lc-rs.workspace = true
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.76", features = ["fixtures"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77", features = ["fixtures"] }
 tempfile.workspace = true
 
 [build-dependencies]
