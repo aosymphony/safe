@@ -13,13 +13,13 @@ Gelesen aus dem Code und den Installationsskripten, nie aus einer Secret-Datei.
 | der Sitzungsschlüssel (HMAC der Sitzungstoken von AO) | `$AO_DATA/ao/session.key` (0600) | op/usrm `load_or_create_key` (`user/lib/src/lib.rs`) | der Sitzungsprüfung jeder Familie |
 | der Zugriffsschlüssel (Schritt-Token `AO_ACCESS_TOKEN`) | `$AO_DATA/ao/access.key` (32 Bytes, 0600) | clap `command_spec::access_token` | der Schritt-Token-Prüfung jeder Familie |
 | Dienstkonto-Schlüssel (`wfen`, `review`, familienlokal `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, daneben geschrieben und umbenannt) | op/usrm `write_service_key` (`aoex usrm create service-account`) | der Engine, die als `AO_WFEN_ENGINE_SERVICE_ACCOUNT` handelt |
-| der Client-CA-Schlüssel des Bestands | `$AO_DATA/ao/tls/client-ca.key` (0600) | dem lokalen CA-Aussteller von cert, `cert-localca` (vom fgui-Daemon aufgerufen) | cert-localca, das die Client-Zertifikate des fgui-Daemons ausstellt |
-| der TLS-Schlüssel des fgui-Daemons | `$AO_DATA/<fam>/fgui/tls/self.key` (`AO_FGUI_TLS=self`) oder die Datei, die `AO_FGUI_TLS_KEY` nennt (`AO_FGUI_TLS=file`) | dem fgui-Daemon | dem fgui-Daemon |
+| der Client-CA-Schlüssel des Bestands | `$AO_DATA/ao/tls/client-ca.key` (0600) | dem lokalen CA-Aussteller von cert, `cert-localca` (vom guip-Daemon aufgerufen) | cert-localca, das die Client-Zertifikate des guip-Daemons ausstellt |
+| der TLS-Schlüssel des guip-Daemons | `$AO_DATA/<fam>/guip/tls/self.key` (`AO_GUIP_TLS=self`) oder die Datei, die `AO_GUIP_TLS_KEY` nennt (`AO_GUIP_TLS=file`) | dem guip-Daemon | dem guip-Daemon |
 | der Knotenschlüssel des Bestands | `<estate store>/node.key` (0600; der Store ist `$AO_DATA/cephfs/estate` oder `AO_ESTATE_STORE`) | vvft `add node` | den GUI-Daemons (ein signierter Aufruf eines Knotens an einen Nachbarn) |
 | das JWT-Secret von ctpl | `$AO_DATA/ctpl/jwt.secret` (0600), `CTPL_JWT_SECRET_FILE` oder `CTPL_JWT_SECRET` | ctpl | ctpl |
 | Client-Secrets der Identity-Provider | `$AO_HOME/config/secrets/keycloak/<client>` (0600 in 0700), in `identity.yaml` genannt als `client_secret_file`, `admin_client_secret_file` | `keycloak-node.sh` | den OIDC- und Keycloak-Providern von op/usrm |
 | die Zugangsdaten-Dateien der Familien | `$AO_HOME/config/ao/access.env`, `config/ai/keys.env`, `config/wfen/api-keys.json`, `config/ntfr/smtp.secret`, `config/disc/<name>.pass`, `config/vcft/credentials/`, `config/vvft/credentials/` (mit einem Bestands-Store dessen `vvft/credentials/`) … — die Einträge `kind: secret` von op/ao `specs/install/node-secrets.yaml` (0600) | dem Betreiber, der Familie | der Familie |
-| Umgebungsdateien | `$AO_HOME/config/ao.env`, `wfen.env`, `wlen.env`, `fgui.env` — Einstellungen, kein Secret (op/ao `specs/install/node-secrets.yaml`: `kind: config`, 0644) | dem Installer, cfgs | dem `aoex`-Dispatcher, den Diensten |
+| Umgebungsdateien | `$AO_HOME/config/ao.env`, `wfen.env`, `wlen.env`, `guip.env` — Einstellungen, kein Secret (op/ao `specs/install/node-secrets.yaml`: `kind: config`, 0644) | dem Installer, cfgs | dem `aoex`-Dispatcher, den Diensten |
 
 ## 2. Secrets fremder Systeme
 
