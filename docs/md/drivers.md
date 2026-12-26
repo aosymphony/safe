@@ -178,6 +178,6 @@ It is built in every build, development and production.
 
 ## 9. Process hardening
 
-`safe_core::hardening::harden_process()` sets `RLIMIT_CORE` to 0 and `PR_SET_DUMPABLE` to 0: no core file, no ptrace attach by the same user, `/proc/<pid>/mem` closed to others.
+Built, not in use: no program of AO calls it yet, so no process of AO is hardened this way today.
+`safe_core::hardening::harden_process()` sets `RLIMIT_CORE` to 0 and `PR_SET_DUMPABLE` to 0 in the process that calls it: no core file, no ptrace attach by the same user, `/proc/<pid>/mem` closed to others.
 A worker that will hold a value is to call it first; children inherit the limit.
-No program of AO calls it yet.

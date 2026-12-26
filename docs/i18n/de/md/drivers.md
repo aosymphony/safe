@@ -1,5 +1,5 @@
 ---
-translated_from: {source: md/drivers.md, sha256: 98559a048eb34f95a386fc7957ea4d7e96dd1d2dc00e302654c3a4d84b091a76, lang: de}
+translated_from: {source: md/drivers.md, sha256: da9b8ea07ce3d5c3137dfdf92e12867fa818fa891dfe95df027c3728b44176e5, lang: de}
 ---
 
 # Treiber
@@ -182,6 +182,6 @@ Er ist in jedem Build enthalten, Entwicklung und Produktion.
 
 ## 9. Prozesshärtung
 
-`safe_core::hardening::harden_process()` setzt `RLIMIT_CORE` auf 0 und `PR_SET_DUMPABLE` auf 0: keine Core-Datei, kein ptrace-Anhängen durch denselben Benutzer, `/proc/<pid>/mem` für andere geschlossen.
+Gebaut, nicht in Gebrauch: Noch kein Programm von AO ruft sie auf, daher ist heute kein Prozess von AO so gehärtet.
+`safe_core::hardening::harden_process()` setzt im aufrufenden Prozess `RLIMIT_CORE` auf 0 und `PR_SET_DUMPABLE` auf 0: keine Core-Datei, kein ptrace-Anhängen durch denselben Benutzer, `/proc/<pid>/mem` für andere geschlossen.
 Ein Worker, der einen Wert halten wird, soll es zuerst aufrufen; Kindprozesse erben das Limit.
-Noch kein Programm von AO ruft es auf.
