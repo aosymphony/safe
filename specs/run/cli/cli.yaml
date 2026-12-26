@@ -1588,6 +1588,7 @@ commands:
             - decrypt file
             - sign file
             - scan secrets
+            - trace secret
             - send events
             - move secrets
             - info
@@ -1850,6 +1851,20 @@ commands:
             - job-id
             - job-kind
             - hold-pid
+            - output
+          trace secret:
+            about: |-
+              Trace a found secret to what it opens: accounts, certificates,
+              the secrets of the store, a token's policies — by fingerprint
+              only
+            parameters:
+            - path
+            - key
+            - line
+            - all-files
+            - backend
+            - certs
+            - lookup
             - output
       secret:
         about: Store a secret read from stdin — the development driver only
@@ -2115,3 +2130,115 @@ commands:
             possible_values:
             - text
             - json
+  trace:
+    about: |-
+      Trace: secret — where a secret found in a file leads: the
+      accounts a private key opens, the certificates it is the key of,
+      the secrets of the store that hold the same value (never shown:
+      fingerprints)
+    compiled: true
+    commands:
+      secret:
+        about: |-
+          Trace a found secret to what it opens: accounts, certificates,
+          the secrets of the store, a token's policies — by fingerprint
+          only
+        about_long: |-
+          Trace a found secret to what it opens: accounts, certificates,
+          the secrets of the store, a token's policies — by fingerprint
+          only.
+
+          Takes the findings of `scan secrets` under a path (one file, or
+          a directory; `--key` and `--line` choose among them) and says
+          where each leads. A PRIVATE KEY (OpenSSH, PKCS#1, SEC1, PKCS#8;
+          RSA, ECDSA, Ed25519): the fingerprint of its public key
+          (`SHA256:…`, as `ssh-keygen -lf` prints) against the
+          `authorized_keys` of this node's accounts and the estate's list
+          of fingerprints (safe.reach.ssh-fingerprints-file) — `opens
+          the account X on the node Y`; its public-key hash against the
+          certificates of safe.reach.certificates or `--certs` — `is the
+          key of the certificate Z`. ANY VALUE: a keyed hash (HMAC-SHA-256
+          under a key drawn for this run) against the secrets of the
+          OpenBao backend(s), each hashed inside the driver — `is the
+          value of safe://…, used by …`; only secrets AO's policy lets
+          this account `list` and `probe` are read, every other is
+          `unknown` with the reason, never "no match". An OPENBAO TOKEN:
+          with `--lookup true` asked of the configured backend
+          (`lookup-self`) — its policies and time to live; without it
+          sent nowhere. Any other kind: `unknown — no trace for this
+          kind`. Three results per source: `LEAD`, `UNKNOWN` with the
+          reason, `none` (the source was read and does not hold it). NEVER
+          the value: it is read into a wiped buffer, hashed and dropped;
+          the keyed hashes are not shown. The compare with a store needs a
+          rule of AO's policy allowing `probe` on
+          `safe://<backend>/sys/reach`. One line of the audit per traced
+          secret and per secret read. `--output findings`: one JSON
+          document for a reader (secm). Exit 0 no lead (unknowns are
+          named), 1 a lead, 2 usage, 3 a store refused by AO's policy.
+        parameters:
+          path:
+            help: |-
+              One file, or a directory (a checkout, a configuration
+              tree)
+            type: string
+            value: PATH
+            required: true
+          key:
+            help: |-
+              Only the findings of this key (`password`, `API_TOKEN`);
+              empty = every finding
+            type: string
+            value: KEY
+            default: ''
+          line:
+            help: |-
+              Only the finding at this line; 0 = every line
+            type: uint
+            value: LINE
+            default: '0'
+          all-files:
+            help: |-
+              true = every text file, not only configuration files (a
+              key file without an extension)
+            type: enum
+            value: ALL_FILES
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          backend:
+            help: |-
+              One OpenBao backend to compare with (empty = every
+              backend of kind bao)
+            type: string
+            value: BACKEND
+            default: ''
+          certs:
+            help: |-
+              Certificate files or directories, separated by `:`, in
+              place of safe.reach.certificates (empty = the setting)
+            type: string
+            value: CERTS
+            default: ''
+          lookup:
+            help: |-
+              true = a found OpenBao token is asked of the configured
+              backend (lookup-self) — the one place it is ever sent
+              to
+            type: enum
+            value: LOOKUP
+            default: 'false'
+            possible_values:
+            - 'true'
+            - 'false'
+          output:
+            help: |-
+              The form: text, json (every step), or findings (the
+              readers' document: leads and unknowns)
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
+            - findings

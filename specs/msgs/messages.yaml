@@ -2,6 +2,7 @@
 # doctrine: the catalog IS the implementation). Message id:
 # SAFE<NNNN><severity>.
 #   1300-1319  check store (the posture of the store)
+#   1320-1339  trace secret (where a found secret leads)
 #   8000-8099  the shared policy command (ao-clap policy-lib, every family)
 family: safe
 
@@ -27,6 +28,29 @@ messages:
   1306:
     severity: E
     text: "--scope {scope}: all · backend · access · keys · secrets"
+
+  # ── trace secret: where a found secret leads (block 1320-1339) ─────
+  1321:
+    severity: I
+    text: "{files} file(s) under {path}, {secrets} secret(s) traced: {leads} lead(s), {unknown} unknown"
+  1322:
+    severity: E
+    text: "--path {path}: no such file or directory"
+  1323:
+    severity: E
+    text: "--backend {backend} is of kind {kind}: a found value is compared with an OpenBao backend (kind bao)"
+  1324:
+    severity: E
+    text: "{setting}: `{value}` is no number from {low} to {high}"
+  1325:
+    severity: W
+    text: "no OpenBao backend is configured (backends.yaml, kind bao): not compared with a store"
+  1326:
+    severity: W
+    text: "an OpenBao or Vault token by its shape: not asked of a store — `--lookup true` asks the configured backend, and only it"
+  1327:
+    severity: I
+    text: "the store {backend} refuses the token: revoked, expired, or of another store"
 
   # ── the shared policy command (ao-clap policy-lib; block 8000-8099 in
   # every family) ─────────────────────────────────────────────────

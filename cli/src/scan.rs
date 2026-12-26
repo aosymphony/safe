@@ -300,6 +300,43 @@ pub(crate) fn scan_secrets(_env: &Env, path: &str, all_files: bool, json: bool) 
     Ok(if found.is_empty() { 0 } else { 1 })
 }
 
+/// THE VALUE OF ONE FINDING, for `trace secret` (crate::reach) — read back
+/// from the finding's line by the rule that found it, into a buffer that is
+/// wiped when dropped. It is hashed and dropped by its one caller; nothing
+/// here prints it. `None`: the line no longer holds what the finding named.
+/// (A `private-key` finding is a block of lines: crate::reach_keys reads it.)
+pub(crate) fn hit_value(line: &str, rule: &str, key: &str) -> Option<zeroize::Zeroizing<String>> {
+    let r = rx();
+    let found = match rule {
+        "token" => r.tokens.iter().find(|(name, _)| *name == key).and_then(|(_, t)| t.find(line)).map(|m| m.as_str().to_string()),
+        "url-password" => r.url_pw.captures_iter(line).find(|c| format!("{}:…@", &c[1]) == key).map(|c| c[2].to_string()),
+        "secret-key" => {
+            let mut rest: &str = line;
+            let mut got = None;
+            while let Some(c) = r.pair.captures(rest) {
+                let km = c.get(1).or_else(|| c.get(2)).or_else(|| c.get(3))?;
+                let tail_m = c.get(4)?;
+                if km.as_str() == key {
+                    got = Some(first_value(tail_m.as_str()));
+                    break;
+                }
+                match tail_m.as_str().find(',') {
+                    Some(nx) if line.contains('{') => rest = &rest[tail_m.start() + nx..],
+                    _ => break,
+                }
+            }
+            got
+        }
+        _ => None,
+    };
+    found.filter(|v| !v.is_empty()).map(zeroize::Zeroizing::new)
+}
+
+/// Is the text an OpenBao or Vault token by its shape (the `vault token` rule)?
+pub(crate) fn store_token_shape(text: &str) -> bool {
+    rx().tokens.iter().any(|(name, t)| *name == "vault token" && t.find(text).is_some_and(|m| m.as_str() == text))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,6 +400,21 @@ mod tests {
         }
         assert!(scan_text("HOOK_SECRET: 'scenario-hmac-secret'", true).is_empty(), "a fixture's fake passes");
         assert!(!scan_text(&format!("t: ghp_{}", "a".repeat(36)), true).is_empty(), "a fixture's token does not");
+    }
+
+    // tests: trace secret
+    #[test]
+    fn the_value_of_a_finding_is_read_back_by_the_rule_that_found_it() {
+        let got = |line: &str| -> Vec<(String, String)> { scan_text(line, false).into_iter().map(|(_, rule, key, _)| (rule.to_string(), hit_value(line, rule, &key).map(|v| v.to_string()).unwrap_or_default())).collect() };
+        assert_eq!(got("  client_secret: 'a1b2c3d4e5'"), [("secret-key".to_string(), "a1b2c3d4e5".to_string())]);
+        assert_eq!(got("conn: { user: ao, password: P4ssw0rd! }"), [("secret-key".to_string(), "P4ssw0rd!".to_string())]);
+        assert_eq!(got("url: postgres://ao:Sup3rS3cret@db:5432/ao"), [("url-password".to_string(), "Sup3rS3cret".to_string())]);
+        let token = format!("hvs.{}", "Ab1".repeat(10));
+        let both = got(&format!("auth_token: {token}"));
+        assert_eq!(both, [("token".to_string(), token.clone()), ("secret-key".to_string(), token.clone())], "a token under a secret name is found by both rules, with one value");
+        assert!(store_token_shape(&token) && !store_token_shape("hunter3x") && !store_token_shape(&format!("x {token}")));
+        assert_eq!(hit_value("password: other", "secret-key", "token").map(|v| v.to_string()), None, "a line that no longer holds the key");
+        assert_eq!(hit_value("-----BEGIN PRIVATE KEY-----", "private-key", "PEM block").map(|v| v.to_string()), None);
     }
 
     #[test]

@@ -101,3 +101,98 @@ settings:
     examples:
       - { value: "5000", gives: "five thousand metadata reads per mount" }
     applies: [next-command]
+  - key: safe.reach.accounts-file
+    group: security
+    scope: node
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_REACH_ACCOUNTS_FILE
+    label: accounts of the node
+    type: path
+    default: "/etc/passwd"
+    help: >-
+      `aoex safe trace secret`: the file that names the accounts of this
+      node (the form of `passwd`: name and home directory). The public key
+      of a found private key is compared with `~/.ssh/authorized_keys` and
+      `authorized_keys2` of each account in it. An account of a directory
+      service that is not in the file, and keys sshd reads from another
+      place (`AuthorizedKeysFile`, `AuthorizedKeysCommand`), are not read.
+    examples:
+      - { value: "/etc/passwd", gives: "the accounts of the node" }
+    applies: [next-command]
+  - key: safe.reach.ssh-fingerprints-file
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_REACH_SSH_FINGERPRINTS_FILE
+    label: the estate's list of key fingerprints
+    type: string
+    default: "off"
+    help: >-
+      `aoex safe trace secret`: a file that lists which public key opens
+      which account on which node of the estate — one record per line,
+      `<node> <account> SHA256:<fingerprint>` (as `ssh-keygen -lf` prints
+      it), `#` starts a comment. With it a found private key is matched
+      against every node listed without a connection to any of them. A
+      line of another form makes the whole list `unknown`. `off` = no list:
+      only this node's accounts are compared.
+    examples:
+      - { value: "off", gives: "this node's accounts only" }
+      - { value: "/etc/ao/ssh-fingerprints", gives: "the nodes the file lists are matched too" }
+    applies: [next-command]
+  - key: safe.reach.certificates
+    group: security
+    scope: node
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_REACH_CERTIFICATES
+    label: places of certificates
+    type: string
+    default: "ao"
+    help: >-
+      `aoex safe trace secret`: where the certificates are whose public key
+      a found private key is compared with — files and directories of PEM
+      certificates, separated by `:`. `ao` = the certificates AO holds on
+      this node (`$AO_DATA/ao/tls`); `off` = none (the compare is `unknown`).
+      `--certs` on the call takes its place. A directory is read six levels
+      deep; links are not followed.
+    examples:
+      - { value: "ao", gives: "AO's own certificates on this node" }
+      - { value: "/etc/pki/tls/certs:/etc/letsencrypt/live", gives: "two directories" }
+      - { value: "off", gives: "no certificate is compared" }
+    applies: [next-command]
+  - key: safe.reach.max-secrets
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_REACH_MAX_SECRETS
+    label: most secrets compared per store
+    type: int
+    default: "500"
+    help: >-
+      `aoex safe trace secret` reads at most so many secrets of a store to
+      compare a found value with (one read and one line of the audit each);
+      beyond it the store is `unknown` for the rest, never "no match". 1 to
+      100000.
+    examples:
+      - { value: "500", gives: "five hundred reads per store and run" }
+    applies: [next-command]
+  - key: safe.reach.min-length
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_REACH_MIN_LENGTH
+    label: shortest value compared
+    type: int
+    default: "8"
+    help: >-
+      `aoex safe trace secret` compares a found value with the store only
+      when it has at least so many characters: a match says that the store
+      holds this value, and a short value would be a guess at the store.
+      A shorter one is `unknown` with this reason. 4 to 256.
+    examples:
+      - { value: "8", gives: "a value of seven characters is not compared" }
+    applies: [next-command]

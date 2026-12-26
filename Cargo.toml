@@ -54,3 +54,6 @@ tempfile = "3"
 cryptoki = "0.10"
 # scan secrets: the rules of the fleet gate check-secret-values
 regex = "1"
+# trace secret: the public half of a found private key and the keyed hash of
+# a run, on AO's crypto provider (the one fndn-tls and fndn-crypto build on)
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }

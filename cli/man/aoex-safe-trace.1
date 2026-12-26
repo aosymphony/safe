@@ -1,0 +1,20 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-safe-trace 1  "aoex-safe-trace " 
+.SH NAME
+aoex\-safe\-trace \- Trace: secret — where a secret found in a file leads: the accounts a private key opens, the certificates it is the key of, the secrets of the store that hold the same value (never shown: fingerprints)
+.SH SYNOPSIS
+\fBaoex\-safe\-trace\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Trace: secret — where a secret found in a file leads: the accounts a private key opens, the certificates it is the key of, the secrets of the store that hold the same value (never shown: fingerprints)
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-safe\-trace\-secret(1)
+Trace a found secret to what it opens: accounts, certificates, the secrets of the store, a token\*(Aqs policies — by fingerprint only
+.TP
+aoex\-safe\-trace\-help(1)
+Print this message or the help of the given subcommand(s)

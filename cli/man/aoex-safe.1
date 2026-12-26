@@ -72,6 +72,9 @@ Sign: file — with a key that never leaves its backend
 aoex\-safe\-scan(1)
 Scan: secrets — secret\-looking values in the files under a path (never shown: file, line, rule, key, length)
 .TP
+aoex\-safe\-trace(1)
+Trace: secret — where a secret found in a file leads: the accounts a private key opens, the certificates it is the key of, the secrets of the store that hold the same value (never shown: fingerprints)
+.TP
 aoex\-safe\-send(1)
 Send: events — the audit, hash chain and all, to a SIEM: syslog, an HTTP endpoint or an OpenTelemetry collector (OTLP logs)
 .TP

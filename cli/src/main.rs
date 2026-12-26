@@ -33,6 +33,8 @@ mod leases;
 mod moves;
 mod ops;
 mod posture;
+mod reach;
+mod reach_keys;
 mod rotate;
 mod scan;
 #[cfg(test)]
@@ -164,6 +166,13 @@ pub enum Top {
     Scan {
         #[command(subcommand)]
         cmd: ScanCmd,
+    },
+    /// Trace: secret — where a secret found in a file leads: the accounts
+    /// a private key opens, the certificates it is the key of, the secrets
+    /// of the store that hold the same value (never shown: fingerprints).
+    Trace {
+        #[command(subcommand)]
+        cmd: TraceCmd,
     },
     /// Send: events — the audit, hash chain and all, to a SIEM: syslog,
     /// an HTTP endpoint or an OpenTelemetry collector (OTLP logs).
@@ -462,6 +471,73 @@ fn key_algorithm() -> clap::builder::PossibleValuesParser {
         })
         .collect::<Vec<_>>()
         .into()
+}
+
+#[derive(Subcommand)]
+pub enum TraceCmd {
+    /// Trace a found secret to what it opens: accounts, certificates, the
+    /// secrets of the store, a token's policies — by fingerprint only.
+    ///
+    /// Takes the findings of `scan secrets` under a path (one file, or a
+    /// directory; `--key` and `--line` choose among them) and says where
+    /// each leads. A PRIVATE KEY (OpenSSH, PKCS#1, SEC1, PKCS#8; RSA, ECDSA,
+    /// Ed25519): the fingerprint of its public key (`SHA256:…`, as
+    /// `ssh-keygen -lf` prints) against the `authorized_keys` of this node's
+    /// accounts and the estate's list of fingerprints
+    /// (safe.reach.ssh-fingerprints-file) — `opens the account X on the node
+    /// Y`; its public-key hash against the certificates of
+    /// safe.reach.certificates or `--certs` — `is the key of the certificate
+    /// Z`. ANY VALUE: a keyed hash (HMAC-SHA-256 under a key drawn for this
+    /// run) against the secrets of the OpenBao backend(s), each hashed inside
+    /// the driver — `is the value of safe://…, used by …`; only secrets AO's
+    /// policy lets this account `list` and `probe` are read, every other is
+    /// `unknown` with the reason, never "no match". An OPENBAO TOKEN: with
+    /// `--lookup true` asked of the configured backend (`lookup-self`) — its
+    /// policies and time to live; without it sent nowhere. Any other kind:
+    /// `unknown — no trace for this kind`. Three results per source: `LEAD`,
+    /// `UNKNOWN` with the reason, `none` (the source was read and does not
+    /// hold it). NEVER the value: it is read into a wiped buffer, hashed
+    /// and dropped; the keyed hashes are not shown. The compare with a store
+    /// needs a rule of AO's policy allowing `probe` on
+    /// `safe://<backend>/sys/reach`. One line of the audit per traced secret
+    /// and per secret read. `--output findings`: one JSON document for a
+    /// reader (secm). Exit 0 no lead (unknowns are named), 1 a lead, 2
+    /// usage, 3 a store refused by AO's policy.
+    #[command(name = "secret")]
+    Secret {
+        /// One file, or a directory (a checkout, a configuration tree).
+        #[arg(long = "path", value_name = "PATH")]
+        path: String,
+        /// Only the findings of this key (`password`, `API_TOKEN`); empty =
+        /// every finding.
+        #[arg(long, value_name = "KEY", default_value = "")]
+        key: String,
+        /// Only the finding at this line; 0 = every line.
+        #[arg(long, value_name = "LINE", default_value_t = 0)]
+        line: usize,
+        /// true = every text file, not only configuration files (a key
+        /// file without an extension).
+        #[arg(long = "all-files", value_name = "ALL_FILES", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        all_files: bool,
+        /// One OpenBao backend to compare with (empty = every backend of
+        /// kind bao).
+        #[arg(long, value_name = "BACKEND", default_value = "")]
+        backend: String,
+        /// Certificate files or directories, separated by `:`, in place of
+        /// safe.reach.certificates (empty = the setting).
+        #[arg(long, value_name = "CERTS", default_value = "")]
+        certs: String,
+        /// true = a found OpenBao token is asked of the configured backend
+        /// (lookup-self) — the one place it is ever sent to.
+        #[arg(long = "lookup", value_name = "LOOKUP", num_args = 0..=1, default_missing_value = "true",
+              action = clap::ArgAction::Set, default_value_t = false)]
+        lookup: bool,
+        /// The form: text, json (every step), or findings (the readers'
+        /// document: leads and unknowns).
+        #[arg(long, value_name = "OUTPUT", default_value = "text", value_parser = ["text", "json", "findings"])]
+        output: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1246,7 +1322,7 @@ pub(crate) const MICRO: &[&str] = &["resolve", "resolve ref"];
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
-const READS: &[&str] = &["docs", "resolve ref", "scan secrets"];
+const READS: &[&str] = &["docs", "resolve ref", "scan secrets", "trace secret"];
 
 /// What the generator of the man pages and the CLI spec knows of safe (`AO_GENERATE`)
 const GENERATE: command_spec::generate::Family = command_spec::generate::Family::new("safe", "aoex-safe", MICRO);
