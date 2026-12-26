@@ -34,7 +34,7 @@ safe is the secrets and key layer of AO: every component asks safe for a credent
 
 ## Where the promises stand
 
-- Three promises are not fully kept today; the others stand as written.
+- Three promises are known not to be fully kept today.
 - Proposition 1.1, partly kept: safe resolves references, refuses inline values and seals a package's data key; AO's own configuration on its nodes still keeps its secrets as private files, because the store there (OpenBao) is installed but not initialised. The missing work: the store taken into service and the files moved into it.
 - Proposition 1.3, not yet kept: the hardening of the process (no core dump, no debugger attached) is built, but no program calls it. The missing work: the workflow engine's workers and `aoex safe` calling it at their start.
 - Proposition 2.4, partly kept: destroying a key version needs a ticket and, on a production system, four eyes, and is refused while a file under it is on legal hold; the highest assurance is asked only where the estate's policy says so. The missing work: the highest assurance required by default.
