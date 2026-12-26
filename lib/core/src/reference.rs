@@ -210,6 +210,13 @@ impl SecretRef {
         }
     }
 
+    /// The path of a `file:` reference as a configuration holds it (`file:/p`,
+    /// also a relative one, which a caller takes from the configuration's own
+    /// directory); `None` for any other value and for an empty path.
+    pub fn file_written(written: &str) -> Option<&str> {
+        written.strip_prefix("file:").filter(|p| !p.is_empty())
+    }
+
     /// A reference AS A CONFIGURATION FIELD HOLDS IT, by the field's form:
     /// `file` (`<field>_file`: a path, relative to `base`, with or without
     /// `file:`), `env` (`<field>_env`: a variable name, with or without
@@ -254,9 +261,16 @@ impl SecretRef {
 
     /// The canonical form: `safe://<backend>/<path>[#<field>]`.
     pub fn canonical(&self) -> String {
-        match &self.field {
-            Some(f) => format!("{SCHEME}{}/{}#{f}", self.backend, self.path),
-            None => format!("{SCHEME}{}/{}", self.backend, self.path),
+        SecretRef::compose(&self.backend, &self.path, self.field.as_deref())
+    }
+
+    /// THE CANONICAL TEXT OF ITS PARTS: what a program that writes a reference
+    /// into a configuration composes (the one place that spells it). The parts
+    /// are not checked here: [`SecretRef::parse`] does, before a store is asked.
+    pub fn compose(backend: &str, path: &str, field: Option<&str>) -> String {
+        match field {
+            Some(f) => format!("{SCHEME}{backend}/{path}#{f}"),
+            None => format!("{SCHEME}{backend}/{path}"),
         }
     }
 
@@ -363,6 +377,20 @@ mod tests {
 
     fn ok(s: &str) -> SecretRef {
         SecretRef::parse(s).unwrap_or_else(|e| panic!("{s}: {e}"))
+    }
+
+    #[test]
+    fn a_reference_is_spelled_in_one_place() {
+        for r in ["safe://bao/kv/ao/x#password", "safe://bao/kv/ao/x"] {
+            let p = SecretRef::parse(r).unwrap();
+            assert_eq!(SecretRef::compose(p.backend(), p.path(), p.field()), r);
+            assert_eq!(p.canonical(), r);
+        }
+        assert_eq!(SecretRef::file_written("file:/run/pw"), Some("/run/pw"));
+        assert_eq!(SecretRef::file_written("file:pw"), Some("pw"), "relative: the caller's directory");
+        for v in ["file:", "env:X", "/run/pw", "keyfile:/x"] {
+            assert_eq!(SecretRef::file_written(v), None, "{v}");
+        }
     }
 
     #[test]
