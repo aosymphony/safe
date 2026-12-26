@@ -73,7 +73,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 
 <!-- command-groups:end -->
 
-`aoex safe <verb> <object>`; every command has a card (`specs/run/wf/atomic/`) and a man page (`cli/man/`).
+`aoex safe <command> <object>`; every command has a card (`specs/run/wf/atomic/`) and a man page (`cli/man/`).
 The command line never shows a value.
 
 | command | what | exit |
@@ -135,7 +135,7 @@ The command line never shows a value.
 | `--approver` | check access | an approver; repeat for more |
 | `--channel` | check access | `worker` (default) · `cli` · `gui` |
 | `--break-glass` | check access | the break-glass path |
-| `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, sign file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the verb's name) |
+| `--reason` | test ref, set secret, create key, rotate key, end key, rotate secret, revoke lease, move secrets, encrypt file, decrypt file, sign file, resolve ref | why, recorded in the audit; empty = no reason recorded (never the command's name) |
 | `--dry-run` | set secret, create key, rotate key, end key, rotate secret, renew leases, revoke lease, move secrets, encrypt file, decrypt file, sign file | report, change nothing |
 | `--backend` | render manifest | one backend |
 | `--backend` | check store | one OpenBao backend (default: every backend of kind `bao`) |
