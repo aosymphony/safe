@@ -13,21 +13,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 25 cases in 25 scenario files |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 26 cases in 26 scenario files |
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 11 |
-| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 9 |
+| CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 178 |
-| integration tests | `#[test]` in the crates' `tests/` | 31 |
+| unit tests | `#[test]` in the crates' `src/` | 199 |
+| integration tests | `#[test]` in the crates' `tests/` | 35 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 64 | 27 | 0 |
+| `aoex-safe` | 84 | 31 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 31 | 0 | 0 |
-| `safe-drv-bao` | 26 | 1 | 0 |
+| `safe-drv-bao` | 27 | 1 | 0 |
 | `safe-drv-file` | 3 | 0 | 0 |
 | `safe-drv-kmip` | 5 | 1 | 0 |
 | `safe-drv-pkcs11` | 3 | 1 | 0 |
@@ -39,7 +39,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-30 commands; 27 have every test kind their class requires.
+31 commands; 28 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -111,6 +111,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list events` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `list events` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `list events` | cli | `secret-reach` | asserted | trace secret — an SSH key made by the case opens an account (ssh-keygen's fingerprint) and another node by the estate's list, a TLS key is a certificate's key, a password is the value of a secret of the stand-in OpenBao… |
 | `list events` | cli | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
 | `list events` | cli | `store-posture` | asserted | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `list events` | unit | `aoex-safe` `list_events_reads_the_audit_chain_and_reports_a_break` | test | list events reads the audit chain and reports a break |
@@ -120,6 +121,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `list events` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `list events` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `list events` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
+| `list events` | failure | `secret-reach` | asserted | trace secret — an SSH key made by the case opens an account (ssh-keygen's fingerprint) and another node by the estate's list, a TLS key is a certificate's key, a password is the value of a secret of the stand-in OpenBao… |
 | `list events` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
 | `list events` | failure | `store-posture` | asserted | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `list events` | cli, integration, failure | `cert:acme-account-key` | live-unverified | the ACME account key in OpenBao through safe, live against Pebble — made there at the first order, never in a file |
@@ -148,6 +150,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `move secrets` | unit | `aoex-safe` `move_secrets_holds_even_a_movable_kind_its_consumer_cannot_read_from_the_store` | test | move secrets holds even a movable kind its consumer cannot read from the store |
 | `move secrets` | unit | `aoex-safe` `move_secrets_rewrites_a_line_only_as_planned_and_keeps_the_mode` | test | move secrets rewrites a line only as planned and keeps the mode |
 | `move secrets` | integration | `secm:findings` (findings) | exit | secm collect node + list findings + show finding — sudo NOPASSWD ALL (high) and a port opened with nothing listening (low) with the note that no AO command fixes them |
+| `move secrets` | integration | `secm:imports` (imports) | exit | secm import findings + list findings --source + check nodes — an export of Wiz issues (a stand-in, read through the declared mapping), a SARIF 2.1.0 log and OCSF findings become ext.<source>.<id> with severity, resource… |
 | `move secrets` | integration | `aoex-safe` `file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_a_value_shown` | test | file secrets move into the store are verified removed and moved back without a value shown |
 | `move secrets` | integration | `aoex-safe` `a_move_the_policy_refuses_changes_nothing` | test | a move the policy refuses changes nothing |
 | `move secrets` | integration | `aoex-safe` `another_value_in_the_store_is_not_overwritten_unless_replace_says_so` | test | another value in the store is not overwritten unless replace says so |
@@ -197,11 +200,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `rotate key` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
 | `rotate key` | failure | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `rotate secret` | cli | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
+| `rotate secret` | cli | `secret-reach` | exit | trace secret — an SSH key made by the case opens an account (ssh-keygen's fingerprint) and another node by the estate's list, a TLS key is a certificate's key, a password is the value of a secret of the stand-in OpenBao… |
 | `rotate secret` | cli | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `rotate secret` | unit | `aoex-safe` `a_static_role_is_named_by_its_static_creds_path` | test | a static role is named by its static creds path |
 | `rotate secret` | unit | `aoex-safe` `a_new_key_is_32_random_bytes_in_the_form_its_consumer_reads` | test | a new key is 32 random bytes in the form its consumer reads |
+| `rotate secret` | integration | `secm:safe-readings` (safe-readings) | exit | secm import findings --format safe + list findings + check nodes — safe's readers' documents (safe-store-posture/1, safe-secret-reach/1 |
 | `rotate secret` | integration | `aoex-safe` `a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one` | test | a moved session key is rotated and its consumer loads the new one |
 | `rotate secret` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
+| `rotate secret` | failure | `secret-reach` | exit | trace secret — an SSH key made by the case opens an account (ssh-keygen's fingerprint) and another node by the estate's list, a TLS key is a certificate's key, a password is the value of a secret of the stand-in OpenBao… |
 | `rotate secret` | failure | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `scan secrets` | cli | `scan-secrets` | asserted | scan secrets over a configuration tree — a literal password found (file, line, rule, length |
 | `scan secrets` | unit | `aoex-safe` `the_gate_self_test_holds` | test | the gate self test holds |
@@ -260,6 +266,19 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `test ref` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `test ref` | failure | `aoex-safe` `a_sealed_backend_is_a_clean_failure_and_no_lease_is_lost` | test | a sealed backend is a clean failure and no lease is lost |
 | `test ref` | cli, integration | `vault-kv-live` | live-unverified | Scenario (live): a vault: reference read through a prvd vault connection from a real HashiCorp Vault (a development server of the case), under the Vault policy aoex safe render manifest writes |
+| `trace secret` | cli | `secret-reach` | asserted | trace secret — an SSH key made by the case opens an account (ssh-keygen's fingerprint) and another node by the estate's list, a TLS key is a certificate's key, a password is the value of a secret of the stand-in OpenBao… |
+| `trace secret` | unit | `aoex-safe` `a_key_opens_the_accounts_whose_authorized_keys_hold_it_root_is_critical` | test | a key opens the accounts whose authorized keys hold it root is critical |
+| `trace secret` | unit | `aoex-safe` `what_was_not_read_is_unknown_with_the_reason_beside_what_was` | test | what was not read is unknown with the reason beside what was |
+| `trace secret` | unit | `aoex-safe` `the_estates_list_matches_other_nodes_without_ssh` | test | the estates list matches other nodes without ssh |
+| `trace secret` | unit | `aoex-safe` `a_key_is_the_key_of_the_certificates_that_hold_its_public_key` | test | a key is the key of the certificates that hold its public key |
+| `trace secret` | unit | `aoex-safe` `a_value_is_matched_by_the_keyed_hash_of_one_run_only` | test | a value is matched by the keyed hash of one run only |
+| `trace secret` | unit | `aoex-safe` `a_secret_the_account_may_not_read_is_unknown_never_no_match` | test | a secret the account may not read is unknown never no match |
+| `trace secret` | unit | 15 more in `aoex-safe`, `safe-drv-bao` | test | |
+| `trace secret` | integration | `aoex-safe` `a_found_private_key_opens_accounts_and_is_the_key_of_a_certificate` | test | a found private key opens accounts and is the key of a certificate |
+| `trace secret` | integration | `aoex-safe` `a_found_value_is_matched_with_the_store_by_keyed_hash_and_never_shown` | test | a found value is matched with the store by keyed hash and never shown |
+| `trace secret` | integration | `aoex-safe` `aos_policy_gates_the_compare_and_a_login_made_for_it_is_ended` | test | aos policy gates the compare and a login made for it is ended |
+| `trace secret` | integration | `aoex-safe` `a_found_token_is_sent_nowhere_without_lookup_and_only_to_the_backend_with_it` | test | a found token is sent nowhere without lookup and only to the backend with it |
+| `trace secret` | failure | `secret-reach` | asserted | trace secret — an SSH key made by the case opens an account (ssh-keygen's fingerprint) and another node by the estate's list, a TLS key is a certificate's key, a password is the value of a secret of the stand-in OpenBao… |
 
 ## 3. Not tested yet
 
