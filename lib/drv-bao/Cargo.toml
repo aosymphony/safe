@@ -19,7 +19,7 @@ serde_yaml.workspace = true
 ureq.workspace = true
 fndn-tls.workspace = true
 # the one civil calendar (rfc3339 of an epoch)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.78" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.79" }
 rustls-pki-types.workspace = true
 
 [dev-dependencies]
