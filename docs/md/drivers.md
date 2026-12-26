@@ -10,13 +10,13 @@ An operation the driver does not implement answers "not supported" (exit 2); it 
 | `file` | `safe-drv-file` | secrets: get, store | built; development builds only |
 | `env` | `safe-drv-prvd` | secrets: get | built (legacy `env:`) |
 | `plain` | `safe-drv-prvd` | secrets: get | built (legacy `file:`) |
-| `vault-kv` | `safe-drv-prvd` | secrets: get | built (legacy `vault:`, through `aoex-prvd secret read`) |
+| `vault-kv` | `safe-drv-prvd` | secrets: get | built (legacy `vault:`, through `aoex-prvd secret read`), proven against HashiCorp Vault 2.2 (§4) |
 | `bao` | `safe-drv-bao` | secrets: get, store, list, versions, lease (renew, revoke), rotate (a static role); keys: wrap, generate, rotate, destroy, versions, sign | both planes built, proven against OpenBao 2.7 (one member and a cluster of three) |
-| `cyberark-ccp` | `safe-drv-cyberark-ccp` | secrets: get, checkout | Phase 3 |
-| `conjur` | `safe-drv-conjur` | secrets: get | Phase 3 |
+| `cyberark-ccp` | `safe-drv-cyberark-ccp` | secrets: get, checkout | not built (Phase 3) |
+| `conjur` | `safe-drv-conjur` | secrets: get | not built (Phase 3) |
 | `kmip` | `safe-drv-kmip` | keys: wrap, generate, rotate, destroy, versions | built, proven against PyKMIP 0.11 (§8) |
 | `pkcs11` | `safe-drv-pkcs11` | keys: wrap, generate, rotate, destroy, versions, sign | built, proven against SoftHSM2 2.6 (§7) |
-| `azure`, `aws` | `safe-drv-azure`, `safe-drv-aws` | secrets: get; keys: wrap, generate, rotate, versions | later |
+| `azure`, `aws` | `safe-drv-azure`, `safe-drv-aws` | secrets: get; keys: wrap, generate, rotate, versions | not built (later) |
 
 `aoex safe show capabilities` shows the same per configured backend, for the running build.
 
@@ -117,32 +117,28 @@ It is built in every build, development and production.
 - `specs/test/e2e/openbao-ha-e2e.sh` (`openbao-ha-live`): three members (Raft, TLS); the leader stopped during a job, the job's lease and login renewed across the change through a fallback member, its account revoked through the new leader, the old leader back as a follower.
 - `specs/test/e2e/openbao-tofu-e2e.sh` (`openbao-tofu-live`): `render manifest --format tofu` applied by OpenTofu; AO works under the applied policy, a path outside it is refused.
 - `specs/test/e2e/openbao-posture-e2e.sh` (`openbao-posture-live`): `check store` — the findings of a store after its initialisation (no audit device, the root token alive, a policy granting every path, an exportable key, ages from metadata), a least-privilege login whose refused checks are unknown, the root token revoked and the finding gone ([posture.md](posture.md)).
-- Not proven: HashiCorp Vault (it shares the API; no Vault was asked), MongoDB (OpenBao 2.7.3's image has no mongodb-database-plugin; the script runs it where the plugin is), Oracle (its plugin is not part of OpenBao), KV version 1, OpenBao on ao01–ao03 (its start is the key holders' session).
+- Not proven: this driver against HashiCorp Vault (it shares the API; the driver `vault-kv` of §4 is the one proven there), MongoDB (OpenBao 2.7.3's image has no mongodb-database-plugin; the script runs it where the plugin is), Oracle (its plugin is not part of OpenBao), KV version 1, OpenBao on ao01–ao03 (installed, not initialised: its initialisation is the key holders' session).
 
 ### 3.7 Not built
 
 - Kubernetes and cloud IAM logins.
-- An OpenBao on the nodes: no node is installed or configured by safe; where OpenBao runs and who holds its unseal keys is the estate's decision.
+- The installation of an OpenBao: safe installs and configures none (AO's own nodes: op/ao's node kit); where OpenBao runs and who holds its unseal keys is the estate's decision.
 
 ## 4. The legacy driver (`env`, `plain`, `vault-kv`)
 
-- `safe-drv-prvd` wraps prvd's code; it adds no second resolver.
-- `env` reads a variable of the process environment (`prvd_conn::SecretRef::Env`).
-- `plain` reads a file of mode 0600 or stricter, a looser one is refused (`prvd_conn::read_secret_file`).
+- `safe-drv-prvd` follows prvd's rules; it links no crate of prvd.
+- `env` reads a variable of the process environment (`safe_core::legacy::read_env`).
+- `plain` reads a file of mode 0600 or stricter, a looser one is refused (`safe_core::legacy::read_secret_file`).
 - `vault-kv` runs `aoex-prvd secret read --secret vault:<conn>/<path>#<field>` and takes the value from its stdout, as wfen's credentials do.
+- `vault-kv` was proven against HashiCorp Vault 2.2.2, a development server on the loopback: both forms of the reference read under the policy `render manifest` writes; a missing field, a missing path and a path Vault refuses are exit 1 (scenario `vault-kv-live`).
 - Static credentials only; leases, checkouts and keys are the vault drivers'.
 
 ## 5. The keys plane and fndn-crypto
 
 - A data key in memory is `safe_core::Dek`, a wrapper of fndn's `SymmetricKey` (zeroised on drop).
 - A wrapped data key is `safe_core::WrappedDek`: the KEK's reference and version plus fndn's `KeyEnvelope` — the record pkgm's encrypted packages (PKGM-1) already carry.
-- The envelope encryption of Phase 2 (`safe-envelope`) builds on fndn's segmented stream format; safe adds no second crypto stack.
+- The envelope encryption of a file (`safe-envelope`, [envelope.md](envelope.md)) builds on fndn's segmented stream format; safe adds no second crypto stack.
 - The keys plane is served by OpenBao's transit engine (`bao`, §6), a PKCS#11 token (`pkcs11`, §7) and a KMIP key manager (`kmip`, §8).
-
-## 6. Process hardening
-
-`safe_core::hardening::harden_process()` sets `RLIMIT_CORE` to 0 and `PR_SET_DUMPABLE` to 0: no core file, no ptrace attach by the same user, `/proc/<pid>/mem` closed to others.
-A worker that will hold a value calls it first; children inherit both.
 
 ## 6. The keys plane of OpenBao (transit)
 
@@ -179,3 +175,9 @@ A worker that will hold a value calls it first; children inherit both.
 - Signing keys are not made on a kmip backend.
 - `lib/drv-kmip/tests/pykmip.rs` proves it against PyKMIP 0.11 (`AO_SAFE_PYKMIP_PYTHON`): make, wrap, unwrap, a changed ciphertext refused, rotate with an overlap, rewrap, end, destroy, a client certificate of another CA refused.
 - Not proven against a commercial key manager or a storage array's KMIP client side.
+
+## 9. Process hardening
+
+`safe_core::hardening::harden_process()` sets `RLIMIT_CORE` to 0 and `PR_SET_DUMPABLE` to 0: no core file, no ptrace attach by the same user, `/proc/<pid>/mem` closed to others.
+A worker that will hold a value is to call it first; children inherit the limit.
+No program of AO calls it yet.

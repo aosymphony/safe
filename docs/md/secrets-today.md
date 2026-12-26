@@ -1,19 +1,20 @@
 # How AO keeps secrets today, and how safe takes them over
 
 Read from the code and the install scripts, never from a secret file.
+The store on AO's own nodes is installed and not initialised: until its key holders initialise it, every secret below is a file.
 
 ## 1. AO's own secrets
 
 | secret | where | written by | read by |
 |---|---|---|---|
-| the session key (HMAC of AO's session tokens) | `$AO_DATA/ao/session.key` (0600) | op/usrm `load_or_create_key` (`user/lib/src/lib.rs`) | every family's session check |
+| the session key (HMAC of AO's session tokens) | `$AO_DATA/ao/session.key` (0600) | op/usrl `load_or_create_key` (`lib/src/lib.rs`) | every family's session check |
 | the access key (step tokens `AO_ACCESS_TOKEN`) | `$AO_DATA/ao/access.key` (32 bytes, 0600) | clap `command_spec::access_token` | every family's step-token check |
-| service account keys (`wfen`, `review`, family-local `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, written beside and renamed) | op/usrm `write_service_key` (`aoex usrm create service-account`) | the engine acting as `AO_WFEN_ENGINE_SERVICE_ACCOUNT` |
+| service account keys (`wfen`, `review`, family-local `<fam>@<name>`) | `$AO_DATA/ao/service/<name>.key` (0600 in 0700, written beside and renamed) | op/usrl `write_service_key` (`aoex usrm create service-account`) | the engine acting as `AO_WFEN_ENGINE_SERVICE_ACCOUNT` |
 | the estate's client CA key | `$AO_DATA/ao/tls/client-ca.key` (0600) | cert's local CA issuer `cert-localca` (called by the guip daemon) | cert-localca, issuing the guip daemon's client certificates |
 | the guip daemon's TLS key | `$AO_DATA/<fam>/guip/tls/self.key` (`AO_GUIP_TLS=self`), or the file `AO_GUIP_TLS_KEY` names (`AO_GUIP_TLS=file`) | the guip daemon | the guip daemon |
 | the estate's node key | `<estate store>/node.key` (0600; the store is `$AO_DATA/cephfs/estate` or `AO_ESTATE_STORE`) | vvft `add node` | the GUI daemons (a node's signed call to a peer) |
 | ctpl's JWT secret | `$AO_DATA/ctpl/jwt.secret` (0600), `CTPL_JWT_SECRET_FILE`, or `CTPL_JWT_SECRET` | ctpl | ctpl |
-| identity provider client secrets | `$AO_HOME/config/secrets/keycloak/<client>` (0600 in 0700), named in `identity.yaml` as `client_secret_file`, `admin_client_secret_file` | `keycloak-node.sh` | op/usrm's OIDC and Keycloak providers |
+| identity provider client secrets | `$AO_HOME/config/secrets/keycloak/<client>` (0600 in 0700), named in `identity.yaml` as `client_secret_file`, `admin_client_secret_file` | `keycloak-node.sh` | op/usrl's OIDC and Keycloak providers |
 | the families' credential files | `$AO_HOME/config/ao/access.env`, `config/ai/keys.env`, `config/wfen/api-keys.json`, `config/ntfr/smtp.secret`, `config/disc/<name>.pass`, `config/vcft/credentials/`, `config/vvft/credentials/` (the estate store's `vvft/credentials/` with a store) … — the `kind: secret` entries of op/ao `specs/install/node-secrets.yaml` (0600) | the operator, the family | the family |
 | environment files | `$AO_HOME/config/ao.env`, `wfen.env`, `wlen.env`, `guip.env` — settings, no secret (op/ao `specs/install/node-secrets.yaml`: `kind: config`, 0644) | the installer, cfgs | the `aoex` dispatcher, the services |
 
@@ -43,21 +44,21 @@ All of these are plaintext files protected by mode and ownership; `/etc/credstor
 
 Each line is one step; a step changes the family named in it.
 
-### 4.1 Now (Phase 0, this repo)
+### 4.1 Before the store is initialised
 
 - Every legacy reference (`env:`, `file:`, `vault:`) is a spelling of a safe reference and resolves by prvd's rules (`safe-drv-prvd`: a file and a variable by safe-core's `legacy`, a vault field through the `aoex-prvd` binary — safe links no prvd crate) — [references.md](references.md) §2.
-- Nothing moves yet: the files of §1–§3 stay where they are.
+- Nothing has moved: the files of §1–§3 are where they are.
 - `aoex safe test ref` probes any of the legacy references and records the probe.
 
 ### 4.2 With OpenBao (Phase 1)
 
 - The driver for it is built (`safe-drv-bao`, [drivers.md](drivers.md) §3); it names its node's member first and the other members after it (`fallback_addresses`).
-- The cluster on ao01–ao03 is installed, initialised and backed up by op/ao's node kit (`fleet/nodes/install/openbao-*.sh`, op/ao `docs/md/openbao.md`): three Raft members, Shamir 3 of 5 with five holders, the root token revoked after the bootstrap.
+- The cluster on ao01–ao03 is installed; it is initialised and backed up by op/ao's node kit (`fleet/nodes/install/openbao-*.sh`, op/ao `docs/md/openbao.md`): three Raft members, Shamir 3 of 5 with five holders, the root token revoked after the bootstrap.
 - It is the backend `bao`; AO's own secrets move under `safe://bao/kv/ao/…` with `aoex safe move secrets` ([moves.md](moves.md)): what a consumer reads by reference moves, the rest is held until its family reads one.
 - A family reads its own secret through safe's resolver, `aoex-safe resolve ref --reference <reference> --family <family>` (policy `get`, audited, the value over a pipe) — [moves.md](moves.md) §5.
 - Service account keys: `$AO_DATA/ao/service/<name>.key` → `safe://bao/kv/ao/service/<name>#key`, named by `service/<name>.key.ref`; the engine reads it when it takes its service session (audited); a key in the store is rotated there.
 - Session and access keys: `safe://bao/kv/ao/user/session#key`, `…/user/access#key` (base64), named by `session.key.ref` and `access.key.ref`; the access key moves only when named (`--kind access-key`: every token-checking process would log in to the store — [moves.md](moves.md) §1); loaded into memory once at a process's start (a verification never waits on the vault); a store that cannot answer at start is a refusal — no other key, none created — and the file is read only where the reference file names it as its fallback; a rotation lists the old key (`previous:`) until its tokens expire.
-- Identity client secrets: `identity.yaml` and the identity-provider connections take `client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret` (and `admin_client_secret_ref`) beside `client_secret_file`; `keycloak-node.sh` writes the generated secrets to OpenBao instead of `/root/keycloak/` (next, op/ao).
+- Identity client secrets: `identity.yaml` and the identity-provider connections take `client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret` (and `admin_client_secret_ref`) beside `client_secret_file`; `keycloak-node.sh` still writes the generated secrets to `/root/keycloak/` (not built: writing them to OpenBao).
 - ctpl's JWT secret: `safe://bao/kv/ao/ctpl#jwt`, named by `$AO_DATA/ctpl/jwt.secret.ref`, read at the server's start (a store that cannot answer refuses the start).
 - The break-glass password and authenticator stay offline and outside OpenBao: break-glass must work while OpenBao is down.
 - wfen credentials and a step's `env:` take `safe://bao/…` references as they take every `safe://` reference today ([references.md](references.md) §3); `vault:` keeps working, as the same reference.
@@ -74,8 +75,8 @@ Each line is one step; a step changes the family named in it.
 
 ### 4.4 Keys (Phase 2)
 
-- `pkgm --encryption-key` takes a key reference (`safe://bao/transit/keys/<name>`, `safe://kmip/kek/<tenant>/<retention>`); the wrapped data key stays fndn's `KeyEnvelope` in the package.
-- fndn's `vault-transit:KEY` and `vault-kv:PATH` provider specs stay accepted and map to the same key references.
+- Not built: `pkgm --encryption-key` takes a key reference (`safe://bao/transit/keys/<name>`, `safe://kmip/kek/<tenant>/<retention>`); the wrapped data key stays fndn's `KeyEnvelope` in the package.
+- fndn's `vault-transit:KEY` and `vault-kv:PATH` provider specs stay accepted then and map to the same key references.
 
 ## 5. The inventory: `aoex safe list secrets`
 

@@ -1,6 +1,6 @@
 # Rotating a key-encryption key
 
-A key-encryption key (KEK) lives in OpenBao's transit engine and never leaves it; it wraps the data keys under which data is encrypted.
+A key-encryption key (KEK) lives in its backend — OpenBao's transit engine, a PKCS#11 token or a KMIP key manager — and never leaves it; it wraps the data keys under which data is encrypted.
 A rotation gives it a new version; the data is not encrypted again.
 
 Nothing here runs by itself: AO ships no schedule for a rotation or for its end.

@@ -4,14 +4,13 @@ What is built is in the README's status; this is the work after it, by phase (de
 
 ## Phase 1: OpenBao / Vault
 
-- The OpenBao cluster on ao01–ao03 (three nodes, Raft on local disks, cluster traffic on the 100 GbE network): op/ao's node kit installs it; its start is the session of the key holders.
+- The OpenBao cluster on ao01–ao03 (three nodes, Raft on local disks, cluster traffic on the 100 GbE network): installed by op/ao's node kit, not initialised; its initialisation is the session of the key holders, the move of AO's secrets follows it.
 - wfen's leases renewed by the engine itself for a step longer than its lease (today the scheduled pass renews them, [leases.md](leases.md) §10); a step of a Petri net taking a dynamic credential.
 - A moni check pack over the gauges of `aoex safe list leases --emit gauges` ([leases.md](leases.md) §7); the pass itself is shipped as the schedule `safe-leases`, switched off.
-- HashiCorp Vault itself; MongoDB where OpenBao ships its plugin; Oracle through its external plugin.
+- The driver `bao` against HashiCorp Vault itself (its static secrets are read through `vault-kv`, proven against Vault 2.2); MongoDB where OpenBao ships its plugin; Oracle through its external plugin.
 - Kubernetes and cloud IAM logins; a Kubernetes delivery (an External Secrets Operator provider or a CSI driver) once the design is ruled.
-- The next consumers of references: prvd connection `<field>_ref`, then identity provider client secrets ([secrets-today.md](secrets-today.md) §4.2).
 - A per-job cache of resolved values (off by default, in memory, no longer than the job) for runs whose steps read one reference many times.
-- wfen's worker hardening (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0, design §3.3) before it holds a value.
+- The worker hardening (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0, design §3.3) called by wfen and by safe's own program before they hold a value: `harden_process` is built, nothing calls it.
 - A prot backup job takes a dynamic database credential and revokes it at job end (the tracker raises the alert when it does not).
 - The principal comes from idpr (`idpr-core`'s `AoPrincipal` replaces `safe_core::AoPrincipal`).
 
@@ -47,4 +46,4 @@ What is built is in the README's status; this is the work after it, by phase (de
 - Built: `safe-drv-pkcs11` (on `cryptoki`, proven against SoftHSM2) and `safe-drv-kmip` (KMIP 1.4 of its own, proven against PyKMIP).
 - `safe-drv-cyberark-ccp`, `safe-drv-conjur` and an Azure Key Vault driver: each needs an instance of the product to be proven.
 - `aoex safe render manifest` for CyberArk and KMIP; as OpenTofu it renders the OpenBao policies (`--format tofu`).
-- A GUI window of safe (references, inventory, leases, keys, the audit with its chain state).
+- GUI windows of safe beside the Secrets table (leases, keys, the audit with its chain state).

@@ -10,6 +10,8 @@
 | `$AO_DATA/state/safe/audit.jsonl` | the audit: one hash-chained JSON line per access (0600, directory 0700) | every safe operation |
 | `$AO_DATA/wfen/journal/<run>/audit.jsonl` | inside a run: one line per access, in the run journal's format | every safe operation inside a run |
 | `$AO_DATA/state/safe/leases/<short>.json` | the lease ledger: one record per lease, no value (0600, directory 0700) — [leases.md](leases.md) §1 | the lease tracker (`test ref` of a dynamic credential, `renew leases`, `revoke lease`, a consumer) |
+| `$AO_DATA/state/safe/keys/` | the ledger of the keys this node rotated and of the files that hold their wrapped data keys, no key material — [key-rotation.md](key-rotation.md) §5 | `create key`, `rotate key`, `end key`, `delete key`, `encrypt file` |
+| `$AO_DATA/state/safe/moves/<id>.json` | the journal of a move: kinds, paths, lines, references, states, never a value (0600) — [moves.md](moves.md) §2 | `aoex safe move secrets` |
 | `$AO_DATA/state/safe/forward/<name>.json` | the cursor of `send events` per receiver: the last line sent and its chain link (0600) | `aoex safe send events` |
 | `$AO_DATA/state/safe/file/<backend>/<path>/<field>.cred` | the development driver's credentials (systemd-creds encrypted, 0600, directories 0700) | `aoex safe set secret` |
 

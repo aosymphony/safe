@@ -1,14 +1,15 @@
 # safe — design
 
-**Status:** Draft v0.1 · **Date:** 2026-11-21 · **Owner:** aomation GmbH
-**Audience:** Claude Code (implementation), AO maintainers
+**Owner:** aomation GmbH
+**Audience:** AO's maintainers and the reviewers of an estate
+**Read with:** the README's status — this is the whole design; what is built, and against what it was proven, stands there and in [`drivers.md`](drivers.md)
 **Related:** the idpr family (identity layer, `idpr-*` crates), the idra family (AO identity provider)
 
 ---
 
 ## 1. Purpose
 
-`safe` is the **secrets and key abstraction layer** of the AO platform. AO components never store secrets or encryption keys themselves. They ask safe, and each tenant configures which product sits behind it: OpenBao, HashiCorp Vault, CyberArk, a KMIP key manager, an HSM, or a cloud key service.
+`safe` is the **secrets and key abstraction layer** of the AO platform. AO components never store secrets or encryption keys themselves. They ask safe, and each tenant configures which product sits behind it: OpenBao, HashiCorp Vault, a KMIP key manager or an HSM; CyberArk and the cloud key services are designed and not built.
 
 safe does four jobs:
 1. **Static credentials:** read credentials AO needs to reach systems (storage arrays, databases, hypervisors, S3, SSH).
@@ -36,7 +37,7 @@ safe
 
 ### Non-goals
 - Being a vault. safe holds secrets only in memory, briefly. The vault products store them.
-- Issuing certificates. Internal certificates come from the FreeIPA CA (certmonger); customer certificates from their PKI.
+- Issuing certificates. The family cert requests them from the certificate authority the estate connects.
 - Managing the backend's own users or policies, beyond generating the configuration AO needs (§9, manifest).
 
 ---
@@ -103,7 +104,7 @@ pub struct AccessContext {
 
 ### 3.3 Memory handling
 - Values are wrapped in `secrecy::SecretBox` / `zeroize`; no `Debug`/`Display` of values; serde serialisation of secret types is not implemented.
-- No secret value is ever written to disk by AO, including core dumps: workers set `RLIMIT_CORE=0` and `PR_SET_DUMPABLE=0`.
+- No secret value is ever written to disk by AO, including core dumps: workers are to set `RLIMIT_CORE=0` and `PR_SET_DUMPABLE=0` (`safe_core::hardening::harden_process` is built; no program calls it yet).
 - Caching is off by default. Where enabled (e.g. many parallel streams of one job), it is per job, in memory, with a TTL no longer than the job.
 
 ---
@@ -123,13 +124,19 @@ pub struct AccessContext {
 | `safe-drv-pkcs11` | HSMs via PKCS#11 (`cryptoki` crate) |
 | `safe-drv-azure` / `-aws` | Azure Key Vault; AWS Secrets Manager + KMS (later) |
 | `safe-drv-file` | Development only: `systemd-creds`-encrypted files; refused in production builds |
-| `aoex-safe` | `aoex safe <command> <object>`: `test ref`, `check access`, `show capabilities`, `render manifest`, `set secret`, `create key`, `rotate key`, `end key`, `encrypt file`, `decrypt file`, `sign file`, `list events` |
+| `aoex-safe` | `aoex safe <command> <object>`: `test ref`, `check access`, `show capabilities`, `render manifest`, `set secret`, `create key`, `rotate key`, `end key`, `encrypt file`, `decrypt file`, `sign file`, `list events` — all of them in [`commands.md`](commands.md) |
 
-Crate choices (`vaultrs` for OpenBao/Vault compatibility, a KMIP crate) are evaluated in Phase 0. Toolchain: Rust **1.100.0** (the fleet pin in every repo's `rust-toolchain.toml`, set by `op/ao/fleet/sync-toolchain.sh`).
+- Not built: `safe-drv-cyberark-ccp`, `safe-drv-conjur`, `safe-drv-azure`, `safe-drv-aws`.
+- HashiCorp Vault: its static secrets (KV v2) are read through `safe-drv-prvd` (`vault-kv`); `safe-drv-bao` was proven against OpenBao only.
+- The crate choices are recorded in [`crate-evaluation.md`](crate-evaluation.md).
+
+Toolchain: Rust **1.100.0** (the fleet pin in every repo's `rust-toolchain.toml`, set by `op/ao/fleet/sync-toolchain.sh`).
 
 ---
 
 ## 5. Encryption keys for backup and archive data
+
+> Built: the envelope of a file ([`envelope.md`](envelope.md)), rotation with an overlap and crypto-shredding ([`key-rotation.md`](key-rotation.md)). Not built: the packages of pkgm and the backups of prot under keys of safe — they are encrypted with key providers of their own configuration.
 
 ### 5.1 Key hierarchy
 ```
@@ -148,7 +155,7 @@ Tenant root key          (HSM / KMIP / OpenBao Transit; never leaves the backend
 
 ### 5.3 Crypto-shredding
 - Destroying a KEK version makes every package wrapped under it unreadable. This is how AO implements deletion at the end of retention, in addition to deleting the data.
-- `destroy` requires: AAL3 (idpr), four-eyes approval, a ticket reference, and a check that no package under that KEK version is under **legal hold**. Packages on legal hold use the separate `legal-hold` KEK.
+- `destroy` requires: AAL3 (idpr; asked for only where a rule of the policy names it), four-eyes approval (on a production backend), a ticket reference, and a check that no package under that KEK version is under **legal hold**. Packages on legal hold use the separate `legal-hold` KEK.
 - Before destroy, AO lists the affected packages and records the list in the audit trail.
 
 ### 5.4 Database backups in vendor format
@@ -159,6 +166,7 @@ Where prot writes vendor-native backups (RMAN, `pg_basebackup`, `mongodump`, Db2
 ## 6. Authentication to backends (bootstrap)
 
 AO needs one credential to reach the vault. It must not itself become a static secret in a config file.
+The `bao` driver logs in by a token, an AppRole, a JWT or a TLS client certificate; AO's own nodes are prepared for one AppRole per node (§10).
 
 | Backend | How AO authenticates | Bootstrap material on the node |
 |---|---|---|
@@ -215,40 +223,44 @@ The manifest describes what AO needs inside each backend:
 - CyberArk: safes, the AO application ID, allowed machines, account objects AO needs (names only).
 - KMIP: KEK objects per tenant and retention class, client identities and permissions.
 
-Rendered as YAML for the customer's team and, where providers exist, as Terraform.
+Rendered as YAML for the customer's team; the policies of OpenBao also as OpenTofu resources. Built for OpenBao and HashiCorp Vault, not for CyberArk and KMIP.
 
 ---
 
 ## 10. Deployment on ao01–ao03 (own environment)
+
+> The cluster is installed and NOT initialised: it holds no secret and serves none. The points below are how it runs once its key holders have initialised it (op/ao `docs/md/openbao-day.md`).
 
 - **OpenBao** as a three-node cluster with integrated Raft storage on local disks, installed by op/ao's node kit (`fleet/nodes/install/openbao-node.sh`, `docs/md/openbao.md`) so all nodes are identical.
 - The package is OpenBao's own RPM of the GitHub release, its version pinned, downloaded and proven by the kit (`checksums.txt` signed by OpenBao's release key, the sha256s pinned); dnf's own updates exclude it (`openbao*` in `excludepkgs` of dnf.conf), so dnf-automatic and EPEL cannot replace it.
 - TLS server certificates from the estate's node CA; AO's daemons log in with one AppRole per node.
 - **Unsealing:** Shamir 3 of 5 key holders, held by different people; with one HSM per node (Nitrokey HSM 2) the members unseal themselves through the `pkcs11` seal, which runs in OpenBao's PKCS#11 KMS plugin (installed and pinned by its sha256 by the kit), and the shares become recovery shares (op/ao `docs/md/openbao-hsm.md`).
 - Raft snapshots are backed up **encrypted** by prot, but the unseal keys and recovery keys are stored separately and offline. Otherwise a restore would be impossible.
-- AO components use the `safe-drv-bao` driver. idra and idpr keep their own secrets (signing keys, client secrets) in OpenBao through safe.
+- AO components use the `safe-drv-bao` driver. idra and idpr are to keep their own secrets (signing keys, client secrets) in OpenBao through safe.
 
 ---
 
 ## 11. Phases and acceptance criteria
 
-### Phase 0: Core (≈ 2 weeks)
+- The criteria of the design; which of them are met is the README's status, what is open is [`plans.md`](plans.md).
+
+### Phase 0: Core
 - `safe-core`, `-policy`, `-audit` exist. References are resolved in one AO component instead of config values.
 - Crate evaluation recorded (OpenBao/Vault client, KMIP, PKCS#11).
-- Rule enforced in CI: no secret-looking values in config files (a scanner in the pipeline).
+- Rule enforced by the fleet's gate: no secret-looking values in config files.
 
-### Phase 1: OpenBao / Vault (≈ 3 weeks)
+### Phase 1: OpenBao / Vault
 - KV, dynamic database credentials (PostgreSQL, Oracle), Transit wrap/unwrap.
 - Cert auth with FreeIPA certificates; JWT auth with idra tokens.
 - OpenBao cluster running on ao01–ao03.
 - A prot backup job uses a dynamic credential, which is revoked at job end.
 
-### Phase 2: Envelope encryption (≈ 3 weeks)
+### Phase 2: Envelope encryption
 - `safe-envelope`, integrated with the pkgm package writer and reader (pack, unpack).
 - Rotation and rewrap tested; crypto-shredding with approval and legal-hold check tested.
 - Restore of an encrypted package after KEK rotation tested.
 
-### Phase 3: Bank backends (≈ 4 weeks)
+### Phase 3: Bank backends
 - CyberArk CCP and Conjur drivers.
 - KMIP driver tested against at least one commercial key manager (or a vendor test instance), plus PyKMIP in CI.
 - PKCS#11 driver tested against SoftHSM2 in CI.
@@ -257,8 +269,6 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 ### Release gate
 - External penetration test and code review of `safe-envelope` and the drivers.
 - A cryptographic design review of §5 by an independent reviewer.
-
-*Time estimates assume one developer working with Claude Code; treat them as rough.*
 
 ---
 
@@ -280,4 +290,3 @@ Rendered as YAML for the customer's team and, where providers exist, as Terrafor
 2. **Customer-held keys only:** should AO refuse to encrypt with an AO-provided KMS for bank tenants, so the bank always controls the root key?
 3. **CyberArk access mode:** CCP only, or also the older Credential Provider agent for customers that require it?
 4. **Approval enforcement:** AO-only, or require backend-side dual control where available?
-5. **OpenBao unseal:** which HSM or KMS for auto-unseal in the AO reference installation?

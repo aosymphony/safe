@@ -35,8 +35,8 @@ safe takes them as spellings of the same model — one reference model, not a se
 
 | legacy form | canonical form | backend kind | resolved by |
 |---|---|---|---|
-| `env:NAME` | `safe://env/NAME` | `env` (built in) | prvd-conn (`SecretRef::Env`) |
-| `file:/run/s/db` | `safe://plain/run/s/db` | `plain` (built in) | prvd-conn (`read_secret_file`: mode 0600 or stricter) |
+| `env:NAME` | `safe://env/NAME` | `env` (built in) | safe-core (`legacy::read_env`, prvd's rule) |
+| `file:/run/s/db` | `safe://plain/run/s/db` | `plain` (built in) | safe-core (`legacy::read_secret_file`, prvd's rule: mode 0600 or stricter) |
 | `vault:<conn>/<path>#<field>` | `safe://<conn>/<path>#<field>` | `vault-kv` (prvd's `vault` connection `<conn>`) | `aoex-prvd secret read`, as wfen reads it |
 | `vault:<path>#<field>` | `safe://default/<path>#<field>` | `vault-kv` (the connection `default`) | `aoex-prvd secret read` |
 
@@ -51,7 +51,8 @@ safe takes them as spellings of the same model — one reference model, not a se
 
 ## 3. Who resolves references through safe
 
-The workflow engine wfen is the first consumer: it links `safe-core`, `safe-policy`, `safe-audit`, `safe-lease` and the drivers `safe-drv-file`, `safe-drv-prvd` and `safe-drv-bao`, and resolves as the worker of a run's step.
+The workflow engine wfen links `safe-core`, `safe-policy`, `safe-audit`, `safe-lease` and the drivers `safe-drv-file`, `safe-drv-prvd` and `safe-drv-bao`, and resolves as the worker of a run's step.
+The other families start safe's resolver, `aoex-safe resolve ref` ([moves.md](moves.md) §5).
 
 | where the reference is written | resolved |
 |---|---|
@@ -66,15 +67,15 @@ The workflow engine wfen is the first consumer: it links `safe-core`, `safe-poli
 - A variable of a card is not resolved: it keeps the reference, so a command that takes a reference (`aoex safe test ref --reference "${REFERENCE}"`) receives the reference.
 - A dry run asks no store and writes no audit line: the reference is what is shown.
 - The value goes into the step's private directory (0700, an env file 0600 sourced by the step's shell, overwritten and removed when the step ends) and is redacted from the step's output; the engine's records keep the reference.
-- The store kinds wfen can read are the built ones: `file` (development builds), `env`, `plain`, `vault-kv`; another kind answers "not built yet".
+- The store kinds wfen can read are the built ones: `file` (development builds), `env`, `plain`, `vault-kv` and `bao`; another kind answers "not built yet".
 
 ## 4. The other secret references of the fleet
 
-- A prvd connection file references its secret fields as `<field>_file`, `<field>_env` or `<field>_ref`; a `_ref` value uses fndn's key-provider grammar (`keyfile:`, `vault-kv:`, `vault-transit:`).
+- A prvd connection file references its secret fields as `<field>_file`, `<field>_env` or `<field>_ref`; a `_ref` value is a `safe://` reference (read through safe's resolver), `vault:<connection>/<path>#<field>`, `keyfile:` or `vault-kv:`.
 - fndn-crypto's key providers (`keyfile:PATH`, `vault-transit:KEY`, `vault-kv:PATH`) select the key that wraps a package's data key (`pkgm --encryption-key`, `AO_ENCRYPTION_KEY`).
-- These forms stay accepted where they are; how safe takes them over is [secrets-today.md](secrets-today.md) §3.
+- These forms stay accepted where they are; how safe takes them over is [secrets-today.md](secrets-today.md) §4.
 
-## 5. The rule in the pipeline
+## 5. The rule of the gate
 
 - The fleet gate `check-secret-values` (op/ao `gate/check-secret-values.py`, declared in `specs/gates/check-secret-values.yaml`) refuses a secret-looking value in a config file of any live checkout.
 - A key named like a secret (prvd's list) must hold a reference, an interpolation, a path, a placeholder or nothing.

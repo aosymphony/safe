@@ -1,12 +1,12 @@
 # Signing keys
 
-A signing key lives in OpenBao's transit engine and never leaves it.
+A signing key lives in OpenBao's transit engine or on a PKCS#11 token and never leaves it.
 AO sends what is to be signed and gets the signature; the public key is open.
 
 ## 1. The key
 
 - `aoex safe create key --key <KEY_REFERENCE> --key-algorithm ec-p256` makes it: not exportable, no plaintext backup.
-- The algorithms: `ec-p256`, `ec-p384`, `ed25519`, `rsa-2048`, `rsa-3072`, `rsa-4096`.
+- The algorithms: `ec-p256`, `ec-p384`, `ed25519`, `rsa-2048`, `rsa-3072`, `rsa-4096`; a PKCS#11 token makes all of them but `ed25519` ([drivers.md](drivers.md) §7).
 - `aoex safe show key --key <KEY_REFERENCE>` prints the public key; `--output json` holds it as `public_key` (PEM).
 - A signing key is not rotated: a signature and a certificate name one key. Create another key and move to it.
 
@@ -34,4 +34,4 @@ AO sends what is to be signed and gets the signature; the public key is open.
 ## 4. What is not built
 
 - ML-DSA keys, RSA-PSS signatures, a signing key in a TPM through safe.
-- A signing key on a PKCS#11 token: in preparation.
+- Signing keys in a KMIP key manager.
