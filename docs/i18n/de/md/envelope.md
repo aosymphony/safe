@@ -45,7 +45,7 @@ policy:
 
 ## Nicht abgedeckt
 
-- Pakete und Backups werden von pkmg und prot mit Schlüsseln aus deren eigener Konfiguration verschlüsselt; sie nutzen diese Kommandos nicht.
+- Pakete und Backups werden von pkgm und prot mit Schlüsseln aus deren eigener Konfiguration verschlüsselt; sie nutzen diese Kommandos nicht.
 - AO hat kein Kommando, das Schlüsselmaterial vernichtet, daher gibt es kein Löschen durch Vernichten eines Schlüssels.
 
 ## Nachweis

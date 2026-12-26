@@ -28,7 +28,7 @@ Gelesen aus dem Code und den Installationsskripten, nie aus einer Secret-Datei.
 | wfen-Zugangsdaten | `$AO_HOME/config/wfen/credentials/<name>.yaml` mit `ref: env:… · file:… · vault:<conn>/<path>#<field>`; je Schritt in ein privates 0700-Verzeichnis aufgelöst, in der Ausgabe geschwärzt | wfen `lib/core/src/credentials.rs`; `vault:` über `aoex-prvd secret read` |
 | Verbindungs-Secrets | `$AO_HOME/config/connections/<type>/<name>.yaml` (oder die einer Familie), Secret-Felder nur als `<field>_file`, `<field>_env`, `<field>_ref` | prvd-conn; ein Inline-Secret wird abgelehnt |
 | Vault KV v2 | die `vault`-Verbindung von prvd (Token oder AppRole) | prvd-conn `vault.rs` |
-| Schlüssel zur Paketverschlüsselung | `pkmg … --encryption-key` / `AO_ENCRYPTION_KEY`: `keyfile:PATH`, `vault-transit:KEY`, `vault-kv:PATH` | die Schlüssel-Provider von fndn-crypto |
+| Schlüssel zur Paketverschlüsselung | `pkgm … --encryption-key` / `AO_ENCRYPTION_KEY`: `keyfile:PATH`, `vault-transit:KEY`, `vault-kv:PATH` | die Schlüssel-Provider von fndn-crypto |
 
 ## 3. Knotendienste (op/ao fleet/nodes/install)
 
@@ -78,7 +78,7 @@ Jede Zeile ist ein Schritt; ein Schritt ändert die Familie, die in ihm genannt 
 
 ### 4.4 Schlüssel (Phase 2)
 
-- `pkmg --encryption-key` nimmt eine Schlüsselreferenz (`safe://bao/transit/keys/<name>`, `safe://kmip/kek/<tenant>/<retention>`); der verpackte Datenschlüssel bleibt der `KeyEnvelope` von fndn im Paket.
+- `pkgm --encryption-key` nimmt eine Schlüsselreferenz (`safe://bao/transit/keys/<name>`, `safe://kmip/kek/<tenant>/<retention>`); der verpackte Datenschlüssel bleibt der `KeyEnvelope` von fndn im Paket.
 - Die Provider-Angaben `vault-transit:KEY` und `vault-kv:PATH` von fndn werden weiter akzeptiert und auf dieselben Schlüsselreferenzen abgebildet.
 
 ## 5. Das Inventar: `aoex safe list secrets`

@@ -130,7 +130,7 @@ Er ist in jedem Build enthalten, Entwicklung und Produktion.
 ## 5. Die Schlüsselebene und fndn-crypto
 
 - Ein Datenschlüssel im Speicher ist `safe_core::Dek`, eine Hülle um fndns `SymmetricKey` (beim Verwerfen genullt).
-- Ein umhüllter Datenschlüssel ist `safe_core::WrappedDek`: Referenz und Version des KEK plus fndns `KeyEnvelope` — der Datensatz, den pkmgs verschlüsselte Pakete (PKMG-1) bereits tragen.
+- Ein umhüllter Datenschlüssel ist `safe_core::WrappedDek`: Referenz und Version des KEK plus fndns `KeyEnvelope` — der Datensatz, den pkgms verschlüsselte Pakete (PKGM-1) bereits tragen.
 - Die Umschlagverschlüsselung der Phase 2 (`safe-envelope`) baut auf fndns segmentiertem Stream-Format auf; safe fügt keinen zweiten Krypto-Stack hinzu.
 - Der Treiber `bao` bedient die Schlüsselebene mit der Transit-Engine von OpenBao (§6); kein anderer Treiber der Schlüsselebene ist gebaut.
 

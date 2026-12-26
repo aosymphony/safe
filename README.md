@@ -95,7 +95,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - a GUI window of safe;
 - the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; secm's reader of `check store --output findings`; a schedule for the reading;
 - for `trace secret`: the inventory of the family cert as a source, a key of a cloud account or another product traced at its issuer, accounts of a directory service, the compare with a backend of another kind than OpenBao; secm's reader of `trace secret --output findings`;
-- the envelope encryption of packages and backups through safe (pkmg, prot);
+- the envelope encryption of packages and backups through safe (pkgm, prot);
 - references resolved through safe by the families after wfen (prvd connections, identity providers) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
 

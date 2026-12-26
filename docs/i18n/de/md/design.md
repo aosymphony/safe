@@ -32,7 +32,7 @@ safe
 ```
 
 ### Ziele
-- Kein Secret- oder Schlüsselwert erscheint in AO-Konfiguration, Logs, Job-Definitionen, dem Asset-Graphen oder pkmg-Paketen (außer umhüllten DEKs, §5).
+- Kein Secret- oder Schlüsselwert erscheint in AO-Konfiguration, Logs, Job-Definitionen, dem Asset-Graphen oder pkgm-Paketen (außer umhüllten DEKs, §5).
 - Eine API für alle AO-Komponenten, gleich welches Produkt der Mandant nutzt.
 - Banken behalten ihren vorhandenen Tresor (typischerweise CyberArk) und Schlüsselmanager (KMIP/HSM). AO passt sich ihnen an.
 - Backup-Daten werden mit Schlüsseln verschlüsselt, die der Kunde kontrolliert, und können durch Vernichten eines Schlüssels unlesbar gemacht werden.
@@ -139,12 +139,12 @@ Die Wahl der Crates (`vaultrs` für OpenBao-/Vault-Kompatibilität, eine KMIP-Cr
 ```
 Tenant root key          (HSM / KMIP / OpenBao Transit; never leaves the backend)
   └── KEK per retention class   e.g. tenant-acme/retention-30d, /retention-10y, /legal-hold
-        └── DEK per pkmg package (or per backup set)   generated per job, used in AO memory only
+        └── DEK per pkgm package (or per backup set)   generated per job, used in AO memory only
 ```
 
 - **DEK:** AES-256-GCM (oder XChaCha20-Poly1305), zufällig pro Paket. Die Daten werden in Chunks verschlüsselt, mit einer Nonce pro Chunk, die aus dem Chunk-Index abgeleitet wird; jeder Chunk wird authentifiziert.
-- **Umhüllter DEK:** in den Metadaten des pkmg-Pakets gespeichert, zusammen mit KEK-Referenz und KEK-Version. Ohne Zugriff auf den KEK im Backend des Kunden kann das Paket nicht entschlüsselt werden, auch nicht von aomation.
-- **Hashes:** Die BLAKE3/xxh3-Hashes des pkmg-Paketformats werden für Deduplizierung und Integrität über den **Klartext** berechnet und im verschlüsselten Manifest gespeichert, sodass sie niemandem, der den Speicher liest, Inhalt verraten. (Deduplizierung über Mandanten hinweg findet nicht statt.)
+- **Umhüllter DEK:** in den Metadaten des pkgm-Pakets gespeichert, zusammen mit KEK-Referenz und KEK-Version. Ohne Zugriff auf den KEK im Backend des Kunden kann das Paket nicht entschlüsselt werden, auch nicht von aomation.
+- **Hashes:** Die BLAKE3/xxh3-Hashes des pkgm-Paketformats werden für Deduplizierung und Integrität über den **Klartext** berechnet und im verschlüsselten Manifest gespeichert, sodass sie niemandem, der den Speicher liest, Inhalt verraten. (Deduplizierung über Mandanten hinweg findet nicht statt.)
 
 ### 5.2 Rotation
 - Eine KEK-Rotation erzeugt im Backend eine neue Version. Neue Pakete nutzen die neue Version.
@@ -248,7 +248,7 @@ Als YAML für das Team des Kunden erzeugt und, wo es Provider gibt, als Terrafor
 - Ein prot-Backup-Job nutzt eine dynamische Credential, die am Job-Ende widerrufen wird.
 
 ### Phase 2: Umschlagverschlüsselung (≈ 3 Wochen)
-- `safe-envelope`, integriert mit dem Paket-Schreiber und -Leser von pkmg (pack, unpack).
+- `safe-envelope`, integriert mit dem Paket-Schreiber und -Leser von pkgm (pack, unpack).
 - Rotation und Rewrap getestet; Crypto-Shredding mit Genehmigung und Legal-Hold-Prüfung getestet.
 - Wiederherstellung eines verschlüsselten Pakets nach KEK-Rotation getestet.
 
@@ -280,7 +280,7 @@ Als YAML für das Team des Kunden erzeugt und, wo es Provider gibt, als Terrafor
 
 ## 13. Offene Fragen
 
-1. **Granularität der DEKs:** einer pro pkmg-Paket oder einer pro Container in einem Paket (erlaubt teilweises Crypto-Shredding)?
+1. **Granularität der DEKs:** einer pro pkgm-Paket oder einer pro Container in einem Paket (erlaubt teilweises Crypto-Shredding)?
 2. **Nur vom Kunden gehaltene Schlüssel:** Soll AO für Bank-Mandanten die Verschlüsselung mit einem von AO bereitgestellten KMS verweigern, damit die Bank immer den Wurzelschlüssel kontrolliert?
 3. **CyberArk-Zugriffsmodus:** nur CCP oder auch der ältere Credential-Provider-Agent für Kunden, die ihn verlangen?
 4. **Durchsetzung der Genehmigung:** nur in AO, oder backendseitiges Dual Control verlangen, wo verfügbar?

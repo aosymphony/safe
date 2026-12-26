@@ -85,7 +85,7 @@ aoex safe list events --pattern [PATTERN]                     # the audit, its h
 - die Zertifikats- und JWT-Anmeldungen des OpenBao-Treibers;
 - ein Zeitplan, der den Durchgang auf einem Bestand ausführt, und eine Monitoring-Prüfung über den Messgrößen;
 - die anderen Vault-Treiber (CyberArk, Conjur, KMIP, PKCS#11: Phase 3) — `show capabilities` sagt das je Backend;
-- die Umschlagverschlüsselung von Paketen und Backups über safe (pkmg, prot) und Crypto-Shredding;
+- die Umschlagverschlüsselung von Paketen und Backups über safe (pkgm, prot) und Crypto-Shredding;
 - Referenzen, die die Familien nach wfen über safe auflösen (prvd-Verbindungen, Identity-Provider) — [docs/md/secrets-today.md](docs/md/secrets-today.md) §4;
 - der Principal aus der Identitätsschicht idpr (bis dahin ist der Aufrufer das Betriebssystemkonto).
 

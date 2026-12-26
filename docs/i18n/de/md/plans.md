@@ -27,7 +27,7 @@ Was gebaut ist, steht im Status der README; dies ist die Arbeit danach, nach Pha
 
 ## Phase 2: Umschlagverschlüsselung
 
-- `safe-envelope` verschlüsselt Dateien ([envelope.md](envelope.md)); seine Integration mit dem Paket-Schreiber und -Leser von pkmg.
+- `safe-envelope` verschlüsselt Dateien ([envelope.md](envelope.md)); seine Integration mit dem Paket-Schreiber und -Leser von pkgm.
 - Crypto-Shredding mit Vertrauensstufe aal3, Vier-Augen-Prinzip, einem Ticket und der Legal-Hold-Prüfung (prots `legal-holds.json`).
 
 ## Phase 3: Bank-Backends
