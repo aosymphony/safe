@@ -149,7 +149,7 @@ One JSON document on stdout, for a family that keeps findings (secm), in the sha
 
 - The words `<node>.<file>.<key>` of an id are the ones secm's finding `secret-not-in-safe.<node>.<file>.<key>` ends with, when both read the same tree: a reader raises the severity of that finding to the highest lead of the same three words.
 - The fields of a finding are exactly secm's (`id`, `kind`, `severity`, `node`, `what`, `place`, `source`, `fix`); nothing else is in it.
-- secm does not read the document yet: its reader is the next step and belongs to secm.
+- secm takes the document into its list of findings: `aoex secm import findings --format safe`.
 - `--output json` is the full trace for a person or a script: every found secret with its fingerprint and every step with its status, and the settings in force.
 
 ## 7. The settings
@@ -171,4 +171,4 @@ One JSON document on stdout, for a family that keeps findings (secm), in the sha
 - No value: tests search every output form, the standard error and the audit for each found value, each value of the store, each token, each line of each private key, and the keyed hash.
 - A found token: the stand-in counts every question a foreign token asks; the tests prove none without `--lookup true`, one per token with it, none when AO's policy refuses.
 - Partial until a recorded run: the accounts of a real node read as root (ao01–ao03); the compare against a real OpenBao (the stand-in answers KV v2 reads as OpenBao does; no OpenBao was asked); `lookup-self` of a found token against a real OpenBao (its answer is a recording of OpenBao 2.x's shape).
-- Not built: the inventory of the family cert as a source; a key or secret of a cloud account, a database or another product traced at its issuer; SSH certificates and keys of `AuthorizedKeysCommand`; accounts of a directory service; the compare with a backend of another kind than OpenBao; `scan secrets` adding the trace to its own findings (the trace is its own command); secm's reader of the document; a schedule for the trace.
+- Not built: the inventory of the family cert as a source; a key or secret of a cloud account, a database or another product traced at its issuer; SSH certificates and keys of `AuthorizedKeysCommand`; accounts of a directory service; the compare with a backend of another kind than OpenBao; `scan secrets` adding the trace to its own findings (the trace is its own command); a schedule for the trace.

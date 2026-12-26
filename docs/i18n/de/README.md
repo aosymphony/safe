@@ -1,5 +1,5 @@
 ---
-translated_from: {source: ../README.md, sha256: e635c38d780569741b10f44d44ab7cf60a17727fc1782820021aa27e5d9aeb48, lang: de}
+translated_from: {source: ../README.md, sha256: 15b4e7c4e9171a175e4b69bfc0745d191755e54b1ecd1b6370a60e23f3d19408, lang: de}
 ---
 
 # safe — Secrets und Schlüssel
@@ -107,8 +107,8 @@ aoex safe list events [--pattern P]                 # the audit, its hash chain 
 - die Treiber für CyberArk, Conjur und Azure Key Vault (jeder braucht eine Instanz des Produkts) — `show capabilities` sagt das je Backend;
 - Signaturschlüssel mit ML-DSA (die Transit-Engine von OpenBao 2.7.3 erzeugt keine);
 - GUI-Fenster von safe neben der Secrets-Tabelle (das Inventar von `list secrets`);
-- die Sicherheitslage eines KMIP-Schlüsselmanagers, eines PKCS#11-Tokens oder eines Schlüsseldienstes einer Cloud; der Leser von `check store --output findings` in secm; ein Zeitplan für das Lesen;
-- für `trace secret`: das Inventar der Familie cert als Quelle, ein Schlüssel eines Cloud-Kontos oder eines anderen Produkts, bei seinem Aussteller verfolgt, Konten eines Verzeichnisdienstes, der Vergleich mit einem Backend anderer Art als OpenBao; der Leser von `trace secret --output findings` in secm;
+- die Sicherheitslage eines KMIP-Schlüsselmanagers, eines PKCS#11-Tokens oder eines Schlüsseldienstes einer Cloud; ein Zeitplan für das Lesen;
+- für `trace secret`: das Inventar der Familie cert als Quelle, ein Schlüssel eines Cloud-Kontos oder eines anderen Produkts, bei seinem Aussteller verfolgt, Konten eines Verzeichnisdienstes, der Vergleich mit einem Backend anderer Art als OpenBao;
 - die Umschlagverschlüsselung von Paketen und Backups über safe (pkgm, prot);
 - der Principal aus der Identitätsschicht idpr (bis dahin ist der Aufrufer das Betriebssystemkonto).
 

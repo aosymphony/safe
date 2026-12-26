@@ -103,8 +103,8 @@ aoex safe list events [--pattern P]                 # the audit, its hash chain 
 - the CyberArk, Conjur and Azure Key Vault drivers (each needs an instance of the product) — `show capabilities` says so per backend;
 - ML-DSA signing keys (OpenBao 2.7.3's transit engine makes none);
 - GUI windows of safe beside the Secrets table (the inventory of `list secrets`);
-- the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; secm's reader of `check store --output findings`; a schedule for the reading;
-- for `trace secret`: the inventory of the family cert as a source, a key of a cloud account or another product traced at its issuer, accounts of a directory service, the compare with a backend of another kind than OpenBao; secm's reader of `trace secret --output findings`;
+- the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; a schedule for the reading;
+- for `trace secret`: the inventory of the family cert as a source, a key of a cloud account or another product traced at its issuer, accounts of a directory service, the compare with a backend of another kind than OpenBao;
 - the envelope encryption of packages and backups through safe (pkgm, prot);
 - the principal from the identity layer idpr (the caller is the operating-system account until then).
 

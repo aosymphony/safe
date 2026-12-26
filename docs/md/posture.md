@@ -144,7 +144,7 @@ One JSON document on stdout, for a family that keeps findings (secm): the shape 
 - A backend AO's policy refuses is one finding `store-unread.<backend>` of the kind `unread`, source `store@<backend>`.
 - A group switched off by its setting (`safe.posture.secret-max-age` = `off`) or left out by `--scope` is not in `read`.
 - The fields of a finding are exactly secm's (`id`, `kind`, `severity`, `node`, `what`, `place`, `source`, `fix`); nothing else is in it.
-- secm does not read the document yet: its reader is the next step and belongs to secm.
+- secm takes the document into its list of findings: `aoex secm import findings --format safe`.
 - `--output json` is the full reading for a person or a script: every check with its status, the counts of what is in order, the settings in force.
 
 ## 6. The settings
@@ -165,4 +165,4 @@ One JSON document on stdout, for a family that keeps findings (secm): the shape 
 - The command: through the binary against the stand-in OpenBao, which answers the posture reads from a recording and refuses what the recording does not name (`cli/tests/posture.rs`, the scenario `store-posture`, the example `check-store`).
 - A real OpenBao: `specs/test/e2e/openbao-posture-e2e.sh` (the scenario `openbao-posture-live`) ran against OpenBao 2.7.3 in a container (TLS, initialised and unsealed), nine checks: no audit device, the root token alive, a policy granting every path, an exportable key, a secret and a key not rotated and an old key version never ended (from metadata only), the readers' document, a least-privilege login whose refused checks are unknown, the root token revoked and the finding gone, no token and no value in any output or the audit.
 - Not proven: an audit device seen as `ok` on a real OpenBao (OpenBao 2.7.3 takes no audit device over its API, only from its configuration; the scratch OpenBao declares none — judged from a recorded answer); an auto-unseal seal (HSM, key service) — its answer of `sys/seal-status` is judged from a recorded answer only; a listener with `tls_disable` on a real OpenBao (the scratch OpenBao runs with TLS); HashiCorp Vault (it shares the API; no Vault was asked); OpenBao on ao01–ao03.
-- Not built: the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; a schedule that runs the reading; secm's reader of the document.
+- Not built: the posture of a KMIP key manager, a PKCS#11 token or a cloud key service; a schedule that runs the reading.
