@@ -272,11 +272,16 @@ impl Dest {
     }
 
     fn reference(&self, rest: &str, field: &str) -> String {
-        format!("safe://{}/{}/{}#{}", self.backend, self.prefix, rest, field)
+        SecretRef::compose(&self.backend, &format!("{}/{rest}", self.prefix), Some(field))
     }
 
     fn is_ours(&self, value: &str) -> bool {
-        value.starts_with(&format!("safe://{}/{}/", self.backend, self.prefix))
+        value.strip_prefix(&self.shown()).is_some_and(|rest| rest.starts_with('/'))
+    }
+
+    /// The destination as `--to` names it.
+    fn shown(&self) -> String {
+        SecretRef::compose(&self.backend, &self.prefix, None)
     }
 }
 
@@ -380,13 +385,9 @@ fn line_key(item: &Item) -> &str {
 /// The value on an in-line item's line, as vvft reads it: the file the
 /// account's alone (0600), the line still its key's.
 fn line_value(item: &Item) -> Result<Secret, String> {
-    use std::os::unix::fs::PermissionsExt;
     let f = item.source.as_deref().ok_or("no file")?;
-    let m = std::fs::metadata(f).map_err(|e| format!("{}: {e}", f.display()))?;
-    if m.permissions().mode() & 0o077 != 0 {
-        return Err(format!("{}: mode {:04o} — a file of secrets is its owner's only (chmod 600); refused", f.display(), m.permissions().mode() & 0o7777));
-    }
-    let text = Zeroizing::new(std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?);
+    let read = fndn_prim::secret::read_secret_bytes(f).map_err(|e| format!("{}: {e}", f.display()))?;
+    let text = read.text().ok_or_else(|| format!("{}: not UTF-8 text", f.display()))?;
     let n = item.line.unwrap_or(0);
     let line = text.split('\n').nth(n.saturating_sub(1)).unwrap_or("");
     match env_line(line) {
@@ -505,13 +506,13 @@ fn file_refs(line: &str) -> Vec<(String, String, usize, usize)> {
             Some(q @ ('\'' | '"')) => (Some(q), &rest[1..]),
             _ => (None, rest),
         };
-        let Some(path_part) = body.strip_prefix("file:") else { continue };
-        let len = path_part.find(|c: char| Some(c) == quote || (quote.is_none() && (c == ',' || c == '}' || c == '#' || c.is_whitespace()))).unwrap_or(path_part.len());
-        if field.is_empty() || len == 0 {
+        let len = body.find(|c: char| Some(c) == quote || (quote.is_none() && (c == ',' || c == '}' || c == '#' || c.is_whitespace()))).unwrap_or(body.len());
+        let Some(path) = SecretRef::file_written(&body[..len]) else { continue };
+        if field.is_empty() {
             continue;
         }
         let start = from + lead + usize::from(quote.is_some());
-        out.push((field.to_string(), path_part[..len].to_string(), start, start + "file:".len() + len));
+        out.push((field.to_string(), path.to_string(), start, start + len));
     }
     out
 }
@@ -1176,19 +1177,15 @@ fn resolver_check(item: &Item, tree: &Tree, family: &str, want: &str) -> Result<
 fn read_source(kind: &str, p: &Path) -> Result<Secret, String> {
     if binary(kind) {
         use base64::Engine as _;
-        use std::os::unix::fs::PermissionsExt;
-        let m = std::fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        if m.permissions().mode() & 0o077 != 0 {
-            return Err(format!("{}: mode {:04o} — a key is readable by its owner only (chmod 600); refused", p.display(), m.permissions().mode() & 0o7777));
-        }
-        let k = Zeroizing::new(std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?);
+        // every byte: a key may end with one that is a line end in a text
+        let k = fndn_prim::secret::read_secret_bytes(p).map_err(|e| format!("{}: {e}", p.display()))?;
         if k.len() < 32 {
             return Err(format!("{}: {} bytes — a key has at least 32", p.display(), k.len()));
         }
-        return Ok(Secret::from_vec(base64::engine::general_purpose::STANDARD.encode(&*k).into_bytes()));
+        return Ok(Secret::from_vec(base64::engine::general_purpose::STANDARD.encode(k.expose()).into_bytes()));
     }
-    let s = safe_core::legacy::read_secret_file(p).map_err(|e| e.to_string())?;
-    Ok(Secret::from_vec(s.as_bytes().to_vec()))
+    let s = fndn_prim::secret::read_secret_file(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    s.text().map(|t| Secret::from_vec(t.as_bytes().to_vec())).ok_or_else(|| format!("{}: not UTF-8 text", p.display()))
 }
 
 /// The bytes a removed file is written again with, as its family writes
@@ -1312,7 +1309,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
     let items = plan(&tree, &dest, &target.kind, &a.kinds);
     let policy = env.policy()?;
     let id = safe_audit::now_rfc3339().replace([':', '-'], "").chars().take(15).collect::<String>() + &format!("-{}", std::process::id());
-    let mut j = Journal { id: id.clone(), to: format!("safe://{}/{}", dest.backend, dest.prefix), via: via_id.clone(), by: ctx.principal.id(), entries: Vec::new() };
+    let mut j = Journal { id: id.clone(), to: dest.shown(), via: via_id.clone(), by: ctx.principal.id(), entries: Vec::new() };
     let mut tally = Tally::default();
     let mut shown: Vec<Value> = Vec::new();
     let to_move = items.iter().filter(|i| i.verdict == Verdict::Move).count();
@@ -1332,7 +1329,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         let r = SecretRef::parse(&item.reference)?;
         // the write goes through --via: the same path, spelled with the writer's backend, so AO's
         // policy (and the manifest rendered from it) gives the store to the migration login only
-        let wr = if via_id == dest.backend { r.clone() } else { SecretRef::parse(&item.reference.replacen(&format!("safe://{}/", dest.backend), &format!("safe://{via_id}/"), 1))? };
+        let wr = if via_id == dest.backend { r.clone() } else { SecretRef::parse(&SecretRef::compose(&via_id, r.path(), r.field()))? };
         let ev = Event::of(&wr, Operation::Store, &ctx);
         // AO's policy: the writer may store, the destination's reader probe
         let allowed = policy.decide(&wr, Operation::Store, &ctx).and_then(|s| policy.decide(&r, Operation::Probe, &ctx).map(|_| s));
@@ -1436,7 +1433,7 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
 fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, dest: &Dest, via: &str) {
     let count = |v: Verdict| items.iter().filter(|i| i.verdict == v).count();
     if a.json {
-        print_json(&json!({ "dry_run": a.dry, "to": format!("safe://{}/{}", dest.backend, dest.prefix), "via": via, "journal": if j.entries.is_empty() { Value::Null } else { json!(j.id) },
+        print_json(&json!({ "dry_run": a.dry, "to": dest.shown(), "via": via, "journal": if j.entries.is_empty() { Value::Null } else { json!(j.id) },
             "counts": { "move": count(Verdict::Move), "held": count(Verdict::Held), "stays": count(Verdict::Stays), "moved": count(Verdict::Moved), "done": t.done, "failed": t.failed }, "items": shown }));
         return;
     }
@@ -1909,6 +1906,7 @@ mod tests {
         let (_, _, from, to) = file_refs(flow).remove(0);
         assert_eq!(format!("{}{}{}", &flow[..from], "safe://bao/kv/ao/connections/acme/x#auth_password", &flow[to..]), "  cloudns: { auth_id_ref: 'env:A', auth_password_ref: 'safe://bao/kv/ao/connections/acme/x#auth_password' }");
         assert_eq!(file_refs("a_ref: file:/p # c").len(), 1);
+        assert_eq!(file_refs("a_ref: file:pw")[0].1, "pw", "relative: from the configuration's directory");
         assert_eq!(file_refs("a_ref: file:/p, b_ref: file:/q").len(), 2);
         assert!(file_refs("a_ref: env:X").is_empty() && file_refs("a_ref: file:").is_empty() && file_refs("_ref: file:/p").is_empty());
         // the consumers: the resolver as the family that reads each
@@ -1973,6 +1971,18 @@ mod tests {
         assert_eq!(fingerprint(&consumed("session-key", &v)).len(), 16);
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
         assert!(read_source("session-key", &f).err().unwrap().contains("chmod 600"));
+        // a key whose last byte is a line end keeps it
+        let mut nl = raw.clone();
+        nl[31] = b'\n';
+        std::fs::write(&f, &nl).unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(consumed("session-key", &read_source("session-key", &f).unwrap()), nl);
+        // a link is not followed: neither a key nor a text secret is read through one
+        let link = d.path().join("link");
+        std::os::unix::fs::symlink(&f, &link).unwrap();
+        for k in ["session-key", "wfen-credential"] {
+            assert!(read_source(k, &link).err().unwrap().contains("symlink"), "{k}");
+        }
         // a text secret: one newline dropped, written back with it; ctpl's without blanks
         let t = d.path().join("jwt.secret");
         put(&t, &format!("{}\n", "ab".repeat(32)), 0o600);

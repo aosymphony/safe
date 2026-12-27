@@ -1,5 +1,5 @@
 ---
-translated_from: {source: md/moves.md, sha256: be396de4fb423f6a9420205c681377ed8646457c91d033f94b5928910d5157b2, lang: de}
+translated_from: {source: md/moves.md, sha256: ecdd457ae59cea48394be23b480d085092de35a62bc945f985bb8490d04f0d53, lang: de}
 ---
 
 # AOs Secrets in den Speicher verschieben
@@ -98,7 +98,7 @@ Für jedes `move`, in dieser Reihenfolge:
 ## 5. Wie eine Familie den Speicher liest: der Resolver von safe
 
 - `aoex safe resolve ref` ist ein SCHRITT (`step: true` in der Spec, in `--help` verborgen, keine Karte): Es übergibt einen Wert an das Programm, das es gestartet hat, und ein Kartenlauf würde diesen Wert in die Schrittausgabe der Engine schreiben.
-- Ein Nutzer bindet keinen Speichertreiber und keinen Richtliniencode ein: Er startet `aoex-safe resolve ref --reference <reference> --family <family>` (command-spec `safe_ref`; die eigene Kopie davon in prvd-conn) — `AO_SAFE_BIN`, sonst `aoex-safe` in `AO_PLUGIN_DIR`, neben dem Programm, im PATH.
+- Ein Nutzer bindet keinen Speichertreiber und keinen Richtliniencode ein: Er startet `aoex-safe resolve ref --reference <reference> --family <family>` (`fndn_prim::secret`, der eine Auflösungsweg der Flotte; command-spec `safe_ref` für die Schlüssel) — `AOEX_SAFE_BIN` oder `AO_SAFE_BIN`, sonst `aoex-safe` neben dem Programm, in `$AO_HOME/bin`, in `AO_PLUGIN_DIR`, im PATH.
 - Der Resolver findet den Speicher in `backends.yaml`, fragt AOs Richtlinie nach `get` auf dem Kanal worker für das Konto, unter dem der Nutzer läuft, schreibt die Audit-Zeile von safe (`resolved for <family>`) und übergibt den Wert über die Pipe; nie auf ein Terminal.
 - Das Schritt-Token wird nicht weitergegeben (die eigene Prüfung des Kontos); innerhalb des Resolvers (`AO_SAFE_RESOLVING`) wird keiner `safe://`-Referenz erneut gefolgt.
 - Ein SCHLÜSSEL wird EINMAL PRO PROZESS GELADEN (ein Dienst bei seinem Start, ein Kommando bei seiner ersten Prüfung): Eine Verifikation wartet nie auf den Speicher; jeder Prozess, der einen lädt, ist eine Zeile im Audit von safe.
