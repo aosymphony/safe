@@ -5,8 +5,8 @@
 # The secrets plane of the driver safe-drv-bao is built and proven against an
 # OpenBao 2.7.3 in a container (specs/test/e2e/openbao-e2e.sh); its keys plane
 # (Transit) and the policies `aoex safe render manifest` writes are proven
-# against the same OpenBao (openbao-keys-e2e.sh, openbao-e2e.sh). No OpenBao runs on the nodes: where it runs
-# and who holds its unseal keys is the estate's decision.
+# against the same OpenBao (openbao-keys-e2e.sh, openbao-e2e.sh). On AO's own
+# nodes OpenBao is installed and not initialised: it holds no secret yet.
 # Checked by `aoex prvd check`. `version` is this PART's own version; `state`
 # is the maturity of the code — live = proven against the product, partial =
 # built and proven against a stand-in or by unit tests only, stub = code not
@@ -47,4 +47,4 @@ contributes:
     crate: safe-drv-bao
     operations: [wrap, generate, rotate, destroy, versions, sign]
     state: live
-    note: "lib/drv-bao/src/transit.rs: key-encryption keys of the transit engine (aes256-gcm96, not exportable, no plaintext backup) — data keys generated, unwrapped and wrapped anew, a new version, the versions before one ended (min_decryption_version, read back), ended versions trimmed. Live: specs/test/e2e/openbao-keys-e2e.sh (scenario openbao-keys-live) against OpenBao 2.7.3 in a container, under the OpenBao policy `aoex safe render manifest` writes. Not proven: a cluster and a leader change, HashiCorp Vault. No command calls the trim. Signing keys (ECDSA P-256 and P-384, Ed25519, RSA; not exportable) made, their public key read, signatures checked outside OpenBao. Not built: ML-DSA keys, RSA-PSS"
+    note: "lib/drv-bao/src/transit.rs: key-encryption keys of the transit engine (aes256-gcm96, not exportable, no plaintext backup) — data keys generated, unwrapped and wrapped anew, a new version, the versions before one ended (min_decryption_version, read back), ended versions trimmed. Live: specs/test/e2e/openbao-keys-e2e.sh (scenario openbao-keys-live) against OpenBao 2.7.3 in a container, under the OpenBao policy `aoex safe render manifest` writes. Not proven: a cluster and a leader change, HashiCorp Vault. `aoex safe delete key` calls the trim. Signing keys (ECDSA P-256 and P-384, Ed25519, RSA; not exportable) made, their public key read, signatures checked outside OpenBao. Not built: ML-DSA keys, RSA-PSS"

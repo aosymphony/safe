@@ -1,10 +1,10 @@
 ---
-translated_from: {source: md/key-rotation.md, sha256: b1b9ed623f06aeb4d3963cb6b3523bb6ff29fbe4fc34cc8cb1f23e40d759020d, lang: de}
+translated_from: {source: md/key-rotation.md, sha256: 5a3dbd58c7c2eae0530020f2887874a7f5a2ef50ab249b6ddedb669cbbe7e284, lang: de}
 ---
 
 # Einen Schlüsselverschlüsselungsschlüssel rotieren
 
-Ein Schlüsselverschlüsselungsschlüssel (KEK) liegt in der Transit-Engine von OpenBao und verlässt sie nie; er umhüllt die Datenschlüssel, unter denen Daten verschlüsselt werden.
+Ein Schlüsselverschlüsselungsschlüssel (KEK) liegt in seinem Backend — der Transit-Engine von OpenBao, einem PKCS#11-Token oder einem KMIP-Schlüsselmanager — und verlässt es nie; er umhüllt die Datenschlüssel, unter denen Daten verschlüsselt werden.
 Eine Rotation gibt ihm eine neue Version; die Daten werden nicht erneut verschlüsselt.
 
 Nichts hier läuft von selbst: AO liefert keinen Zeitplan für eine Rotation oder ihr Ende.
@@ -48,10 +48,23 @@ Nichts hier läuft von selbst: AO liefert keinen Zeitplan für eine Rotation ode
 
 - Eine Rotation wird nicht rückgängig gemacht: Die alte Version bleibt für die Überlappung lesbar; das ist die Zeit, um zu finden, was mit der neuen nicht funktioniert.
 - Eine beendete Version stellen die Betreiber von OpenBao wieder her, solange ihr Material nicht gekürzt wurde: `min_decryption_version` des Schlüssels auf die alte Version gesetzt (`POST <mount>/keys/<name>/config`).
-- AO hat kein Kommando, das Schlüsselmaterial vernichtet.
+- `aoex safe delete key` vernichtet Schlüsselmaterial endgültig: Crypto-Shredding, §6; danach gibt es keinen Rückweg mehr.
 - Eine Antwort, die nie kam (das Netz, ein Absturz), klärt das nächste `end key` oder `rotate key`: Das Ledger wurde geschrieben, bevor OpenBao gefragt wurde, und wird mit den Versionen verglichen, die OpenBao nennt.
 
 ## 5. Was festgehalten wird
 
 - Das Audit (`aoex safe list events`): wer, welcher Schlüssel, welche Version, das Ticket, die Genehmigung; nie ein Schlüssel.
 - Das Ledger: Versionen, Zeiten, die Genehmigung und die Dateien, die einen umhüllten Datenschlüssel halten; kein Schlüsselmaterial.
+
+## 6. Crypto-Shredding: `delete key`
+
+`aoex safe delete key --key <KEY_REFERENCE> --version <N> --ticket CHG-…` vernichtet das Material der Version N und jeder Version davor endgültig: Kein darunter umhüllter Datenschlüssel lässt sich je wieder entschlüsseln, und die damit verschlüsselten Daten sind unlesbar.
+
+- Nur beendete Versionen (zuerst `end key`), nie die neueste; ein Signaturschlüssel wird nicht vernichtet.
+- Ein Ticket ist Pflicht; auf einem Produktions-Backend die Genehmigung eines anderen Kontos (`--changes-approval`), wie bei `rotate key`; AOs Richtlinie muss `destroy` für den Schlüssel erlauben.
+- Ein Schlüssel, dessen Pfad ein Segment `legal-hold` hat, wird abgewiesen.
+- Die Dateien im Ledger des Knotens, die einen unter diesen Versionen umhüllten Datenschlüssel halten, sind die Dateien, die unlesbar werden; ein bestehender Legal Hold über einer davon weist das ganze Kommando ab. Der Hold ist der Datensatz der Kette, in der die Datei liegt (`legal-holds.json` von prot und pkcm, der erste oberhalb der Datei); ein aktiver Hold hat kein `released_at`; ein Datensatz, der nicht gelesen werden kann, gilt als Hold.
+- `--dry-run true` nennt die Versionen und die Dateien, die unlesbar würden, und vernichtet nichts.
+- Das Audit nennt den Schlüssel, die Versionen, das Ticket, die Genehmigung und jede unlesbar gemachte Datei; das Ledger streicht diese Dateien.
+- Exit 0 vernichtet (oder nichts mehr zu vernichten), 1 ein Backend-Fehler, 2 Aufruf, 3 abgewiesen (Richtlinie, Vier-Augen-Prinzip, Ticket, Legal Hold).
+- Auf OpenBao werden die Versionen gekürzt (`min_available_version`); auf einem PKCS#11-Token werden die Objekte vernichtet (`C_DestroyObject`); in einem KMIP-Schlüsselmanager werden die Objekte vernichtet (`Destroy`).

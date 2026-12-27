@@ -1,5 +1,5 @@
 ---
-translated_from: {source: md/manifesto.md, sha256: f250334b6820a42227bb48ebc9682e9ab9e8a3d549ee9348a16b3b912cdcafe9, lang: de}
+translated_from: {source: md/manifesto.md, sha256: 90ee91df72993acf00812b20752715e1d574f576c9bb1c310eeb0d74e8c978a7, lang: de}
 ---
 
 # Das safe-Manifest
@@ -35,3 +35,10 @@ safe ist die Secret- und Schlüsselschicht von AO: Jede Komponente fragt safe ü
 
 1. *Fragen Sie safe; behalten Sie nie.*
 2. *Eine Referenz lässt sich ausgeben; ein Wert nie.*
+
+## Wo die Versprechen stehen
+
+- Von drei Versprechen ist bekannt, dass sie heute nicht ganz gehalten sind.
+- These 1.1, teilweise gehalten: safe löst Verweise auf, weist direkt eingetragene Werte ab und versiegelt den Datenschlüssel eines Pakets; die eigene Konfiguration von AO auf seinen Knoten hält ihre Secrets noch als private Dateien, weil der Speicher dort (OpenBao) installiert, aber nicht initialisiert ist. Die fehlende Arbeit: den Speicher in Betrieb nehmen und die Dateien in ihn verschieben.
+- These 1.3, noch nicht gehalten: Die Härtung des Prozesses (kein Core-Dump, kein angehängter Debugger) ist gebaut, aber kein Programm ruft sie auf. Die fehlende Arbeit: Die Worker der Workflow-Engine und `aoex safe` rufen sie bei ihrem Start auf.
+- These 2.4, teilweise gehalten: Eine Schlüsselversion zu vernichten braucht ein Ticket und, auf einem Produktionssystem, das Vier-Augen-Prinzip, und es wird abgewiesen, solange eine Datei unter ihr einer Legal-Hold-Sperre unterliegt; die höchste Vertrauensstufe wird nur verlangt, wo die Richtlinie des Bestands es sagt. Die fehlende Arbeit: die höchste Vertrauensstufe als Standard verlangen.

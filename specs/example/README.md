@@ -88,5 +88,6 @@ aoex sdlc run example --family safe --name check-access-fail-closed
 ## Not covered
 
 - A real OpenBao: the examples use the stand-in; the real one is the scenario `openbao-live` (for `check store`: `openbao-posture-live`).
-- The vault drivers CyberArk, Conjur, KMIP, PKCS#11: not built yet; the examples show their "not built yet" answers.
+- The vault drivers CyberArk and Conjur: not built yet; `test-ref-safe` shows the "not built yet" answer.
+- The drivers KMIP and PKCS#11: built; their scenarios run against PyKMIP and SoftHSM2.
 - A secret read inside a job by a worker (the value handed over): the command line never gets a value, so no example can show one.

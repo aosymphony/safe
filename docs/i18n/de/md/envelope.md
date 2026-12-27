@@ -1,5 +1,5 @@
 ---
-translated_from: {source: md/envelope.md, sha256: b5caa1c731368ea7c62796f00cacca5ed76dfbe38d3f7214ac4fa587447515dc, lang: de}
+translated_from: {source: md/envelope.md, sha256: 6142b3b5b50f0a4c956e234993ec57b9820248db49a8e16ef0cb3a18a22268ac, lang: de}
 ---
 
 # Eine Datei verschlüsseln
@@ -46,7 +46,7 @@ policy:
 ## Nicht abgedeckt
 
 - Pakete und Backups werden von pkgm und prot mit Schlüsseln aus deren eigener Konfiguration verschlüsselt; sie nutzen diese Kommandos nicht.
-- AO hat kein Kommando, das Schlüsselmaterial vernichtet, daher gibt es kein Löschen durch Vernichten eines Schlüssels.
+- Das Löschen einer Datei durch Vernichten ihres Schlüssels ist ein eigenes Kommando: `aoex safe delete key` ([key-rotation.md](key-rotation.md) §6).
 
 ## Nachweis
 

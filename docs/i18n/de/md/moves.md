@@ -1,5 +1,5 @@
 ---
-translated_from: {source: md/moves.md, sha256: 58262cb795df9cbf8295227c7e45c65efd563d7aea4169679c2b0045f3bef288, lang: de}
+translated_from: {source: md/moves.md, sha256: be396de4fb423f6a9420205c681377ed8646457c91d033f94b5928910d5157b2, lang: de}
 ---
 
 # AOs Secrets in den Speicher verschieben
@@ -133,6 +133,7 @@ Für jedes `move`, in dieser Reihenfolge:
 | `connection-secret`, `platform-credentials`, `wfen-credential`, `ai-key`, `docs-secret`, `provider-credential` | zuerst das andere System, dann `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | der Nutzer liest es bei seiner nächsten Nutzung |
 | `estate-node-key` | ein neuer Schlüssel (32 Zufallsbytes als Hex): `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | die GUI-Daemons jedes Knotens neu gestartet; zwischen dem ersten und dem letzten Neustart werden die Aufrufe der Knoten abgewiesen |
 | `arti-read-token` | `arti-node.sh token --rotate` (das neue Token ausgestellt, das alte widerrufen), dann `aoex safe set secret --secret <reference> --backend bao-migrate` (stdin) | vvft liest es bei seinem nächsten Abruf; die dnf-Dateien aus dem dnf-Schritt des Kits |
+| `static-role` (`safe://<backend>/<database mount>/static-creds/<role>`) | OpenBao: `aoex safe rotate secret --secret <reference>` lässt OpenBao ein neues Passwort an der Datenbank setzen und behalten (`rotate-role`); die letzte Rotation der Rolle muss sich bewegen | die Nutzer lesen das neue Passwort über dieselbe Referenz bei ihrer nächsten Nutzung; eine mit dem alten geöffnete Verbindung bleibt offen, bis sie endet |
 
 - Der neue Schlüssel: 32 Zufallsbytes — base64 für die Sitzungs- und Zugriffsschlüssel, Hex für das Secret von ctpl —, über `--via` an einem NEUEN Pfad gespeichert, dem alten Pfad mit `-<UTC stamp>` (`…/user/session-20261127T101500Z#key`), und mit der Anmeldung der Daemons zurückgelesen.
 - Die Referenzdatei wird umgeschrieben (0600, daneben und umbenannt): `ref:` die neue Referenz, die alte zuerst unter `previous:` mit `until:` jetzt + `--grace-seconds` (Standard 86400), danach die früheren Schlüssel, die noch in ihrer Zeit sind; abgelaufene werden entfernt. Der alte Wert bleibt im Speicher unter seinem Pfad.
@@ -140,6 +141,9 @@ Für jedes `move`, in dieser Reihenfolge:
 - Abgewiesen, solange die alte Schlüsseldatei noch da ist (zuerst `move secrets --remove-old`) oder die Referenzdatei sie als ihren Rückfall nennt: Die Datei würde den alten Schlüssel neben dem neuen halten, und `--back` würde den alten zurücksetzen.
 - Jeder Knoten hat sein eigenes `$AO_DATA` und seine eigenen Referenzdateien: Eine Rotation gilt pro Knoten; ein Knoten, dessen Secrets nach `--to …/nodes/<node>` verschoben wurden, rotiert seinen eigenen Pfad.
 - Jede andere Art wird abgewiesen (Exit 2), mit ihrem Weg aus der Tabelle; eine Referenz, die nichts nennt, ist Exit 1.
+- Eine statische Rolle braucht `rotate` auf ihrer Referenz in AOs Richtlinie (sonst Exit 3) und, in OpenBao, `read` auf `<mount>/static-creds/<role>` und `update` auf `<mount>/rotate-role/<role>` (`render manifest` schreibt beides). Auf dem Knoten wird nichts geschrieben und kein Passwort gezeigt; das Audit nennt das Konto und den Zeitpunkt der Rotation.
+- Nach Zeitplan: OpenBao rotiert eine statische Rolle nach ihrer eigenen `rotation_period`; eine Rotation durch AO daneben läuft nach dem ausgelieferten Zeitplan `safe-rotate-daily` (02:30), vom Betreiber mit der Referenz der Rolle zugewiesen (`aoex wfen schedule map assign --family safe --command 'rotate secret' --schedule safe-rotate-daily`).
+- Der Durchlauf über die Leases nach Zeitplan: der ausgelieferte Zeitplan `safe-leases` (alle 5 Minuten) und der Eintrag `safe.renew-leases@safe-leases` in der Live-Zeitplankarte, ausgeschaltet übernommen; `aoex wfen schedule map enable safe.renew-leases@safe-leases --space live` schaltet ihn nach einem Durchlauf von Hand ein. Die moni-Prüfung liest `aoex safe list leases --emit gauges` (`safe.leases.unrevoked` über 0 ist der Alarm).
 
 ## 8. Über ihren Pfad gelesene Dateien: prot, vvft, arti, der Bestand
 

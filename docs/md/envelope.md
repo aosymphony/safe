@@ -42,7 +42,7 @@ policy:
 ## Not covered
 
 - Packages and backups are encrypted by pkgm and prot with keys of their own configuration; they do not use these commands.
-- AO has no command that destroys key material, so there is no deletion by destroying a key.
+- The deletion of a file by destroying its key is a command of its own: `aoex safe delete key` ([key-rotation.md](key-rotation.md) §6).
 
 ## Proof
 
