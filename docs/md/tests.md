@@ -17,14 +17,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 11 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 200 |
+| unit tests | `#[test]` in the crates' `src/` | 201 |
 | integration tests | `#[test]` in the crates' `tests/` | 35 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 84 | 31 | 0 |
+| `aoex-safe` | 85 | 31 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 32 | 0 | 0 |
 | `safe-drv-bao` | 27 | 1 | 0 |
@@ -212,6 +212,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `scan secrets` | cli | `scan-secrets` | asserted | scan secrets over a configuration tree — a literal password found (file, line, rule, length |
 | `scan secrets` | unit | `aoex-safe` `the_gate_self_test_holds` | test | the gate self test holds |
 | `scan secrets` | unit | `aoex-safe` `a_finding_names_file_line_rule_key_and_length_never_the_value` | test | a finding names file line rule key and length never the value |
+| `scan secrets` | unit | `aoex-safe` `the_readers_document_holds_one_finding_per_file_rule_and_key_in_secms_fields` | test | the readers document holds one finding per file rule and key in secms fields |
+| `scan secrets` | integration | `secm:pipeline-step` (pipeline-step) | exit | the shipped pipeline step (aoex safe scan secrets --output findings + aoex secm scan code + aoex secm import findings --format safe) over a checkout — a literal password is secret-in-code.<source>.<file>.<rule>-<key> in… |
 | `scan secrets` | integration | `aoex-safe` `scan_secrets_finds_a_literal_and_never_prints_it` | test | scan secrets finds a literal and never prints it |
 | `scan secrets` | failure | `scan-secrets` | asserted | scan secrets over a configuration tree — a literal password found (file, line, rule, length |
 | `send events` | cli | `send-events` | asserted | send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused unde… |
