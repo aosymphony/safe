@@ -104,7 +104,7 @@ pub struct AccessContext {
 
 ### 3.3 Memory handling
 - Values are wrapped in `secrecy::SecretBox` / `zeroize`; no `Debug`/`Display` of values; serde serialisation of secret types is not implemented.
-- No secret value is ever written to disk by AO, including core dumps: workers are to set `RLIMIT_CORE=0` and `PR_SET_DUMPABLE=0` (`safe_core::hardening::harden_process` is built; no program calls it yet).
+- No secret value is ever written to disk by AO, including core dumps: a process that holds a value sets `RLIMIT_CORE=0` and `PR_SET_DUMPABLE=0` (`safe_core::hardening::harden_process`: `aoex safe` calls it at its start; the workers of wfen and wlen do not yet).
 - Caching is off by default. Where enabled (e.g. many parallel streams of one job), it is per job, in memory, with a TTL no longer than the job.
 
 ---

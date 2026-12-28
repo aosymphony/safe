@@ -51,7 +51,7 @@ aoex safe list events [--pattern P]                 # the audit, its hash chain 
 
 | crate | what |
 |---|---|
-| `safe-core` | references (and the legacy forms), the `SecretBackend` and `KeyBackend` traits, `AccessContext`, errors, the memory-safety types (no `Debug`, `Display`, `Clone` or serde of a value), the backends file, the worker hardening `harden_process` (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0; no program calls it yet) |
+| `safe-core` | references (and the legacy forms), the `SecretBackend` and `KeyBackend` traits, `AccessContext`, errors, the memory-safety types (no `Debug`, `Display`, `Clone` or serde of a value), the backends file, the worker hardening `harden_process` (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0; `aoex safe` calls it at its start) |
 | `safe-policy` | AO's access policy (`policy.yaml`), fail closed |
 | `safe-audit` | the audit event into `$AO_DATA/state/safe/audit.jsonl` (hash-chained) and, inside a run, the run journal's audit |
 | `safe-drv-file` | the development driver: systemd-creds encrypted files, refused in production builds |
@@ -97,7 +97,7 @@ aoex safe list events [--pattern P]                 # the audit, its hash chain 
 
 - AO's own OpenBao in service: it is installed on ao01–ao03 and NOT initialised, so it holds no secret; its initialisation is the session of its five key holders (op/ao `docs/md/openbao-day.md`, rehearsed in podman);
 - AO's own secrets in the store: they are files on the nodes until that day; the consumers read a reference already and `move secrets` moves them ([docs/md/moves.md](docs/md/moves.md) §1);
-- the worker hardening switched on: no program calls `harden_process` yet;
+- the worker hardening in the engines: `aoex safe` calls `harden_process` before it reads a value, the workers of wfen and wlen do not;
 - Kubernetes and cloud IAM logins, and a Kubernetes delivery;
 - a monitoring check pack over the lease gauges (the pass is a shipped schedule, switched off);
 - the CyberArk, Conjur and Azure Key Vault drivers (each needs an instance of the product) — `show capabilities` says so per backend;

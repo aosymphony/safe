@@ -263,3 +263,28 @@ fn the_generators_write_spec_and_man() {
     let o = Command::new(env!("CARGO_BIN_EXE_aoex-safe")).arg("gen-man").output().unwrap();
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
 }
+
+/// While safe holds a value it leaves no core file and opens its memory to
+/// no other program of the same account: seen from outside, on a call that
+/// waits for its value.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_running_program_is_closed_to_a_debugger_and_writes_no_core() {
+    let e = Estate::new();
+    let mut c = e.cmd().args(["set", "secret", "--secret", "safe://dev/closed#v"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let at = std::path::PathBuf::from(format!("/proc/{}", c.id()));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let closed = loop {
+        let core = std::fs::read_to_string(at.join("limits")).unwrap_or_default().lines().find(|l| l.starts_with("Max core file size")).is_some_and(|l| l.split_whitespace().skip(4).take(2).all(|w| w == "0"));
+        if core && std::fs::File::open(at.join("mem")).is_err() && std::fs::read(at.join("environ")).is_err() {
+            break true;
+        }
+        if std::time::Instant::now() >= end || c.try_wait().unwrap().is_some() {
+            break false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    drop(c.stdin.take());
+    let _ = c.wait();
+    assert!(closed, "the core limit is 0 and the memory is closed while it waits for the value");
+}
