@@ -10,7 +10,7 @@ What is built is in the README's status; this is the work after it, by phase (de
 - The driver `bao` against HashiCorp Vault itself (its static secrets are read through `vault-kv`, proven against Vault 2.2); MongoDB where OpenBao ships its plugin; Oracle through its external plugin.
 - Kubernetes and cloud IAM logins; a Kubernetes delivery (an External Secrets Operator provider or a CSI driver) once the design is ruled.
 - A per-job cache of resolved values (off by default, in memory, no longer than the job) for runs whose steps read one reference many times.
-- The worker hardening (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0, design §3.3) called by wfen and by safe's own program before they hold a value: `harden_process` is built, nothing calls it.
+- The worker hardening (`RLIMIT_CORE` 0, `PR_SET_DUMPABLE` 0, design §3.3) called by the workers of wfen and wlen before they hold a value: `harden_process` is built, `aoex safe` alone calls it.
 - A prot backup job takes a dynamic database credential and revokes it at job end (the tracker raises the alert when it does not).
 - The principal comes from idpr (`idpr-core`'s `AoPrincipal` replaces `safe_core::AoPrincipal`).
 

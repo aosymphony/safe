@@ -1351,6 +1351,12 @@ fn main() -> ExitCode {
     command_spec::dry_run::declare_reads(READS);
     // the fleet policy: set | get policy, --policy P | none, the default policy
     let cli = command_spec::clap_bridge::parse_with_policy::<Cli>();
+    // before a value is read: no core file, no debugger of the same account
+    #[cfg(target_os = "linux")]
+    if let Err(e) = safe_core::hardening::harden_process() {
+        eprintln!("aoex safe: {e}");
+        return ExitCode::from(e.exit_code());
+    }
     match ops::run(cli) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {

@@ -1,9 +1,11 @@
 //! NO SECRET ON DISK, NOT EVEN IN A CORE DUMP (design §3.3): a worker that
 //! will hold a value calls [`harden_process`] first — `RLIMIT_CORE` 0 (no
 //! core file) and `PR_SET_DUMPABLE` 0 (no core, no ptrace attach by the same
-//! user, `/proc/<pid>/mem` closed to others). Both last for the process
-//! and are inherited by its children (`PR_SET_DUMPABLE` is reset by an
-//! `execve` of a set-id binary only).
+//! user, `/proc/<pid>/mem` closed to others). Both last for the process. A
+//! program it starts inherits the core limit alone: every `execve` makes the
+//! process dumpable again, so a program that holds a value calls this itself.
+//! `/proc/<pid>` of a hardened process belongs to root: a program asks the
+//! kernel for its account (`geteuid`), never the owner of `/proc/self`.
 
 #![allow(unsafe_code)]
 
