@@ -18,13 +18,13 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
 | unit tests | `#[test]` in the crates' `src/` | 201 |
-| integration tests | `#[test]` in the crates' `tests/` | 35 |
+| integration tests | `#[test]` in the crates' `tests/` | 36 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 85 | 31 | 0 |
+| `aoex-safe` | 85 | 32 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 32 | 0 | 0 |
 | `safe-drv-bao` | 27 | 1 | 0 |
@@ -230,6 +230,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `set secret` | integration | `aoex-safe` `the_kv_store_is_read_written_listed_and_versioned_without_a_value_shown` | test | the kv store is read written listed and versioned without a value shown |
 | `set secret` | integration | `aoex-safe` `store_then_test_a_dev_secret_never_showing_it` | test | store then test a dev secret never showing it |
 | `set secret` | integration | `aoex-safe` `refusals_carry_the_fleet_exit_codes` | test | refusals carry the fleet exit codes |
+| `set secret` | integration | `aoex-safe` `the_running_program_is_closed_to_a_debugger_and_writes_no_core` | test | the running program is closed to a debugger and writes no core |
 | `set secret` | failure | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `show capabilities` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |
 | `show capabilities` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
