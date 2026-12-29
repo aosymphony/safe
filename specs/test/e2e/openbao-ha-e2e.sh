@@ -61,9 +61,12 @@ req = urllib.request.Request(os.environ["BAO_ADDR"] + "/v1/" + a.path, data=body
 if a.token_file: req.add_header("X-Vault-Token", open(a.token_file).read().strip())
 if body is not None: req.add_header("Content-Type", "application/json")
 try:
-    raw = urllib.request.urlopen(req, context=ssl.create_default_context(cafile=os.environ["BAO_CA"]), timeout=10).read()
+    raw = urllib.request.urlopen(req, context=ssl.create_default_context(cafile=os.environ["BAO_CA"]), timeout=float(os.environ.get("BAO_READ_TIMEOUT", "10"))).read()
 except urllib.error.HTTPError as e:
     sys.exit("%s %s: HTTP %s %s" % (a.method, a.path, e.code, e.read()[:200].decode(errors="replace")))
+except OSError as e:
+    # a timeout too (URLError and TimeoutError are OSErrors): one line, no traceback
+    sys.exit("%s %s: no answer: %s" % (a.method, a.path, e))
 if a.out:
     fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(fd, raw); os.close(fd)
 else:
@@ -88,13 +91,26 @@ start_member() {
   for i in $(seq 100); do at "$1" GET sys/seal-status > "$D/out/seal-n$1.json" 2>/dev/null && break; sleep 0.3; done
   [ -s "$D/out/seal-n$1.json" ] || fail "member n$1 does not answer"
 }
-unseal() { at "$1" PUT sys/unseal --data-file "$D/keys/unseal-0.json" >/dev/null && at "$1" PUT sys/unseal --data-file "$D/keys/unseal-2.json" >/dev/null; }
+# init and unseal write to the member's disk: on a busy host they take longer than a read
+slow() { BAO_READ_TIMEOUT=60 at "$@"; }
+unseal() { slow "$1" PUT sys/unseal --data-file "$D/keys/unseal-0.json" >/dev/null && slow "$1" PUT sys/unseal --data-file "$D/keys/unseal-2.json" >/dev/null; }
 sealed() { at "$1" GET sys/seal-status 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["sealed"])'; }
 leader_of() { at "$1" GET sys/leader 2>/dev/null | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["leader_address"].rsplit(":",1)[1] if d.get("leader_address") else "")'; }
 voters() { at "$1" GET sys/storage/raft/configuration --token-file "$D/keys/root-token" 2>/dev/null | python3 -I -c 'import json,sys; print(sum(1 for s in json.load(sys.stdin)["data"]["config"]["servers"] if s["voter"]))'; }
 
 for n in 1 2 3; do start_member "$n"; done
-at 1 PUT sys/init --data '{"secret_shares":3,"secret_threshold":2}' --out "$D/keys/init.json" || fail "init"
+inited() { at 1 GET sys/init 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["initialized"])' 2>/dev/null; }
+for i in $(seq 100); do [ "$(inited)" = False ] && break; sleep 0.3; done
+[ "$(inited)" = False ] || fail "member n1 does not answer that it is not initialised (sys/init: '$(inited)')"
+# ONCE: a second init after a lost answer would lose the keys of the first
+if ! slow 1 PUT sys/init --data '{"secret_shares":3,"secret_threshold":2}' --out "$D/keys/init.json" 2> "$D/out/init.err"; then
+  for i in $(seq 100); do x="$(inited)"; [ -n "$x" ] && break; sleep 0.3; done
+  case "$x" in
+    True) fail "init: OpenBao is initialised, but its answer with the keys was lost ($(cat "$D/out/init.err")); not repeated: run the test again on a quieter host" ;;
+    False) fail "init: OpenBao did not take it and is not initialised ($(cat "$D/out/init.err"))" ;;
+    *) fail "init: $(cat "$D/out/init.err"); the member does not answer any more" ;;
+  esac
+fi
 python3 -I - "$D/keys" <<'PY'
 import json, os, sys
 d = sys.argv[1]; v = json.load(open(d + "/init.json"))
@@ -107,8 +123,13 @@ ROOT="$D/keys/root-token"; R="--token-file $ROOT"
 unseal 1 || fail "unseal n1"
 for i in $(seq 100); do at 1 GET sys/mounts $R >/dev/null 2>&1 && break; sleep 0.3; done
 for n in 2 3; do
-  for i in $(seq 60); do unseal "$n" 2>/dev/null; [ "$(sealed "$n")" = False ] && break; sleep 1; done
-  [ "$(sealed "$n")" = False ] || fail "member n$n did not join and unseal"
+  for i in $(seq 60); do unseal "$n" 2>"$D/out/unseal-n$n.err"; [ "$(sealed "$n")" = False ] && break; sleep 1; done
+  if [ "$(sealed "$n")" != False ]; then
+    # what the member itself says (its log names no key)
+    echo "member n$n: seal-status $(at "$n" GET sys/seal-status 2>&1 | tr -d '\n' | cut -c1-400); last unseal: $(tail -n 1 "$D/out/unseal-n$n.err" | cut -c1-300)" >&2
+    podman logs --tail 12 "$TAG-n$n" 2>&1 | cut -c1-300 >&2
+    fail "member n$n did not join and unseal"
+  fi
 done
 for i in $(seq 60); do [ "$(voters 1)" = 3 ] && break; sleep 1; done
 [ "$(voters 1)" = 3 ] || fail "the cluster should have three voters, has $(voters 1)"
