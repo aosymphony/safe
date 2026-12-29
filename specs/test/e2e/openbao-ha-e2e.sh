@@ -123,8 +123,13 @@ ROOT="$D/keys/root-token"; R="--token-file $ROOT"
 unseal 1 || fail "unseal n1"
 for i in $(seq 100); do at 1 GET sys/mounts $R >/dev/null 2>&1 && break; sleep 0.3; done
 for n in 2 3; do
-  for i in $(seq 60); do unseal "$n" 2>/dev/null; [ "$(sealed "$n")" = False ] && break; sleep 1; done
-  [ "$(sealed "$n")" = False ] || fail "member n$n did not join and unseal"
+  for i in $(seq 60); do unseal "$n" 2>"$D/out/unseal-n$n.err"; [ "$(sealed "$n")" = False ] && break; sleep 1; done
+  if [ "$(sealed "$n")" != False ]; then
+    # what the member itself says (its log names no key)
+    echo "member n$n: seal-status $(at "$n" GET sys/seal-status 2>&1 | tr -d '\n' | cut -c1-400); last unseal: $(tail -n 1 "$D/out/unseal-n$n.err" | cut -c1-300)" >&2
+    podman logs --tail 12 "$TAG-n$n" 2>&1 | cut -c1-300 >&2
+    fail "member n$n did not join and unseal"
+  fi
 done
 for i in $(seq 60); do [ "$(voters 1)" = 3 ] && break; sleep 1; done
 [ "$(voters 1)" = 3 ] || fail "the cluster should have three voters, has $(voters 1)"
