@@ -154,25 +154,27 @@ cp "$F/plain.enc" "$F/lone.enc"; SUM="$(sha256sum < "$F/plain.enc")"
 ok "a file encrypted under a data key of its own opens again; typed by hand it is refused, a changed file, an existing target and a key the policy does not open leave nothing"
 
 # ── four eyes ───────────────────────────────────────────────────────
-want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6
-grep -qF 'aoex usrm request approval --for "aoex safe rotate key --from-version=1 --key=safe://bao/kek/estate/retention-10y --overlap-seconds=6"' "$D/out/last" || fail "the refusal does not say how to ask"
-want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval ap-none
-want 0 "four eyes another account approves it" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --dry-run true
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 45
+grep -qF 'aoex usrm request approval --for "aoex safe rotate key --from-version=1 --key=safe://bao/kek/estate/retention-10y --overlap-seconds=45"' "$D/out/last" || fail "the refusal does not say how to ask"
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 45 --changes-approval ap-none
+want 0 "four eyes another account approves it" rotate key --key $K --ticket CHG-2 --overlap-seconds 45 --dry-run true
 [ "$(latest)" = 1 ] || fail "rotated without four eyes"
 request() { AO_SESSION="$BOB" usrm request approval --for "$1" --reason drill --output json > "$D/out/req.json" && jget "$D/out/req.json" id; }
-CALL="aoex safe rotate key --from-version=1 --key=$K --overlap-seconds=6"
+CALL="aoex safe rotate key --from-version=1 --key=$K --overlap-seconds=45"
 ID="$(request "$CALL")" || fail "request approval"
-want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval "$ID"
+want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 45 --changes-approval "$ID"
 AO_SESSION="$BOB" usrm grant approval --request "$ID" >/dev/null 2>&1 && fail "bob granted his own request"
 AO_SESSION="$ANN" usrm grant approval --request "$ID" >/dev/null || fail "ann grants"
 want 3 "four eyes" rotate key --key $K --ticket CHG-2 --overlap-seconds 60 --changes-approval "$ID"
 [ "$(latest)" = 1 ] || fail "rotated under another change's approval"
 ok "refused without four eyes: no approval, an unknown one, one not granted, one's own, one for another overlap — still version 1"
 
-want 0 "version 2 is in use; version 1 unwraps until" rotate key --key $K --ticket CHG-2 --overlap-seconds 6 --changes-approval "$ID"
+# 45 s: the checks inside the overlap are over before it ends, on a busy machine too; its end is waited for
+want 0 "version 2 is in use; version 1 unwraps until" rotate key --key $K --ticket CHG-2 --overlap-seconds 45 --changes-approval "$ID"
+rotated_at=$(date +%s)
 [ "$(latest)" = 2 ] && [ "$(bao_min)" = 1 ] || fail "not in the overlap"
 decrypts "$D/keys/wrapped.json" || fail "the old version does not unwrap in the overlap"
-want 3 "four eyes" rotate key --key $K --ticket CHG-3 --overlap-seconds 6 --changes-approval "$ID"
+want 3 "four eyes" rotate key --key $K --ticket CHG-3 --overlap-seconds 45 --changes-approval "$ID"
 want 0 "unwraps (overlap)" show key --key $K
 opens "$F/plain.enc" 1
 want 1 "the overlap runs until" end key --key $K --ticket CHG-2
@@ -180,7 +182,7 @@ opens "$F/plain.enc" 2; opens "$F/lone.enc" 1
 [ "$(bao_min)" = 1 ] || fail "ended within the overlap"
 ok "rotated with another account's approval, used once; old and new version unwrap, end key ends nothing yet"
 
-sleep 7
+until [ "$(date +%s)" -ge $((rotated_at + 46)) ]; do sleep 1; done
 want 0 "DRY RUN: nothing changed" end key --key $K --dry-run true
 [ "$(bao_min)" = 1 ] || fail "a dry run ended the old version"
 want 0 "the versions before 2 ended" end key
