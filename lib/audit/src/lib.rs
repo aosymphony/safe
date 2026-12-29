@@ -157,8 +157,7 @@ pub fn emit(ao_data: &Path, mut ev: Event) -> Result<String, String> {
 /// Inside a run: the event as a line of the run journal's `audit.jsonl`
 /// (wfen's format). Best effort, as wfen's own audit line.
 fn run_journal(ao_data: &Path, ev: &Event) {
-    let Some(run) = std::env::var("AO_RUN_ID").ok().filter(|r| !r.is_empty() && !r.contains('/') && r != "." && r != "..") else { return };
-    let dir = ao_data.join("wfen").join("journal").join(&run);
+    let Some(dir) = fndn_prim::work::Work::here().and_then(|w| w.dir(&ao_data.join("wfen").join("journal"))) else { return };
     if !dir.is_dir() {
         return;
     }
