@@ -129,8 +129,8 @@ pub(crate) const KINDS: &[Kind] = &[
         opt_in: "",
     },
     Kind {
-        name: "docs-secret",
-        consumer: "docs (the wiki sync: confluence.env <KEY>_ref=safe://…, wikijs/api-key.txt.ref) and hlth's token probe, through safe's resolver",
+        name: "docu-secret",
+        consumer: "docu (the wiki sync: confluence.env <KEY>_ref=safe://…, wikijs/api-key.txt.ref) and hlth's token probe, through safe's resolver",
         reads: READS_SAFE,
         note: "",
         stays: false,
@@ -203,7 +203,7 @@ const READS_SAFE: &[&str] = &["file", "env", "plain", "vault-kv", "bao"];
 const ACCESS_KEY_COST: &str = "moved only with --kind access-key: every aoex process that checks a step token (the dispatcher, each family command) would then log in to the store and write a line of safe's audit to load it";
 
 /// WHY THE HOST'S ANTHROPIC KEY STAYS: a second consumer reads it by value.
-const TRANSLATOR_KEY: &str = "the docs translator (aoex docs translate, engine claude) reads it from keys.env by value too (docs.yaml translate.secret) — it stays a file while the translator takes no reference";
+const TRANSLATOR_KEY: &str = "the docs translator (aoex docu translate, engine claude) reads it from keys.env by value too (docs.yaml translate.secret) — it stays a file while the translator takes no reference";
 
 /// A binary key: stored base64 (the reference file says `encoding: base64`).
 pub(crate) fn binary(kind: &str) -> bool {
@@ -363,12 +363,12 @@ fn in_line(item: &Item) -> bool {
 
 /// The kinds whose value can stand on a `KEY=value` line of an env file
 /// (the line rewritten to `KEY_ref=safe://…`).
-const IN_LINE_KINDS: &[&str] = &["platform-credentials", "ai-key", "docs-secret"];
+const IN_LINE_KINDS: &[&str] = &["platform-credentials", "ai-key", "docu-secret"];
 
 /// The kinds whose consumer reads the reference through safe's resolver at
 /// each use, with no command of its own to ask: the move asks the resolver
 /// for that family, as the consumer does, and compares what it hands over.
-const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "guip"), ("docs-secret", "docs"), ("estate-node-key", "vvft"), ("arti-read-token", "vvft")];
+const RESOLVER_READ: &[(&str, &str)] = &[("ai-key", "guip"), ("docu-secret", "docu"), ("estate-node-key", "vvft"), ("arti-read-token", "vvft")];
 
 /// The family that reads a provider credential: `config/<family>/…` of its
 /// file (prot's own ONTAP files, vvft's provider recipes).
@@ -792,7 +792,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
             files.extend(acc.into_iter().map(|d| (format!("users/{}", d.file_name().and_then(|n| n.to_str()).unwrap_or_default()), d.join("keys.env"))));
         }
         for (owner, f) in files {
-            // the host's Anthropic key is read by value by the docs translator too (aoex docs translate,
+            // the host's Anthropic key is read by value by the docs translator too (aoex docu translate,
             // engine claude: translate.secret {file: …/ai/keys.env, key: ANTHROPIC_API_KEY}) — it stays
             let host = owner == "host";
             let v = |k: &Kind, key: &str| if host && key == "ANTHROPIC_API_KEY" { (Verdict::Held, TRANSLATOR_KEY.to_string()) } else { verdict(k) };
@@ -800,16 +800,16 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         }
     }
     // the docs tooling's wiki targets: confluence.env's secret lines, the Wiki.js API key file;
-    // docs.env is the tooling's shell settings — a secret line in it is held
-    if want("docs-secret") {
-        let k = kind("docs-secret").expect("kind");
-        let docs = tree.home.join("config/docs");
-        env_items(&mut out, k, &docs.join("confluence.env"), "docs/confluence", "confluence", &|key| safe_core::legacy::is_secret_like(key), dest, &|k, _| verdict(k));
-        let held = |_: &Kind, _: &str| (Verdict::Held, "docs.env is the docs tooling's shell settings (aoex.sh reads it as settings): a secret in it has no reader of a reference — a wiki target's secret belongs in confluence.env or wikijs/api-key.txt".to_string());
-        env_items(&mut out, k, &docs.join("docs.env"), "docs/settings", "docs.env", &|key| safe_core::legacy::is_secret_like(key), dest, &held);
+    // docu.env is the tooling's shell settings — a secret line in it is held
+    if want("docu-secret") {
+        let k = kind("docu-secret").expect("kind");
+        let docs = tree.home.join("config/docu");
+        env_items(&mut out, k, &docs.join("confluence.env"), "docu/confluence", "confluence", &|key| safe_core::legacy::is_secret_like(key), dest, &|k, _| verdict(k));
+        let held = |_: &Kind, _: &str| (Verdict::Held, "docu.env is the docs tooling's shell settings (aoex.sh reads it as settings): a secret in it has no reader of a reference — a wiki target's secret belongs in confluence.env or wikijs/api-key.txt".to_string());
+        env_items(&mut out, k, &docs.join("docu.env"), "docu/settings", "docu.env", &|key| safe_core::legacy::is_secret_like(key), dest, &held);
     }
-    let wikijs: Vec<PathBuf> = present(tree.home.join("config/docs/wikijs/api-key.txt")).into_iter().collect();
-    by_path(&mut out, "docs-secret", wikijs, &|_| ("wikijs/api-key".into(), "docs/wikijs".into(), "api-key".into()));
+    let wikijs: Vec<PathBuf> = present(tree.home.join("config/docu/wikijs/api-key.txt")).into_iter().collect();
+    by_path(&mut out, "docu-secret", wikijs, &|_| ("wikijs/api-key".into(), "docu/wikijs".into(), "api-key".into()));
     // provider credentials read by their path: prot's ONTAP accounts ($AO_HOME/config/prot/ontap/<cluster>.password)
     // and a family's provider recipes ($AO_HOME/config/<family>/providers/<provider>/<name>.password)
     let passwords_in = |dir: &Path| -> Vec<PathBuf> {

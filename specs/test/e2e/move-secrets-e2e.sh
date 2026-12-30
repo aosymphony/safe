@@ -11,7 +11,7 @@
 #   session-key        session.key.ref, access.key.ref  aoex usrm check keys (the fingerprints)
 #   ctpl-jwt-secret    ctpl/jwt.secret.ref           aoex ctpl check jwt-secret (where ctpl is installed)
 #   ai-key             keys.env <VAR>_ref=           safe's resolver for guip (the daemon reads it so, per use)
-#   docs-secret        confluence.env, api-key.txt.ref  safe's resolver for docs (the wiki sync reads it so)
+#   docu-secret        confluence.env, api-key.txt.ref  safe's resolver for docu (the wiki sync reads it so)
 #
 # and the kinds that stay or are held on purpose: the host's Anthropic key
 # (the docs translator reads it by value), the store's own login files
@@ -103,7 +103,7 @@ say "the store: $STORE at $ADDR"
 # ── a scratch estate ────────────────────────────────────────────────────
 mkdir -p "$AO_HOME/config/safe" "$AO_HOME/config/secrets/keycloak" "$AO_HOME/config/wfen/credentials" \
   "$AO_HOME/config/connections/ssh" "$AO_HOME/config/prot/connections/ssh" "$AO_HOME/config/vvft/credentials" \
-  "$AO_DATA/ao/service" "$AO_DATA/ao/tls" "$AO_DATA/ctpl" "$AO_HOME/config/ai/users/ann" "$AO_HOME/config/docs/wikijs" \
+  "$AO_DATA/ao/service" "$AO_DATA/ao/tls" "$AO_DATA/ctpl" "$AO_HOME/config/ai/users/ann" "$AO_HOME/config/docu/wikijs" \
   "$AO_HOME/config/secrets/openbao"
 chmod 0700 "$AO_DATA/ao/service"
 {
@@ -129,9 +129,9 @@ SVC_HASH=$(printf '%s' "$SVC_KEY" | sha256sum | cut -c1-64)
   printf '%s\n' 'TOKEN_ID=ao@pve!vvft' 'TOKEN=mv-e2e-pve-value' > "$AO_HOME/config/vvft/credentials/pve1_8006.env"
   printf '%s\n' '# the host keys' 'ANTHROPIC_API_KEY=mv-e2e-anthropic-host' 'OPENAI_API_KEY=mv-e2e-openai-host' > "$AO_HOME/config/ai/keys.env"
   printf '%s\n' 'ANTHROPIC_API_KEY=mv-e2e-anthropic-ann' > "$AO_HOME/config/ai/users/ann/keys.env"
-  printf '%s\n' 'CONFLUENCE_USER=bot@example.net' 'CONFLUENCE_TOKEN=mv-e2e-confluence-token' > "$AO_HOME/config/docs/confluence.env"
-  printf '%s\n' 'AO_DOCS_FLEET=/opt/ao/docs' > "$AO_HOME/config/docs/docs.env"
-  echo mv-e2e-wikijs-key > "$AO_HOME/config/docs/wikijs/api-key.txt"
+  printf '%s\n' 'CONFLUENCE_USER=bot@example.net' 'CONFLUENCE_TOKEN=mv-e2e-confluence-token' > "$AO_HOME/config/docu/confluence.env"
+  printf '%s\n' 'AO_DOCU_FLEET=/opt/ao/docu' > "$AO_HOME/config/docu/docu.env"
+  echo mv-e2e-wikijs-key > "$AO_HOME/config/docu/wikijs/api-key.txt"
   echo role-of-this-node > "$AO_HOME/config/secrets/openbao/role-id"
   echo mv-e2e-openbao-secret-id > "$AO_HOME/config/secrets/openbao/secret-id"
   head -c 32 /dev/urandom > "$AO_HOME/config/secrets/openbao-backup.key"
@@ -158,7 +158,7 @@ printf '%s\n' '#!/bin/sh' \
   'exec aoex "$@"' > "$WORK/bin/consumers"
 printf '%s\n' '#!/bin/sh' 'echo "aoex: this consumer reads no safe:// reference" >&2' 'exit 2' > "$WORK/bin/old-consumers"
 chmod 0755 "$WORK/bin/consumers" "$WORK/bin/old-consumers"
-KINDS=(--kind wfen-credential --kind connection-secret --kind service-key --kind session-key --kind access-key --kind ai-key --kind docs-secret)
+KINDS=(--kind wfen-credential --kind connection-secret --kind service-key --kind session-key --kind access-key --kind ai-key --kind docu-secret)
 N=10   # wfen 1, connections 2, service 1, session 1, access 1 (named: it moves only when asked for), ai 2, docs 2
 if [ "$HAVE_CTPL" = 1 ]; then KINDS+=(--kind ctpl-jwt-secret); N=11; else say "ctpl is not installed here: its secret is not moved"; fi
 mv_() { AO_AOEX_BIN="$WORK/bin/consumers" aoex safe move secrets --via bao-migrate "$@"; }
@@ -176,8 +176,8 @@ for l in "+ password_ref: safe://bao/kv/ao/connections/ssh/h1#password" "+ passw
   "+ client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret" "service/wfen.key.ref (new, 0600)" "+ ref: safe://bao/kv/ao/user/session#key" \
   "+ encoding: base64" "+ ref: safe://bao/kv/ao/ctpl#jwt" "+ TOKEN_ref=safe://bao/kv/ao/vvft/credentials/pve1_8006#TOKEN" "- TOKEN=<the value>" "moved only with --kind access-key" \
   "+ OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY" "+ ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/users/ann#ANTHROPIC_API_KEY" \
-  "the docs translator (aoex docs translate, engine claude) reads it" "+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN" \
-  "api-key.txt.ref (new, 0600)" "+ ref: safe://bao/kv/ao/docs/wikijs#api-key" "openbao-login" "the store's own login" "backup-key"; do
+  "the docs translator (aoex docu translate, engine claude) reads it" "+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docu/confluence#CONFLUENCE_TOKEN" \
+  "api-key.txt.ref (new, 0600)" "+ ref: safe://bao/kv/ao/docu/wikijs#api-key" "openbao-login" "the store's own login" "backup-key"; do
   grep -qF -- "$l" <<<"$plan" || fail "the plan lacks: $l"
 done
 snapshot | cmp -s - "$WORK/out/before.sum" || fail "the dry run changed a file"
@@ -186,7 +186,7 @@ say "the plan: every line that changes (vvft's credentials line by line), nothin
 
 # ── 2. a consumer that cannot read the reference: everything put back ────
 # (the AI keys and the wiki's secrets are read back through safe's resolver itself: not these consumers)
-OLDKINDS=(); for k in "${KINDS[@]}"; do case "$k" in ai-key|docs-secret) unset 'OLDKINDS[-1]' ;; *) OLDKINDS+=("$k") ;; esac; done
+OLDKINDS=(); for k in "${KINDS[@]}"; do case "$k" in ai-key|docu-secret) unset 'OLDKINDS[-1]' ;; *) OLDKINDS+=("$k") ;; esac; done
 rc=0; AO_AOEX_BIN="$WORK/bin/old-consumers" aoex safe move secrets --via bao-migrate "${OLDKINDS[@]}" > "$WORK/out/old.txt" 2>&1 || rc=$?
 test "$rc" = 1 || fail "a consumer that cannot read: exit $rc, not 1"
 grep -q "0 moved, $((N - 4)) failed" "$WORK/out/old.txt" || fail "not every item failed: $(tail -2 "$WORK/out/old.txt")"
@@ -203,7 +203,7 @@ grep -q '^password_ref: safe://bao/kv/ao/connections/ssh/h1#password$' "$AO_HOME
 grep -q '^    client_secret_ref: safe://bao/kv/ao/idp/ao-fleet#client_secret$' "$AO_DATA/ao/identity.yaml" || fail "identity.yaml is not rewritten"
 grep -qx 'OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY' "$AO_HOME/config/ai/keys.env" && grep -qx 'ANTHROPIC_API_KEY=mv-e2e-anthropic-host' "$AO_HOME/config/ai/keys.env" \
   || fail "keys.env: the OpenAI line is not rewritten, or the translator's Anthropic key moved"
-grep -qx 'CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN' "$AO_HOME/config/docs/confluence.env" && grep -qx 'CONFLUENCE_USER=bot@example.net' "$AO_HOME/config/docs/confluence.env" \
+grep -qx 'CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docu/confluence#CONFLUENCE_TOKEN' "$AO_HOME/config/docu/confluence.env" && grep -qx 'CONFLUENCE_USER=bot@example.net' "$AO_HOME/config/docu/confluence.env" \
   || fail "confluence.env is not rewritten as planned"
 test -e "$AO_HOME/config/secrets/openbao/secret-id" && ! test -e "$AO_HOME/config/secrets/openbao/secret-id.ref" || fail "the store's own login moved"
 for r in ao/service/wfen.key.ref ao/session.key.ref ao/access.key.ref; do
@@ -262,7 +262,7 @@ mv_ --remove-old true --kind service-key > "$WORK/out/remove1.txt" 2>&1 || fail 
 test ! -e "$AO_DATA/ao/service/wfen.key" && test -e "$AO_DATA/ao/session.key" || fail "--remove-old --kind service-key removed another kind"
 out=$(aoex usrm check service-account --service-account wfen) || fail "the service key from the store alone: $out"
 mv_ --remove-old true > "$WORK/out/remove.txt" 2>&1 || fail "remove-old: $(tail -3 "$WORK/out/remove.txt")"
-for f in appl/config/secrets/db-loader appl/config/secrets/h1 appl/config/secrets/h2 appl/config/secrets/keycloak/ao-fleet data/ao/session.key data/ao/access.key appl/config/docs/wikijs/api-key.txt; do
+for f in appl/config/secrets/db-loader appl/config/secrets/h1 appl/config/secrets/h2 appl/config/secrets/keycloak/ao-fleet data/ao/session.key data/ao/access.key appl/config/docu/wikijs/api-key.txt; do
   test ! -e "$WORK/$f" || fail "$f is not removed"
 done
 keys=$(aoex usrm check keys --output json) || fail "check keys from the store alone: $keys"
@@ -303,7 +303,7 @@ for v in "${VALUES[@]}"; do
   if grep -rqF -- "$v" "$AO_DATA/state" "$AO_DATA/ao/access.jsonl" "$WORK/out"; then fail "a value is in an output, the journal or the audit"; fi
 done
 audit=$(cat "$AO_DATA/state/safe/audit.jsonl")
-grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" && grep -q 'resolved for guip' <<<"$audit" && grep -q 'resolved for docs' <<<"$audit" \
+grep -q 'resolved for user' <<<"$audit" && grep -q 'resolved for prvd' <<<"$audit" && grep -q 'resolved for guip' <<<"$audit" && grep -q 'resolved for docu' <<<"$audit" \
   || fail "the consumers' reads are not in safe's audit"
 grep -q 'rotate secret: session-key' <<<"$audit" || fail "the rotation is not in safe's audit"
 say "no value in any output, journal or audit line; every consumer read is audited"

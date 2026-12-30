@@ -1243,7 +1243,7 @@ pub enum MoveCmd {
         /// connection-secret · idp-client-secret · service-key · session-key ·
         /// access-key (moved only when named: every process that checks a
         /// step token would log in to the store to load it) ·
-        /// platform-credentials · ctpl-jwt-secret · ai-key · docs-secret ·
+        /// platform-credentials · ctpl-jwt-secret · ai-key · docu-secret ·
         /// provider-credential · estate-node-key · arti-read-token ·
         /// openbao-login · backup-key · tls-key · break-glass.
         #[arg(long = "kind", value_name = "KIND")]

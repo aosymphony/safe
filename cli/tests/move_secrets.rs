@@ -105,8 +105,8 @@ impl Estate {
         put(&home.join("config/vvft/credentials/pve1_8006.env"), &format!("TOKEN_ID=ao@pve!vvft\nTOKEN={PVE}\n"), 0o600);
         put(&home.join("config/ai/keys.env"), &format!("ANTHROPIC_API_KEY=mv-value-anthropic-host\nOPENAI_API_KEY={OPENAI}\n"), 0o600);
         put(&home.join("config/ai/users/ann/keys.env"), &format!("ANTHROPIC_API_KEY={ANN}\n"), 0o600);
-        put(&home.join("config/docs/confluence.env"), &format!("CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN={CONFLUENCE}\n"), 0o600);
-        put(&home.join("config/docs/wikijs/api-key.txt"), &format!("{WIKIJS}\n"), 0o600);
+        put(&home.join("config/docu/confluence.env"), &format!("CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN={CONFLUENCE}\n"), 0o600);
+        put(&home.join("config/docu/wikijs/api-key.txt"), &format!("{WIKIJS}\n"), 0o600);
         put(&home.join("config/secrets/openbao/role-id"), "role-x\n", 0o600);
         put(&home.join("config/secrets/openbao/secret-id"), "sid-x\n", 0o600);
         put(&home.join("config/secrets/openbao-backup.key"), "0123456789abcdef0123456789abcdef", 0o600);
@@ -195,9 +195,9 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert_eq!(o.status.code(), Some(0), "{t}");
     assert!(t.contains("DRY RUN: nothing changed — 11 to move, 2 held, 3 stay outside"), "{t}");
     assert!(t.contains("+ OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY") && t.contains("+ ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/users/ann#ANTHROPIC_API_KEY"), "{t}");
-    assert!(t.contains("the docs translator (aoex docs translate, engine claude) reads it"), "the host's Anthropic key is held for the translator: {t}");
-    assert!(t.contains("+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN") && !t.contains("CONFLUENCE_USER_ref"), "{t}");
-    assert!(t.contains("api-key.txt.ref (new, 0600)") && t.contains("+ ref: safe://bao/kv/ao/docs/wikijs#api-key"), "{t}");
+    assert!(t.contains("the docs translator (aoex docu translate, engine claude) reads it"), "the host's Anthropic key is held for the translator: {t}");
+    assert!(t.contains("+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docu/confluence#CONFLUENCE_TOKEN") && !t.contains("CONFLUENCE_USER_ref"), "{t}");
+    assert!(t.contains("api-key.txt.ref (new, 0600)") && t.contains("+ ref: safe://bao/kv/ao/docu/wikijs#api-key"), "{t}");
     assert!(t.contains("openbao-login") && t.contains("the store's own login") && t.contains("backup-key") && !t.contains("secret-id.ref"), "{t}");
     assert!(t.contains("access-key") && t.contains("moved only with --kind access-key") && !t.contains("WARNING: the access key moves"), "the access key is held by default: {t}");
     assert!(t.contains("would move") && t.contains("- ref: file:") && t.contains("+ ref: safe://bao/kv/ao/wfen/credentials/db-loader#value"), "{t}");
@@ -233,9 +233,9 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     // the AI keys and the wiki's secrets: their lines name the store, the translator's key stays
     let keys = std::fs::read_to_string(e.home().join("config/ai/keys.env")).unwrap();
     assert_eq!(keys, "ANTHROPIC_API_KEY=mv-value-anthropic-host\nOPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY\n");
-    let conf = std::fs::read_to_string(e.home().join("config/docs/confluence.env")).unwrap();
-    assert_eq!(conf, "CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docs/confluence#CONFLUENCE_TOKEN\n");
-    assert_eq!(std::fs::read_to_string(e.home().join("config/docs/wikijs/api-key.txt.ref")).unwrap(), "ref: safe://bao/kv/ao/docs/wikijs#api-key\n");
+    let conf = std::fs::read_to_string(e.home().join("config/docu/confluence.env")).unwrap();
+    assert_eq!(conf, "CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docu/confluence#CONFLUENCE_TOKEN\n");
+    assert_eq!(std::fs::read_to_string(e.home().join("config/docu/wikijs/api-key.txt.ref")).unwrap(), "ref: safe://bao/kv/ao/docu/wikijs#api-key\n");
     assert!(!e.home().join("config/secrets/openbao/secret-id.ref").exists(), "the store's own login stays");
     assert!(!data.join("ao/access.key.ref").exists(), "the access key does not move unless named");
     // the access key, named: the plan warns of its cost, then it moves
@@ -271,7 +271,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert!(src.exists());
     let o = e.run(&["move", "secrets", "--remove-old", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    for f in [src.clone(), e.home().join("config/secrets/s3-archive"), e.home().join("config/secrets/keycloak/ao-fleet"), data.join("ao/session.key"), data.join("ao/access.key"), data.join("ctpl/jwt.secret"), e.home().join("config/docs/wikijs/api-key.txt")] {
+    for f in [src.clone(), e.home().join("config/secrets/s3-archive"), e.home().join("config/secrets/keycloak/ao-fleet"), data.join("ao/session.key"), data.join("ao/access.key"), data.join("ctpl/jwt.secret"), e.home().join("config/docu/wikijs/api-key.txt")] {
         assert!(!f.exists(), "{} is removed", f.display());
     }
     // moved already, by their reference files alone
@@ -292,7 +292,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     // never a value: not in the journals, not in the audit
     let all = e.everything();
     assert!(all.contains("move secrets") && all.contains("resolved for test"), "the audit records the moves and the consumers' reads");
-    assert!(all.contains("resolved for guip") && all.contains("resolved for docs"), "the AI keys and the wiki's secrets are read back as their consumers read them");
+    assert!(all.contains("resolved for guip") && all.contains("resolved for docu"), "the AI keys and the wiki's secrets are read back as their consumers read them");
     for v in [VALUE, S3, IDP, SVC, JWT, PVE, OPENAI, ANN, CONFLUENCE, WIKIJS] {
         assert!(!all.contains(v), "a value in the journal or the audit");
     }
