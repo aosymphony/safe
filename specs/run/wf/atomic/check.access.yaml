@@ -5,6 +5,7 @@
 name: check access
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Check an access against AO's policy: allowed by which rule, or refused and why
 runner: shell

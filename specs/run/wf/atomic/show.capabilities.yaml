@@ -5,6 +5,7 @@
 name: show capabilities
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Show the backends and what each can do
 runner: shell

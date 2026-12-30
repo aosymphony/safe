@@ -5,6 +5,7 @@
 name: info
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   What safe is, and which of its commands are built
 runner: shell

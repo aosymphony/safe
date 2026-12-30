@@ -5,6 +5,7 @@
 name: check store
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Check the posture of the secret store and its key service: findings
 runner: shell

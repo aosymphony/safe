@@ -5,6 +5,7 @@
 name: list leases
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   List the leases AO holds: dynamic credentials and login tokens, each with its consumer and its time left
 runner: shell

@@ -5,6 +5,7 @@
 name: docs
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   The documents of safe, or one of them
 runner: shell

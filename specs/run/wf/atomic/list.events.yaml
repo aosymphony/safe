@@ -5,6 +5,7 @@
 name: list events
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   List the audit events: who used which reference, how, when, with what result
 runner: shell
