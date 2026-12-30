@@ -196,6 +196,11 @@ pub(crate) fn rotate_secret(env: &Env, a: Args) -> R<u8> {
         };
     };
     let rf = moves::ref_file(&key);
+    // ONE ROTATION OF A KEY AT A TIME, from the reading of its reference file to the writing
+    let _turn = if a.dry { None } else { Some(fndn_prim::durable::StoreLock::of_file(&rf).map_err(|e| SafeError::io(rf.display(), e))?) };
+    if moves::ref_of(&rf).is_none_or(|r| canonical(&r) != want) {
+        return Err(usage(rf.display().to_string(), format!("does not name {want} any more: another rotation ended just now — nothing changed")));
+    }
     let kr = match command_spec::safe_ref::read_ref_file(&key) {
         Some(Ok(k)) => k,
         Some(Err(e)) => return Err(usage(rf.display().to_string(), e)),

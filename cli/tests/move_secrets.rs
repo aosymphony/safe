@@ -120,8 +120,12 @@ impl Estate {
     }
 
     fn run(&self, args: &[&str], consumer: &str) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_aoex-safe"))
-            .args(args)
+        self.command(args, consumer).output().unwrap()
+    }
+
+    fn command(&self, args: &[&str], consumer: &str) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_aoex-safe"));
+        c.args(args)
             .env("AO_HOME", self.home())
             .env("AO_DATA", self.dir.path().join("data"))
             .env("AO_AOEX_BIN", self.dir.path().join("bin").join(consumer))
@@ -129,9 +133,8 @@ impl Estate {
             .env_remove("AO_SAFE_CONFIG_DIR")
             .env_remove("AO_RUN_ID")
             .env_remove("AO_DRY_RUN")
-            .stdin(Stdio::null())
-            .output()
-            .unwrap()
+            .stdin(Stdio::null());
+        c
     }
 
     fn cred(&self) -> String {
@@ -342,6 +345,87 @@ fn another_value_in_the_store_is_not_overwritten_unless_replace_says_so() {
     // … or the value changed on purpose: --replace
     let o = e.run(&["move", "secrets", "--kind", "wfen-credential", "--replace", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+}
+
+// tests: move secrets
+#[test]
+fn a_move_that_dies_in_the_middle_is_known_to_the_way_back() {
+    let Some(e) = Estate::start() else { return };
+    let before = e.cred();
+    // the consumer's check comes after the line was rewritten: here it ends the command that asks
+    put(&e.dir.path().join("bin/aoex-kill"), "#!/bin/sh\nkill -9 $PPID\n", 0o755);
+    let o = e.run(&["move", "secrets", "--kind", "wfen-credential"], "aoex-kill");
+    assert_eq!(o.status.code(), None, "the command was killed: {}", text(&o));
+    assert!(e.cred().contains("ref: safe://bao/"), "after the line was rewritten: {}", e.cred());
+    let o = e.run(&["move", "secrets", "--back", "true"], "aoex-ok");
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    assert_eq!(e.cred(), before, "the line is put back: {}", text(&o));
+}
+
+// tests: move secrets
+#[test]
+fn a_store_that_does_not_say_what_it_holds_is_not_overwritten() {
+    let Some(e) = Estate::start() else { return };
+    let run = |args: &[&str]| {
+        let o = e.run(&[&["move", "secrets", "--kind", "wfen-credential"], args].concat(), "aoex-ok");
+        (o.status.code(), text(&o))
+    };
+    assert_eq!(run(&[]).0, Some(0));
+    assert_eq!(run(&["--back", "true"]).0, Some(0));
+    let versions = || {
+        let o = e.run(&["show", "secret", "--secret", "safe://bao/kv/ao/wfen/credentials/db-loader", "--output", "json"], "aoex-ok");
+        serde_json::from_slice::<serde_json::Value>(&o.stdout).unwrap()["versions"].as_array().unwrap().len()
+    };
+    let had = versions();
+    let before = e.cred();
+    put(&e.home().join("config/secrets/db-loader"), "mv-value-another\n", 0o600);
+    // the login may write there, and not read
+    std::fs::write(e.dir.path().join("bao/posture.json"), r#"{"GET kv/data/ao/wfen/credentials/db-loader": {"__status": 403}}"#).unwrap();
+    let (rc, t) = run(&[]);
+    assert!(rc == Some(1) && t.contains("cannot be read") && t.contains("--replace"), "{t}");
+    std::fs::remove_file(e.dir.path().join("bao/posture.json")).unwrap();
+    assert_eq!((versions(), e.cred()), (had, before), "nothing written, nothing rewritten");
+}
+
+// tests: move secrets
+#[test]
+fn the_way_back_after_a_rotation_writes_nothing() {
+    let Some(e) = Estate::start() else { return };
+    let run = |args: &[&str]| {
+        let o = e.run(args, "aoex-ok");
+        (o.status.code(), text(&o))
+    };
+    assert_eq!(run(&["move", "secrets", "--kind", "session-key"]).0, Some(0));
+    assert_eq!(run(&["move", "secrets", "--remove-old", "true", "--kind", "session-key"]).0, Some(0));
+    let (rc, t) = run(&["rotate", "secret", "--secret", "safe://bao/kv/ao/user/session#key"]);
+    assert_eq!(rc, Some(0), "{t}");
+    let (rc, t) = run(&["move", "secrets", "--back", "true", "--kind", "session-key"]);
+    assert!(rc == Some(1) && t.contains("nothing written"), "{t}");
+    assert!(!e.dir.path().join("data/ao/session.key").exists(), "no file is written again");
+}
+
+// tests: rotate secret
+#[test]
+fn a_rotation_waits_for_the_one_before_it_and_then_reads_what_it_left() {
+    let Some(e) = Estate::start() else { return };
+    let ask = "safe://bao/kv/ao/user/session#key";
+    for args in [&["move", "secrets", "--kind", "session-key"][..], &["move", "secrets", "--remove-old", "true", "--kind", "session-key"]] {
+        assert_eq!(e.run(args, "aoex-ok").status.code(), Some(0));
+    }
+    let rf = e.dir.path().join("data/ao/session.key.ref");
+    let other = "ref: safe://bao/kv/ao/user/session-20270101T000000Z#key\nencoding: base64\n";
+    // another rotation is at work: this test holds its lock
+    let turn = fndn_prim::durable::StoreLock::of_file(&rf).unwrap();
+    let mut second = e.command(&["rotate", "secret", "--secret", ask], "aoex-ok").stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let waits = |pid: u32| std::fs::read_to_string("/proc/locks").unwrap_or_default().lines().any(|l| l.contains("->") && l.split_whitespace().any(|w| w == pid.to_string()));
+    while second.try_wait().unwrap().is_none() && !waits(second.id()) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    put(&rf, other, 0o600);
+    drop(turn);
+    let o = second.wait_with_output().unwrap();
+    assert!(o.status.code() == Some(2) && text(&o).contains("another rotation ended just now"), "{}", text(&o));
+    assert_eq!(std::fs::read_to_string(&rf).unwrap(), other, "what the first one wrote stays");
 }
 
 // tests: rotate secret

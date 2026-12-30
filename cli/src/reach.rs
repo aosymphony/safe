@@ -739,7 +739,7 @@ fn read_store(env: &Env, b: &Resolved, driver: &Arc<BaoBackend>, policy: &Policy
             return Ok(s);
         }
     };
-    let mut dirs: Vec<String> = driver.config().kv_mounts.iter().rev().cloned().collect();
+    let mut dirs: Vec<String> = driver.kv_all().into_iter().rev().map(str::to_string).collect();
     'walk: while let Some(dir) = dirs.pop() {
         let Ok(at) = SecretRef::parse(&format!("safe://{}/{dir}", b.id)) else {
             s.hidden += 1;

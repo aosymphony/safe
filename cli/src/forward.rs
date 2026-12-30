@@ -219,6 +219,14 @@ pub(crate) fn forward_events(env: &Env, a: Args) -> R<u8> {
         return usage("--token-file is for an HTTP or OTLP receiver".into());
     }
     let audit = safe_audit::path(&env.ao_data);
+    // ONE SENDER PER RECEIVER, from the reading of its cursor to the writing: a second one waits,
+    // and goes on from where this one ended
+    let _turn = if a.dry {
+        None
+    } else {
+        let at = fwd::cursor_dir(&env.ao_data).join(&name);
+        Some(fndn_prim::durable::StoreLock::of_file(&at).map_err(|e| safe_core::SafeError::io(at.display(), e))?)
+    };
     let text = match std::fs::read_to_string(&audit) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -396,6 +404,40 @@ mod tests {
         // a line before the cursor rewritten: the chain breaks behind it — reported
         std::fs::write(&f, text.replacen("run-1", "run-Y", 1)).unwrap();
         assert_eq!(forward_events(&env, args(&t)).unwrap(), 1, "the chain is broken behind the cursor");
+    }
+
+    // tests: send events
+    #[test]
+    fn a_second_sender_waits_and_goes_on_where_the_first_ended() {
+        let (_d, env) = env();
+        events(&env, 3);
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let t = format!("syslog+udp://127.0.0.1:{}", rx.local_addr().unwrap().port());
+        // what the first one leaves, made once under another name
+        let mut first = args(&t);
+        first.name = "first".into();
+        assert_eq!(forward_events(&env, first).unwrap(), 0);
+        let mut buf = [0u8; 8192];
+        while rx.recv(&mut buf).is_ok() {}
+        // the first is at work: this test holds its lock
+        let turn = fndn_prim::durable::StoreLock::of_file(&fwd::cursor_dir(&env.ao_data).join("siem")).unwrap();
+        let (tx, ended) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                let mut second = args(&t);
+                second.name = "siem".into();
+                tx.send(forward_events(&env, second).unwrap()).unwrap();
+            });
+            // one that does not wait has ended long before
+            let early = ended.recv_timeout(Duration::from_secs(1));
+            let c = fwd::read_cursor(&env.ao_data, "first").unwrap().unwrap();
+            fwd::write_cursor(&env.ao_data, "siem", &c).unwrap();
+            drop(turn);
+            assert!(early.is_err(), "the second sender did not wait");
+            assert_eq!(ended.recv().unwrap(), 0);
+        });
+        assert!(rx.recv(&mut buf).is_err(), "an event was sent twice");
     }
 
     #[test]
