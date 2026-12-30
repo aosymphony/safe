@@ -41,11 +41,12 @@ It is built in every build, development and production.
 | reference | what | operations |
 |---|---|---|
 | `safe://<id>/<kv mount>/<path>#<field>` | one field of a KV v2 secret | get, probe, store, list, versions |
+| `safe://<id>/<kv1 mount>/<path>#<field>` | one field of a KV secret of version 1 | get, probe, store, list |
 | `safe://<id>/<database mount>/creds/<role>[#<field>]` | a dynamic database account, made per request | lease, renew, revoke |
 | `safe://<id>/<database mount>/static-creds/<role>[#<field>]` | a static database or system account whose password OpenBao keeps | get, probe, rotate (`rotate secret`) |
 
 - The first segment of the path is the mount.
-- `kv_mounts` names the KV v2 mounts (default `kv`, `secret`); `database_mounts` names the database secrets engines (default `database`).
+- `kv_mounts` names the KV v2 mounts (default `kv`, `secret`), `kv1_mounts` those of version 1 (default none); `database_mounts` names the database secrets engines (default `database`).
 - A path whose first segment is neither is refused as no mount of the backend (exit 2).
 - A KV reference without a field reads the field `value`.
 - A field that is a number or a structure is handed over as its JSON text.
@@ -69,13 +70,14 @@ It is built in every build, development and production.
 | `token_file`, `token_env` or `token_ref` | a token an operator configured |
 | `role_id` (or `role_id_file`, `role_id_env`) and `secret_id_file`, `secret_id_env` or `secret_id_ref` | AppRole (`auth/<approle_mount>/login`, mount default `approle`) |
 | `auth: jwt`, `jwt_role`, and `jwt_file`, `jwt_env` or `jwt_ref` | JWT/OIDC (`auth/<jwt_mount>/login`, mount default `jwt`): a token of an identity provider (idra, Keycloak), checked by OpenBao against the provider's keys and the role's audience |
+| `auth: kubernetes`, `kubernetes_role`, `kubernetes_token_file` (optional) | the service account of the pod AO runs in (`auth/<kubernetes_mount>/login`, mount default `kubernetes`): OpenBao asks the cluster whose token it is |
 | `auth: cert`, `client_cert_file`, `client_key_file`, `cert_role` (optional) | TLS certificate (`auth/<cert_mount>/login`, mount default `cert`): the client certificate presented in every TLS handshake, `https://` addresses only |
 
 - A credential of the login is never inline: `secret_id: <value>` and `token: <value>` are refused.
 - A `_ref` is `env:NAME` or `file:/path` only: the vault's own credential cannot be kept in the vault it opens.
-- A file source must be mode 0600 or stricter (prvd's rule).
+- A file source must be mode 0600 or stricter (prvd's rule); the pod's token of a Kubernetes login is the exception.
 - The login happens with the first request; `show capabilities` asks the server nothing.
-- An AppRole, JWT or certificate login gives a token with a time to live: the driver's session, a lease of its own.
+- An AppRole, JWT, Kubernetes or certificate login gives a token with a time to live: the driver's session, a lease of its own.
 - The driver renews its session once two thirds of its time are gone, and logs in again when the renewal is refused.
 - A command ends its own session before it exits (`auth/token/revoke-self`), and a driver that is dropped does the same: no token of AO outlives the process that obtained it.
 - A configured token is the operator's: the driver never renews or revokes it.
@@ -121,7 +123,7 @@ It is built in every build, development and production.
 
 ### 3.7 Not built
 
-- Kubernetes and cloud IAM logins.
+- Cloud IAM logins. The Kubernetes login is tested against a stand-in, not against a cluster.
 - The installation of an OpenBao: safe installs and configures none (AO's own nodes: op/ao's node kit); where OpenBao runs and who holds its unseal keys is the estate's decision.
 
 ## 4. The legacy driver (`env`, `plain`, `vault-kv`)

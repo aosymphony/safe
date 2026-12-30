@@ -371,35 +371,53 @@ impl Tracker {
             opts.mode(0o600);
         }
         let mut file = opts.open(&tmp).map_err(|e| SafeError::io(tmp.display(), e))?;
-        writeln!(file, "{text}").map_err(|e| SafeError::io(tmp.display(), e))?;
+        writeln!(file, "{text}").and_then(|()| file.sync_all()).map_err(|e| SafeError::io(tmp.display(), e))?;
         drop(file);
-        std::fs::rename(&tmp, &f).map_err(|e| SafeError::io(f.display(), e))
+        std::fs::rename(&tmp, &f).map_err(|e| SafeError::io(f.display(), e))?;
+        // the record is all that knows of the lease: it survives a loss of power
+        std::fs::File::open(&self.dir).and_then(|d| d.sync_all()).map_err(|e| SafeError::io(self.dir.display(), e))
     }
 
-    fn read_all(&self) -> Result<Vec<Record>> {
+    /// The records that can be read, and why each other one cannot.
+    fn read_all(&self) -> Result<(Vec<Record>, Vec<String>)> {
         let rd = match std::fs::read_dir(&self.dir) {
             Ok(rd) => rd,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Default::default()),
             Err(e) => return Err(SafeError::io(self.dir.display(), e)),
         };
-        let mut out = Vec::new();
-        for e in rd.filter_map(|e| e.ok()) {
-            let p = e.path();
+        let (mut out, mut unread) = (Vec::new(), Vec::new());
+        for e in rd {
+            let p = e.map_err(|e| SafeError::io(self.dir.display(), e))?.path();
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             if name.starts_with('.') || p.extension().and_then(|x| x.to_str()) != Some("json") {
                 continue;
             }
-            let text = std::fs::read_to_string(&p).map_err(|e| SafeError::io(p.display(), e))?;
-            out.push(serde_json::from_str::<Record>(&text).map_err(|e| SafeError::Io { at: p.display().to_string(), message: format!("no lease record: {e}") })?);
+            match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Record>(&t).map_err(|e| format!("no lease record: {e}"))) {
+                Ok(r) => out.push(r),
+                Err(e) => unread.push(format!("{}: {e}", p.display())),
+            }
         }
         out.sort_by(|a, b| (a.issued, &a.short).cmp(&(b.issued, &b.short)));
-        Ok(out)
+        unread.sort();
+        Ok((out, unread))
     }
 
-    /// Every record of the ledger, oldest first.
+    /// Every record of the ledger, oldest first; one that cannot be read is
+    /// an error ([`Self::list_known`] goes on without it).
     pub fn list(&self) -> Result<Vec<Record>> {
+        let (all, unread) = self.list_known()?;
+        match unread.into_iter().next() {
+            None => Ok(all),
+            Some(e) => Err(SafeError::Io { at: "the lease ledger".into(), message: e }),
+        }
+    }
+
+    /// Every record that can be read, oldest first, and by name what cannot:
+    /// a damaged record takes no other lease with it — each of them ends at
+    /// its backend when nobody renews it.
+    pub fn list_known(&self) -> Result<(Vec<Record>, Vec<String>)> {
         if !self.dir.is_dir() {
-            return Ok(Vec::new());
+            return Ok(Default::default());
         }
         let _l = self.lock()?;
         self.read_all()
@@ -408,7 +426,7 @@ impl Tracker {
     /// One record by the lease's id, its short name, or a prefix of the
     /// short name that names one lease.
     pub fn find(&self, key: &str) -> Result<Record> {
-        let all = self.list()?;
+        let (all, unread) = self.list_known()?;
         let key = key.trim();
         let hits: Vec<&Record> = match all.iter().find(|r| r.id == key || r.short == key) {
             Some(r) => vec![r],
@@ -417,6 +435,7 @@ impl Tracker {
         };
         match hits.as_slice() {
             [one] => Ok((*one).clone()),
+            [] if !unread.is_empty() => Err(SafeError::Io { at: format!("lease {key}"), message: format!("no readable record names it, and {} cannot be read: {}", unread.len(), unread.join("; ")) }),
             [] => Err(SafeError::NotFound { reference: format!("lease {key}"), backend: "the ledger".into() }),
             many => Err(SafeError::InvalidRef { reference: key.to_string(), why: format!("names {} leases — give more of the short name", many.len()) }),
         }
@@ -613,11 +632,12 @@ impl Tracker {
     }
 
     async fn release(&self, drivers: Drivers<'_>, which: impl Fn(&Record) -> bool, why: &str) -> (usize, Vec<SafeError>) {
-        let records = match self.list() {
+        let (records, unread) = match self.list_known() {
             Ok(r) => r,
             Err(e) => return (0, vec![e]),
         };
-        let (mut n, mut errs) = (0, Vec::new());
+        // one that cannot be read may be one of these: said, and the others are given back
+        let (mut n, mut errs) = (0, unread.into_iter().map(|message| SafeError::Io { at: "the lease ledger".into(), message }).collect::<Vec<_>>());
         let mut records = records;
         records.sort_by_key(|r| r.kind == LeaseKind::Token);
         for rec in records.iter().filter(|r| r.is_open() && which(r)) {
@@ -660,7 +680,11 @@ impl Tracker {
         };
         // the dynamic credentials before the logins: a login revoked first
         // takes its leases with it, and they would only be found gone
-        let mut records = self.list()?;
+        let (mut records, unread) = self.list_known()?;
+        for u in unread {
+            report.failed += 1;
+            report.lines.push(format!("unread    {u} — its lease is neither renewed nor revoked"));
+        }
         records.sort_by_key(|r| r.kind == LeaseKind::Token);
         for rec in records {
             if !rec.is_open() {

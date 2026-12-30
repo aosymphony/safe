@@ -203,6 +203,8 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
             # answers with the token itself, as OpenBao does.
             posture = json.loads((d / "posture.json").read_text()) if (d / "posture.json").exists() else {}
             asked = path + "/" + str(self.body().get("accessor", "")) if path == "auth/token/lookup-accessor" else path
+            # ("GET <path>" = that method alone: a login that may write a path and not read it)
+            asked = method + " " + asked if method + " " + asked in posture else asked
             if asked in posture:
                 got = posture[asked]
                 if isinstance(got, dict) and "__status" in got:

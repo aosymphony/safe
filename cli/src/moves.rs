@@ -407,7 +407,6 @@ fn item_value(item: &Item) -> Result<Secret, String> {
 /// An in-line item's line rewritten: `with` in place of the line `n`, when
 /// that line is still `KEY=…` (`want`: of this value).
 fn rewrite_in_line(item: &Item, with: &str, want: Option<&Secret>) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
     let file = item.config.as_deref().ok_or("no file")?;
     let n = item.line.unwrap_or(0);
     let text = Zeroizing::new(std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?);
@@ -419,16 +418,11 @@ fn rewrite_in_line(item: &Item, with: &str, want: Option<&Secret>) -> Result<(),
         _ => return Err(format!("{}:{n} changed since the plan — not rewritten", file.display())),
     }
     lines[at] = with;
-    let mode = std::fs::metadata(file).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o600);
-    let tmp = file.with_extension(format!("move.{}", std::process::id()));
-    write_private(&tmp, lines.join("\n").as_bytes()).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
+    replace_kept(file, lines.join("\n").as_bytes())
 }
 
 /// An in-line item put back: its reference line becomes `KEY=<the value>` again.
 fn undo_in_line(item: &Item, value: &Secret) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
     let file = item.config.as_deref().ok_or("no file")?;
     let n = item.line.unwrap_or(0);
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -441,11 +435,7 @@ fn undo_in_line(item: &Item, value: &Secret) -> Result<(), String> {
     lines[at] = format!("{}={v}", line_key(item));
     let joined = Zeroizing::new(lines.join("\n"));
     drop(lines);
-    let mode = std::fs::metadata(file).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o600);
-    let tmp = file.with_extension(format!("move.{}", std::process::id()));
-    write_private(&tmp, joined.as_bytes()).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
+    replace_kept(file, joined.as_bytes())
 }
 
 /// What names a key's reference file (command-spec's safe_ref, which the
@@ -517,13 +507,27 @@ fn file_refs(line: &str) -> Vec<(String, String, usize, usize)> {
     out
 }
 
+/// A file of the plan, read. One that is not there holds nothing; one that
+/// cannot be read may hold secrets, and is in the plan as held.
+fn read_or_held(out: &mut Vec<Item>, k: &Kind, name: &str, f: &Path) -> Option<String> {
+    match std::fs::read_to_string(f) {
+        Ok(t) => Some(t),
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                out.push(Item { kind: k.name.into(), name: name.into(), source: None, config: Some(f.to_path_buf()), line: None, old: None, new: None, reference: String::new(), verdict: Verdict::Held, why: format!("{} cannot be read ({e}): what it holds is not known", f.display()) });
+            }
+            None
+        }
+    }
+}
+
 /// THE SECRET LINES OF AN ENV FILE (`KEY=value`; `secret` says which keys
 /// hold one): each an in-line item `<name>/<KEY>` whose line becomes
 /// `KEY_ref=<prefix>#KEY`; a `KEY_ref=` line naming the destination is
 /// `moved`. The plan names the line by its key only, never its value.
 #[allow(clippy::too_many_arguments)]
 fn env_items(out: &mut Vec<Item>, k: &Kind, f: &Path, rest: &str, name: &str, secret: &dyn Fn(&str) -> bool, dest: &Dest, verdict: &dyn Fn(&Kind, &str) -> (Verdict, String)) {
-    let Ok(text) = std::fs::read_to_string(f) else { return };
+    let Some(text) = read_or_held(out, k, name, f) else { return };
     for (i, line) in text.split('\n').enumerate() {
         let Some((key, value)) = env_line(line) else { continue };
         if let Some(field) = key.strip_suffix("_ref") {
@@ -570,7 +574,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         let k = kind("wfen-credential").expect("kind");
         for f in yaml_files(&tree.home.join("config/wfen/credentials")) {
             let name = name_of(&f);
-            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Some(text) = read_or_held(&mut out, k, &name, &f) else { continue };
             for (i, line) in text.lines().enumerate() {
                 let Some((key, value)) = key_value(line) else { continue };
                 if key != "ref" || line.starts_with(char::is_whitespace) {
@@ -623,7 +627,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
                 let ty = name_of(&t);
                 for f in yaml_files(&t) {
                     let name = name_of(&f);
-                    let Ok(text) = std::fs::read_to_string(&f) else { continue };
+                    let Some(text) = read_or_held(&mut out, k, &format!("{ty}/{name}"), &f) else { continue };
                     for (i, line) in text.lines().enumerate() {
                         let Some((key, value)) = key_value(line) else { continue };
                         if key.ends_with("_ref") && dest.is_ours(&value) {
@@ -668,7 +672,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
     if want("idp-client-secret") {
         let k = kind("idp-client-secret").expect("kind");
         for f in [tree.data.join("ao/identity.yaml"), tree.home.join("config/identity.yaml")] {
-            let Ok(text) = std::fs::read_to_string(&f) else { continue };
+            let Some(text) = read_or_held(&mut out, k, "identity.yaml", &f) else { continue };
             // the provider a line belongs to: the last `name:` of a list item (`- name: kc`), or the mapping key above it
             let mut provider = String::new();
             for (i, line) in text.lines().enumerate() {
@@ -758,7 +762,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
         for dir in std::iter::once(tree.home.join("config/vvft/credentials")).chain(estate.iter().map(|e| e.join("vvft/credentials"))) {
             for f in files_with(&dir, "env") {
                 let name = name_of(&f);
-                let Ok(text) = std::fs::read_to_string(&f) else { continue };
+                let Some(text) = read_or_held(&mut out, k, &name, &f) else { continue };
                 for (i, line) in text.split('\n').enumerate() {
                     let Some((key, value)) = env_line(line) else { continue };
                     if let Some(field) = key.strip_suffix("_ref") {
@@ -884,7 +888,7 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
 pub(crate) struct Entry {
     #[serde(flatten)]
     pub(crate) item: Item,
-    /// `moved` (line rewritten, file kept) · `removed` (old file removed) · `back` · `failed`
+    /// `moving` (begun: its process died when it stays so) · `moved` (line rewritten, file kept) · `removed` (old file removed) · `back` · `failed`
     pub(crate) state: String,
     #[serde(default)]
     pub(crate) detail: String,
@@ -912,7 +916,16 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
-    std::fs::rename(&tmp, path)
+    std::fs::rename(&tmp, path)?;
+    sync_dir_of(path)
+}
+
+/// The directory of a file renamed into it, synced: the rename survives a loss of power.
+fn sync_dir_of(path: &Path) -> std::io::Result<()> {
+    match path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        Some(d) => fndn_prim::durable::sync_dir(d),
+        None => Ok(()),
+    }
 }
 
 fn save_journal(env: &Env, j: &Journal) -> R<()> {
@@ -920,16 +933,20 @@ fn save_journal(env: &Env, j: &Journal) -> R<()> {
     write_private(&p, serde_json::to_string_pretty(j).unwrap_or_default().as_bytes()).map_err(|e| SafeError::io(p.display(), e))
 }
 
-fn journals(env: &Env) -> Vec<Journal> {
-    let mut v: Vec<Journal> = files_with(&journal_dir(env), "json").iter().filter_map(|p| std::fs::read_to_string(p).ok()).filter_map(|t| serde_json::from_str(&t).ok()).collect();
+/// Every journal; one that cannot be read stops both passes: what it moved would be left out unsaid.
+fn journals(env: &Env) -> R<Vec<Journal>> {
+    let mut v: Vec<Journal> = Vec::new();
+    for p in files_with(&journal_dir(env), "json") {
+        let t = std::fs::read_to_string(&p).map_err(|e| SafeError::io(p.display(), e))?;
+        v.push(serde_json::from_str(&t).map_err(|e| SafeError::Io { at: p.display().to_string(), message: format!("no journal of a move: {e}") })?);
+    }
     v.sort_by(|a, b| a.id.cmp(&b.id));
-    v
+    Ok(v)
 }
 
 /// Replace line `n` (1-based) of a file, when it still reads `expect`:
 /// written beside and renamed, the file's mode kept.
 fn rewrite_line(file: &Path, n: usize, expect: &str, with: &str) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let mut lines: Vec<&str> = text.split('\n').collect();
     let at = n.checked_sub(1).filter(|i| *i < lines.len()).ok_or_else(|| format!("{}: no line {n}", file.display()))?;
@@ -937,11 +954,32 @@ fn rewrite_line(file: &Path, n: usize, expect: &str, with: &str) -> Result<(), S
         return Err(format!("{}:{n} changed since the plan — not rewritten", file.display()));
     }
     lines[at] = with;
-    let mode = std::fs::metadata(file).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o600);
+    replace_kept(file, lines.join("\n").as_bytes())
+}
+
+/// A file replaced whole, written beside and renamed: its mode AND ITS OWNER
+/// stay — a service whose file belongs to the account that ran the move
+/// reads it no more. An owner that cannot be kept replaces nothing.
+fn replace_kept(file: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let was = std::fs::metadata(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let tmp = file.with_extension(format!("move.{}", std::process::id()));
-    std::fs::write(&tmp, lines.join("\n")).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
+    let _ = std::fs::remove_file(&tmp);
+    let put = || -> std::io::Result<()> {
+        write_private(&tmp, bytes)?;
+        let is = std::fs::metadata(&tmp)?;
+        if (is.uid(), is.gid()) != (was.uid(), was.gid()) {
+            std::os::unix::fs::chown(&tmp, Some(was.uid()), Some(was.gid()))?;
+        }
+        // after the owner: a change of the owner may take bits of the mode
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(was.permissions().mode() & 0o7777))?;
+        std::fs::rename(&tmp, file)?;
+        sync_dir_of(file)
+    };
+    put().map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("{}: {e} — left as it was", file.display())
+    })
 }
 
 /// THE REFERENCE FILE WRITTEN (a key read by its path): created 0600, never
@@ -955,7 +993,7 @@ fn write_ref_file(rf: &Path, text: &str) -> Result<(), String> {
             format!("{}: {e}", rf.display())
         }
     })?;
-    f.write_all(format!("{text}\n").as_bytes()).map_err(|e| format!("{}: {e}", rf.display()))
+    f.write_all(format!("{text}\n").as_bytes()).and_then(|()| f.sync_all()).and_then(|()| sync_dir_of(rf)).map_err(|e| format!("{}: {e}", rf.display()))
 }
 
 /// The reference file removed — only while it still reads what the move wrote.
@@ -992,6 +1030,17 @@ fn undo(item: &Item, value: Option<&Secret>) -> Result<(), String> {
         (Some(c), Some(n), Some(old), Some(new)) => rewrite_line(c, n, new, old),
         (Some(rf), _, None, Some(new)) => remove_ref_file(rf, new),
         _ => Ok(()),
+    }
+}
+
+/// Does the item's configuration still read as before the move? (A move that
+/// died before it came to it.)
+fn never_applied(item: &Item) -> bool {
+    match (&item.config, item.line, &item.old, &item.new) {
+        (Some(c), Some(n), _, Some(new)) if in_line(item) => std::fs::read_to_string(c).ok().and_then(|t| t.split('\n').nth(n - 1).map(|l| l != new && env_line(l).is_some_and(|(k, _)| k == line_key(item)))).unwrap_or(false),
+        (Some(c), Some(n), Some(old), Some(_)) => std::fs::read_to_string(c).ok().and_then(|t| t.split('\n').nth(n - 1).map(|l| l == old)).unwrap_or(false),
+        (Some(rf), _, None, Some(_)) => !rf.exists(),
+        _ => true,
     }
 }
 
@@ -1362,6 +1411,10 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
             continue;
         }
         let (w, rd) = (writer.as_ref().expect("writer"), reader.as_ref().expect("reader"));
+        // THE JOURNAL FIRST: a process that dies in the middle leaves an entry `moving`, which
+        // --back and --remove-old know
+        j.entries.push(Entry { item: item.clone(), state: "moving".into(), detail: String::new() });
+        save_journal(env, &j)?;
         let outcome: Result<String, String> = (|| {
             let value = item_value(item)?;
             // what the consumer must load: the file's key, by its fingerprint
@@ -1369,7 +1422,13 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
             // stored unless the store holds it already (a rerun writes no new version); ANOTHER value
             // there (another node's secret of the same name, an older one) is not overwritten unless
             // --replace says so
-            let have = pollster::block_on(w.get(&wr, &ctx)).ok();
+            let have = match pollster::block_on(w.get(&wr, &ctx)) {
+                Ok(h) => Some(h),
+                Err(SafeError::NotFound { .. }) => None,
+                // asked to replace whatever is there: it need not be read
+                Err(_) if a.replace => None,
+                Err(e) => return Err(format!("what the store holds at {} cannot be read: {e} — nothing written (--replace writes without looking)", item.reference)),
+            };
             if have.as_ref().is_some_and(|h| !same(h, &value)) && !a.replace {
                 return Err(format!(
                     "the store holds another value at {} — another node's secret of the same name, or an older one: not overwritten (this node's secrets to their own path: --to safe://{}/{}/nodes/<node>; a secret changed in its file on purpose: --replace)",
@@ -1402,32 +1461,41 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
                 Ok(format!("stored, read back, {} {what} (the consumer not asked: --confirm-by store)", cfg.display()))
             }
         })();
+        let mut line = ("ok", format!("move secrets {id}: {} {} → stored, rule {}", item.kind, source.display(), allowed.rule));
         match outcome {
             Ok(d) => {
                 tally.done += 1;
-                audit(env, ev.result("ok", &format!("move secrets {id}: {} {} → stored, rule {}", item.kind, source.display(), allowed.rule)))?;
                 v["result"] = json!("moved");
                 v["detail"] = json!(d.clone());
-                j.entries.push(Entry { item: item.clone(), state: "moved".into(), detail: d });
+                ended(&mut j, "moved", d);
+                save_journal(env, &j)?;
             }
             Err(e) => {
                 tally.failed += 1;
-                audit(env, ev.result("failed", &format!("move secrets {id}: {} {}: {e}", item.kind, source.display())))?;
+                line = ("failed", format!("move secrets {id}: {} {}: {e}", item.kind, source.display()));
                 v["result"] = json!("failed");
                 v["detail"] = json!(e.clone());
-                j.entries.push(Entry { item: item.clone(), state: "failed".into(), detail: e });
+                ended(&mut j, "failed", e);
+                save_journal(env, &j)?;
             }
         }
+        // after the journal: a line that cannot be written stops the run, and leaves nothing unknown
+        audit(env, ev.result(line.0, &line.1))?;
         shown.push(v);
     }
     for d in [&writer, &reader].into_iter().flatten() {
         crate::leases::end_session(env, d, &ctx);
     }
-    if !j.entries.is_empty() {
-        save_journal(env, &j)?;
-    }
     report(&a, &items, &shown, &j, &tally, &dest, &via_id);
     Ok(if tally.failed > 0 { 1 } else if tally.refused { 3 } else { 0 })
+}
+
+/// The newest entry's end.
+fn ended(j: &mut Journal, state: &str, detail: String) {
+    if let Some(e) = j.entries.last_mut() {
+        e.state = state.into();
+        e.detail = detail;
+    }
 }
 
 fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, dest: &Dest, via: &str) {
@@ -1488,9 +1556,10 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
     let mut out: Vec<Value> = Vec::new();
     let (mut done, mut failed) = (0, 0);
     let mut drivers: BTreeMap<String, Arc<dyn SecretBackend>> = BTreeMap::new();
-    for mut j in journals(env) {
+    for mut j in journals(env)? {
         let mut changed = false;
-        for e in j.entries.iter_mut().filter(|e| e.state == "moved" && (a.kinds.is_empty() || a.kinds.contains(&e.item.kind))) {
+        let mut stop: Option<SafeError> = None;
+        for e in j.entries.iter_mut().filter(|e| (e.state == "moved" || e.state == "moving" && !never_applied(&e.item)) && (a.kinds.is_empty() || a.kinds.contains(&e.item.kind))) {
             let Some(src) = e.item.source.clone() else { continue };
             let mut v = json!({ "kind": e.item.kind, "source": src, "reference": e.item.reference, "journal": j.id });
             if !still_named(&e.item) {
@@ -1553,7 +1622,7 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                     done += 1;
                     e.state = "removed".into();
                     changed = true;
-                    audit(env, Event::of(&r, Operation::Probe, ctx).result("ok", &format!("move secrets {}: the old file {} removed (equal to the store's value)", j.id, src.display())))?;
+                    stop = audit(env, Event::of(&r, Operation::Probe, ctx).result("ok", &format!("move secrets {}: the old file {} removed (equal to the store's value)", j.id, src.display()))).err();
                     v["result"] = json!("removed");
                 }
                 Err(m) => {
@@ -1563,9 +1632,16 @@ fn remove_old(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                 }
             }
             out.push(v);
+            if stop.is_some() {
+                break;
+            }
         }
         if changed && !a.dry {
             save_journal(env, &j)?;
+        }
+        // no change without its audit line: the run stops, the journal knows what was done
+        if let Some(e) = stop {
+            return Err(e);
         }
     }
     for d in drivers.values() {
@@ -1582,13 +1658,25 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
     let mut out: Vec<Value> = Vec::new();
     let (mut done, mut failed) = (0, 0);
     let mut drivers: BTreeMap<String, Arc<dyn SecretBackend>> = BTreeMap::new();
-    let mut all = journals(env);
+    let mut all = journals(env)?;
     all.reverse(); // the newest run first
     for mut j in all {
         let mut changed = false;
-        for e in j.entries.iter_mut().filter(|e| (e.state == "moved" || e.state == "removed") && (a.kinds.is_empty() || a.kinds.contains(&e.item.kind))) {
+        let mut stop: Option<SafeError> = None;
+        for e in j.entries.iter_mut().filter(|e| matches!(e.state.as_str(), "moved" | "removed" | "moving") && (a.kinds.is_empty() || a.kinds.contains(&e.item.kind))) {
             let mut v = json!({ "kind": e.item.kind, "source": e.item.source, "reference": e.item.reference, "journal": j.id });
             let src = e.item.source.clone().unwrap_or_default();
+            // a run that died before its configuration (or after it was put back): nothing to put back
+            if never_applied(&e.item) && (in_line(&e.item) || src.exists()) {
+                if !a.dry {
+                    e.state = "back".into();
+                    changed = true;
+                }
+                v["result"] = json!("unchanged");
+                v["detail"] = json!("a run was interrupted: its configuration names the old place already");
+                out.push(v);
+                continue;
+            }
             if a.dry {
                 v["result"] = json!("would put back");
                 let config = match (&e.item.config, &e.item.old) {
@@ -1617,6 +1705,11 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                     let value = pollster::block_on(d.get(&r, ctx)).map_err(|e| format!("its line needs the store's value: {e}"))?;
                     undo(&e.item, Some(&value))?;
                     return Ok(format!("{}:{} names its value again (from the store)", src.display(), e.item.line.unwrap_or(0)));
+                }
+                // a rotation gave the reference file another reference: the store's value here is the
+                // OLD secret, and the way back would write it and then fail
+                if !still_named(&e.item) {
+                    return Err("its configuration does not name the reference any more (rotated or changed since the move) — nothing written".into());
                 }
                 if !src.exists() {
                     let d = match drivers.get(r.backend()) {
@@ -1647,7 +1740,7 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                     done += 1;
                     e.state = "back".into();
                     changed = true;
-                    audit(env, Event::of(&r, Operation::Probe, ctx).result("ok", &format!("move secrets {} back: {d}", j.id)))?;
+                    stop = audit(env, Event::of(&r, Operation::Probe, ctx).result("ok", &format!("move secrets {} back: {d}", j.id))).err();
                     v["result"] = json!("back");
                     v["detail"] = json!(d);
                 }
@@ -1658,9 +1751,15 @@ fn back(env: &Env, a: &Args, ctx: &AccessContext) -> R<u8> {
                 }
             }
             out.push(v);
+            if stop.is_some() {
+                break;
+            }
         }
         if changed {
             save_journal(env, &j)?;
+        }
+        if let Some(e) = stop {
+            return Err(e);
         }
     }
     for d in drivers.values() {
@@ -2015,6 +2114,19 @@ mod tests {
         assert_eq!(std::fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o640);
         rewrite_line(&f, 2, "ref: safe://bao/kv/ao/a#value", "ref: file:/x").unwrap();
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "name: a\nref: file:/x\n");
+    }
+
+    // tests: move secrets
+    #[test]
+    fn a_file_that_cannot_be_read_is_held_in_the_plan() {
+        let (_d, t) = tree();
+        let f = t.home.join("config/vvft/credentials/pve9_8006.env");
+        // no UTF-8 text: it is there, it may hold a password, and it does not read
+        std::fs::write(&f, b"PASSWORD=\xff\xfe\n").unwrap();
+        let items = plan(&t, &dest(), "bao", &["platform-credentials".to_string()]);
+        let held: Vec<&Item> = items.iter().filter(|i| i.config.as_deref() == Some(f.as_path())).collect();
+        assert_eq!(held.len(), 1, "{items:?}");
+        assert!(held[0].verdict == Verdict::Held && held[0].why.contains("cannot be read"), "{:?}", held[0]);
     }
 
     #[test]

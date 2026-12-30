@@ -371,3 +371,39 @@ fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
     let all = format!("{}{}", b.everything(), b.audit());
     assert!(!all.contains("vault:v"), "no wrapped key in a ledger or the audit");
 }
+
+// tests: delete key
+// tests: end key
+#[test]
+fn a_key_version_is_not_destroyed_over_a_holder_that_cannot_be_read() {
+    let Some(b) = Bao::start() else { return };
+    let cfg = b.dir.path().join("cfg");
+    let more = |f: &str, s: &str| std::fs::write(cfg.join(f), format!("{}{s}", std::fs::read_to_string(cfg.join(f)).unwrap())).unwrap();
+    let url = std::fs::read_to_string(b.dir.path().join("bao/url")).unwrap();
+    more("backends.yaml", &format!("  lab:\n    kind: bao\n    production: false\n    address: {}\n    token_file: {}/bao/token\n", url.trim(), b.dir.path().display()));
+    more("policy.yaml", "  - refs: \"safe://lab/kek/*\"\n    operations: [create-key, rotate, list, destroy]\n");
+    let k = "safe://lab/kek/acme/share";
+    let key = |b: &Bao| b.state()["keys"]["kek/acme/share"].clone();
+    assert_eq!(code(&b.run(&["create", "key", "--key", k])), 0);
+    let o = b.run(&["rotate", "key", "--key", k, "--overlap-seconds", "0"]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let o = b.run(&["end", "key", "--key", k]);
+    assert!(code(&o) == 0 && key(&b)["oldest_usable"] == 2, "{}", text(&o));
+    assert!(text(&o).contains("other nodes"), "what this node cannot know is said: {}", text(&o));
+    // the ledger names a holder on a share that is not mounted now
+    let ledger = std::fs::read_dir(b.dir.path().join("data/state/safe/keys")).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "json")).unwrap();
+    let mut rec: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&ledger).unwrap()).unwrap();
+    rec["holders"] = serde_json::json!([b.dir.path().join("share/chain/data.enc.key")]);
+    std::fs::write(&ledger, rec.to_string()).unwrap();
+    let delete = |dry: &str| b.run(&["delete", "key", "--key", k, "--version", "1", "--ticket", "CHG-1", "--dry-run", dry]);
+    for dry in ["true", "false"] {
+        let o = delete(dry);
+        assert!(code(&o) == 3 && text(&o).contains("data.enc.key") && text(&o).contains("cannot be read"), "{}", text(&o));
+    }
+    assert_eq!(key(&b)["oldest_kept"], 1, "nothing destroyed");
+    // forgotten on purpose: then it goes
+    let o = b.run(&["end", "key", "--key", k, "--forget-missing", "true"]);
+    assert_eq!(code(&o), 0, "{}", text(&o));
+    let o = delete("false");
+    assert!(code(&o) == 0 && key(&b)["oldest_kept"] == 2, "{}", text(&o));
+}

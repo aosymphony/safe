@@ -47,3 +47,28 @@ fn scan_secrets_finds_a_literal_and_never_prints_it() {
     assert_eq!(rc, 0, "{out}");
     assert!(out.contains("0 finding(s)"), "{out}");
 }
+
+// tests: scan secrets
+#[test]
+fn what_could_not_be_read_is_named_and_is_no_clean_scan() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let tree = d.path().join("tree");
+    let closed = tree.join("closed");
+    std::fs::create_dir_all(&closed).unwrap();
+    std::fs::write(tree.join("ok.yaml"), "user: app\n").unwrap();
+    std::fs::write(closed.join("app.yaml"), format!("password: \"{VALUE}\"\n")).unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&closed).is_ok() {
+        eprintln!("this account reads every folder — nothing to test here");
+        return;
+    }
+    let t = tree.to_str().unwrap();
+    let text = scan(d.path(), &["--path", t]);
+    let json = scan(d.path(), &["--path", t, "--output", "json"]);
+    let doc = scan(d.path(), &["--path", t, "--source", "s1", "--output", "findings"]);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(text.0 == 1 && text.1.contains("not scanned: closed:"), "{text:?}");
+    assert!(json.0 == 1 && json.1.contains("left_out"), "{json:?}");
+    assert!(doc.1.contains("closed: "), "the reader's document names the folder: {doc:?}");
+}

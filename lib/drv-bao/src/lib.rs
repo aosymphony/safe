@@ -20,11 +20,14 @@
 //! `secret_id_ref`), a JWT (`auth: jwt` — `jwt_role`, `jwt_file` ·
 //! `jwt_env` · `jwt_ref`, `jwt_mount` default `jwt`: a token of an OIDC
 //! provider such as idra or Keycloak, OpenBao checks it against the
-//! provider's keys) or a TLS client certificate (`auth: cert` —
+//! provider's keys), a pod's service account (`auth: kubernetes` —
+//! `kubernetes_role`, `kubernetes_mount` default `kubernetes`,
+//! `kubernetes_token_file` default [`POD_TOKEN`]: OpenBao asks the cluster
+//! whose token it is) or a TLS client certificate (`auth: cert` —
 //! `client_cert_file`, `client_key_file`, `cert_role` (optional),
 //! `cert_mount` default `cert`: the certificate is presented in the TLS
 //! handshake of every request, an https address only). A login of
-//! AppRole, JWT or certificate gives a token with a time to live:
+//! AppRole, JWT, Kubernetes or certificate gives a token with a time to live:
 //! that token is this driver's SESSION — a lease of its own, reported by
 //! [`SecretBackend::session`] with its accessor and revoked by
 //! [`SecretBackend::end_session`] (and when the driver is dropped). A
@@ -90,6 +93,9 @@ impl Source {
     }
 }
 
+/// Where Kubernetes puts the token of a pod's service account.
+pub const POD_TOKEN: &str = "/var/run/secrets/kubernetes.io/serviceaccount/token";
+
 /// How the driver logs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Auth {
@@ -99,6 +105,9 @@ pub enum Auth {
     AppRole { mount: String, role_id: RoleId, secret_id: Source },
     /// JWT/OIDC: a role of the jwt auth method and the token presented to it
     Jwt { mount: String, role: String, jwt: Source },
+    /// Kubernetes: a role of the kubernetes auth method and the file of the
+    /// pod's own token, read at every login (the kubelet renews it)
+    Kubernetes { mount: String, role: String, file: PathBuf },
     /// a TLS client certificate (the agent presents it); `role` names one of
     /// the cert method's roles, none = any that matches
     Cert { mount: String, role: Option<String> },
@@ -111,6 +120,7 @@ impl Auth {
             Auth::Token(_) => "token",
             Auth::AppRole { .. } => "approle",
             Auth::Jwt { .. } => "jwt",
+            Auth::Kubernetes { .. } => "kubernetes",
             Auth::Cert { .. } => "cert",
         }
     }
@@ -136,6 +146,8 @@ pub struct BaoConfig {
     pub client_cert: Option<(PathBuf, PathBuf)>,
     pub auth: Auth,
     pub kv_mounts: Vec<String>,
+    /// the KV mounts of version 1: one value per field, no versions, no check-and-set
+    pub kv1_mounts: Vec<String>,
     pub database_mounts: Vec<String>,
     /// the transit engines (the keys plane); a mount below one counts too
     pub key_mounts: Vec<String>,
@@ -235,13 +247,18 @@ impl BaoConfig {
                 role: text(c, "jwt_role").ok_or_else(|| bad("JWT login: name the role of the jwt auth method (jwt_role)".into()))?,
                 jwt: source(id, c, "jwt")?.ok_or_else(|| bad("JWT login: name the token's source (jwt_file, jwt_env or jwt_ref)".into()))?,
             },
+            "kubernetes" => Auth::Kubernetes {
+                mount: text(c, "kubernetes_mount").unwrap_or_else(|| "kubernetes".into()).trim_matches('/').to_string(),
+                role: text(c, "kubernetes_role").ok_or_else(|| bad("Kubernetes login: name the role of the kubernetes auth method (kubernetes_role)".into()))?,
+                file: PathBuf::from(text(c, "kubernetes_token_file").unwrap_or_else(|| POD_TOKEN.into())),
+            },
             "cert" => {
                 if !address.starts_with("https://") || fallbacks.iter().any(|f| !f.starts_with("https://")) {
                     return Err(bad("certificate login: the certificate is presented in TLS — https:// addresses only".into()));
                 }
                 Auth::Cert { mount: text(c, "cert_mount").unwrap_or_else(|| "cert".into()).trim_matches('/').to_string(), role: text(c, "cert_role") }
             }
-            other => return Err(bad(format!("auth `{other}`: token · approle · jwt · cert"))),
+            other => return Err(bad(format!("auth `{other}`: token · approle · jwt · kubernetes · cert"))),
         };
         let client_cert = match (text(c, "client_cert_file"), text(c, "client_key_file")) {
             (Some(cert), Some(key)) => Some((PathBuf::from(cert), PathBuf::from(key))),
@@ -249,6 +266,15 @@ impl BaoConfig {
             (None, None) => None,
             _ => return Err(bad("a client certificate is client_cert_file AND client_key_file".into())),
         };
+        let kv1_mounts = names(c, "kv1_mounts", &[]);
+        let mut kv_mounts = names(c, "kv_mounts", &["kv", "secret"]);
+        if c.settings.contains_key("kv_mounts") {
+            if let Some(m) = kv_mounts.iter().find(|m| kv1_mounts.contains(m)) {
+                return Err(bad(format!("the mount `{m}` is named in kv_mounts (version 2) and in kv1_mounts (version 1) — it is one of them")));
+            }
+        } else {
+            kv_mounts.retain(|m| !kv1_mounts.contains(m));
+        }
         Ok(BaoConfig {
             address,
             fallbacks,
@@ -256,7 +282,8 @@ impl BaoConfig {
             ca_file: text(c, "ca_file").map(PathBuf::from),
             client_cert,
             auth,
-            kv_mounts: names(c, "kv_mounts", &["kv", "secret"]),
+            kv_mounts,
+            kv1_mounts,
             database_mounts: names(c, "database_mounts", &["database"]),
             key_mounts: key_mounts(c),
             timeout_secs: text(c, "timeout").and_then(|t| t.parse().ok()).unwrap_or(15),
@@ -382,6 +409,25 @@ fn errors_of(body: &[u8]) -> String {
     texts.join("; ").chars().take(240).collect()
 }
 
+/// Did the request surely not reach the member? (No connection, or a
+/// handshake that ended before the request.)
+fn never_sent(e: &ureq::Error) -> bool {
+    use ureq::{Error as E, Timeout as T};
+    match e {
+        E::HostNotFound | E::ConnectionFailed | E::BadUri(_) | E::InvalidProxyUrl | E::Http(_) | E::Tls(_) | E::Pem(_) | E::Timeout(T::Resolve | T::Connect) => true,
+        E::Io(i) if i.kind() == std::io::ErrorKind::ConnectionRefused => true,
+        other => other.to_string().contains("invalid peer certificate"),
+    }
+}
+
+/// A backend error's own words, without the backend's name in front.
+fn said(e: &SafeError) -> String {
+    match e {
+        SafeError::Backend { message, .. } => message.clone(),
+        e => e.to_string(),
+    }
+}
+
 fn valid_segment_path(p: &str) -> bool {
     !p.is_empty() && !p.split('/').any(|s| s.is_empty() || s == "." || s == "..") && !p.contains(['?', '#', '%', ' '])
 }
@@ -406,7 +452,22 @@ impl BaoBackend {
         SafeError::Backend { backend: self.id.clone(), message: message.into() }
     }
 
-    /// What the reference names: a KV v2 secret or a dynamic credential.
+    /// Is this KV mount of version 1?
+    fn kv1(&self, mount: &str) -> bool {
+        self.cfg.kv1_mounts.iter().any(|m| m == mount)
+    }
+
+    /// Every KV mount, of both versions.
+    pub fn kv_all(&self) -> Vec<&str> {
+        self.cfg.kv_mounts.iter().chain(&self.cfg.kv1_mounts).map(String::as_str).collect()
+    }
+
+    /// A KV mount of version 1 has no versions of its secrets.
+    fn no_versions(&self, mount: &str) -> SafeError {
+        SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "versions".into(), detail: format!("`{mount}` is a KV mount of version 1: it keeps the last value only") }
+    }
+
+    /// What the reference names: a KV secret or a dynamic credential.
     fn target<'a>(&self, r: &'a SecretRef) -> Result<Target<'a>> {
         let bad = |why: String| SafeError::InvalidRef { reference: r.canonical(), why };
         let (mount, rest) = r.path().split_once('/').ok_or_else(|| bad("a bao reference is safe://<backend>/<mount>/<path>".into()))?;
@@ -420,10 +481,10 @@ impl BaoBackend {
                 _ => Err(bad(format!("a credential of the database mount `{mount}` is {mount}/creds/<role> (dynamic) or {mount}/static-creds/<role> (a static role)"))),
             };
         }
-        if self.cfg.kv_mounts.iter().any(|m| m == mount) {
+        if self.cfg.kv_mounts.iter().any(|m| m == mount) || self.kv1(mount) {
             return Ok(Target::Kv { mount, path: rest });
         }
-        Err(bad(format!("`{mount}` is no mount this backend knows (kv_mounts: {}; database_mounts: {})", self.cfg.kv_mounts.join(", "), self.cfg.database_mounts.join(", "))))
+        Err(bad(format!("`{mount}` is no mount this backend knows (kv_mounts: {}; database_mounts: {})", self.kv_all().join(", "), self.cfg.database_mounts.join(", "))))
     }
 
     /// The members in the order they are asked: the one that answered last first.
@@ -438,9 +499,21 @@ impl BaoBackend {
         self.members()[0].to_string()
     }
 
+    /// May this request be sent a second time when nobody knows whether the
+    /// first was carried out? A read, a login, a renewal and a revocation —
+    /// not a write, a rotation, or the read that makes a database account.
+    fn repeatable(&self, method: &str, path: &str) -> bool {
+        if method == "GET" {
+            return !path.split_once('/').is_some_and(|(m, rest)| rest.starts_with("creds/") && self.cfg.database_mounts.iter().any(|d| d == m));
+        }
+        path.starts_with("auth/") || path.starts_with("sys/leases/")
+    }
+
     /// One request; the answer's status and body (the body in a zeroising
     /// buffer). A member that cannot be reached, or answers 503 (sealed, no
-    /// leader), is passed over for the next one; the last answer counts.
+    /// leader), is passed over for the next one; the last answer counts. A
+    /// request that reached a member and got no whole answer may have been
+    /// carried out: only a repeatable one is asked of the next member.
     fn send(&self, method: &str, path: &str, body: Option<&str>, token: Option<&str>) -> Result<(u16, Zeroizing<Vec<u8>>)> {
         let members = self.members();
         let mut last = None;
@@ -451,11 +524,13 @@ impl BaoBackend {
                     last = Some(Err(self.err(format!("{method} {base}/v1/{}: 503", path.split('?').next().unwrap_or(path)))));
                     continue;
                 }
-                Err(e) if more => {
+                Err((sent, e)) if more && (!sent || self.repeatable(method, path)) => {
                     last = Some(Err(e));
                     continue;
                 }
+                Err((true, e)) if !self.repeatable(method, path) => return Err(self.err(format!("{} — no whole answer: it may have been carried out, and is not asked of another member", said(&e)))),
                 answer => {
+                    let answer = answer.map_err(|(_, e)| e);
                     if answer.is_ok() {
                         let all: Vec<&str> = std::iter::once(self.cfg.address.as_str()).chain(self.cfg.fallbacks.iter().map(String::as_str)).collect();
                         if let Some(n) = all.iter().position(|a| a == base) {
@@ -469,7 +544,9 @@ impl BaoBackend {
         last.unwrap_or_else(|| Err(self.err("no member to ask")))
     }
 
-    fn send_to(&self, base: &str, method: &str, path: &str, body: Option<&str>, token: Option<&str>) -> Result<(u16, Zeroizing<Vec<u8>>)> {
+    /// [`Self::send`] to one member; an error says whether the request may
+    /// have reached it.
+    fn send_to(&self, base: &str, method: &str, path: &str, body: Option<&str>, token: Option<&str>) -> std::result::Result<(u16, Zeroizing<Vec<u8>>), (bool, SafeError)> {
         let url = format!("{base}/v1/{path}");
         let mut req = ureq::http::Request::builder().method(method).uri(&url).header("X-Vault-Request", "true");
         if let Some(ns) = &self.cfg.namespace {
@@ -481,12 +558,12 @@ impl BaoBackend {
         // the URL is named without its query (a version number is no secret, but a path is enough)
         let at = format!("{method} {}", url.split('?').next().unwrap_or(&url));
         let answer = match body {
-            Some(b) => req.header("Content-Type", "application/json").body(b).map_err(|e| self.err(format!("{at}: {e}"))).map(|q| self.agent.run(q))?,
-            None => req.body(()).map_err(|e| self.err(format!("{at}: {e}"))).map(|q| self.agent.run(q))?,
+            Some(b) => req.header("Content-Type", "application/json").body(b).map_err(|e| (false, self.err(format!("{at}: {e}")))).map(|q| self.agent.run(q))?,
+            None => req.body(()).map_err(|e| (false, self.err(format!("{at}: {e}")))).map(|q| self.agent.run(q))?,
         };
-        let mut resp = answer.map_err(|e| self.err(format!("{at}: {e}")))?;
+        let mut resp = answer.map_err(|e| (!never_sent(&e), self.err(format!("{at}: {e}"))))?;
         let status = resp.status().as_u16();
-        let bytes = Zeroizing::new(resp.body_mut().with_config().limit(8 * 1024 * 1024).read_to_vec().map_err(|e| self.err(format!("{at}: {e}")))?);
+        let bytes = Zeroizing::new(resp.body_mut().with_config().limit(8 * 1024 * 1024).read_to_vec().map_err(|e| (true, self.err(format!("{at}: {e}"))))?);
         Ok((status, bytes))
     }
 
@@ -525,6 +602,15 @@ impl BaoBackend {
                 let token = jwt.read(&self.id, "the JWT")?;
                 let body = Zeroizing::new(json!({ "role": role, "jwt": token.as_str() }).to_string());
                 self.login_at(&format!("JWT login at auth/{mount} (role {role})"), &format!("auth/{mount}/login"), &body)
+            }
+            Auth::Kubernetes { mount, role, file } => {
+                // not under the 0600 rule: the kubelet writes it into the pod's own mount, often 0644
+                let text = Zeroizing::new(std::fs::read_to_string(file).map_err(|e| self.err(format!("the pod's token {}: {e}", file.display())))?);
+                if text.trim().is_empty() {
+                    return Err(self.err(format!("the pod's token {}: empty", file.display())));
+                }
+                let body = Zeroizing::new(json!({ "role": role, "jwt": text.trim() }).to_string());
+                self.login_at(&format!("Kubernetes login at auth/{mount} (role {role})"), &format!("auth/{mount}/login"), &body)
             }
             Auth::Cert { mount, role } => {
                 let body = Zeroizing::new(match role {
@@ -595,19 +681,31 @@ impl BaoBackend {
         Ok(self.parse(&bytes, "seal status")?.0["sealed"].as_bool().unwrap_or(true))
     }
 
-    /// The data of a KV v2 secret (`None`: no such secret, or its current
-    /// version is deleted) and the version read.
+    /// The data of a KV secret (`None`: no such secret, or its current
+    /// version is deleted) and the version read (0: a mount of version 1,
+    /// whose answer is given the shape of version 2).
     fn kv_read(&self, mount: &str, path: &str, version: Option<u64>, r: &SecretRef) -> Result<Option<(Answer, u64)>> {
+        let v1 = self.kv1(mount);
+        if v1 && version.is_some() {
+            return Err(self.no_versions(mount));
+        }
         let q = version.map(|v| format!("?version={v}")).unwrap_or_default();
         let what = format!("read {mount}/{path}");
-        let (status, bytes) = self.call("GET", &format!("{mount}/data/{path}{q}"), None)?;
+        let at = if v1 { format!("{mount}/{path}") } else { format!("{mount}/data/{path}{q}") };
+        let (status, bytes) = self.call("GET", &at, None)?;
         if status == 404 {
             return Ok(None);
         }
         if status >= 400 {
             return Err(self.refused(status, &bytes, &what, Some(r)));
         }
-        let a = self.parse(&bytes, &what)?;
+        let mut a = self.parse(&bytes, &what)?;
+        if v1 {
+            // moved, not copied: the answer is wiped where it is
+            let mut outer = serde_json::Map::new();
+            outer.insert("data".into(), a.0["data"].take());
+            a.0["data"] = Value::Object(outer);
+        }
         let v = a.0["data"]["metadata"]["version"].as_u64().unwrap_or(0);
         if !a.0["data"]["data"].is_object() {
             return Ok(None);
@@ -682,7 +780,16 @@ impl BaoBackend {
         let before = self.static_role(r)?;
         let Target::Static { mount, role } = self.target(r)? else { unreachable!("checked by static_role") };
         let what = format!("rotate {mount}/rotate-role/{role}");
-        let (status, bytes) = self.call("POST", &format!("{mount}/rotate-role/{role}"), Some("{}"))?;
+        let (status, bytes) = match self.call("POST", &format!("{mount}/rotate-role/{role}"), Some("{}")) {
+            Ok(a) => a,
+            // no answer to the change — but the role says whether it was made
+            Err(e) => {
+                return match self.static_role(r) {
+                    Ok(after) if after.last_rotation != before.last_rotation => Ok((before, after)),
+                    _ => Err(e),
+                }
+            }
+        };
         if status >= 400 {
             return Err(self.refused(status, &bytes, &what, Some(r)));
         }
@@ -741,7 +848,8 @@ impl SecretBackend for BaoBackend {
 
     /// Write one field of a KV v2 secret: the other fields of the current
     /// version are kept, the write is a new version, and it is refused when
-    /// another writer came in between (check-and-set).
+    /// another writer came in between (check-and-set). A mount of version 1
+    /// has neither: the value is replaced, the last writer's stays.
     async fn store(&self, r: &SecretRef, value: Secret, _ctx: &AccessContext) -> Result<()> {
         let Target::Kv { mount, path } = self.target(r)? else {
             return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "store".into(), detail: "a database credential is made by OpenBao, not stored".into() });
@@ -752,6 +860,7 @@ impl SecretBackend for BaoBackend {
         }
         let (mut data, version) = match self.kv_read(mount, path, None, r)? {
             Some((mut a, v)) => (Answer(a.0["data"]["data"].take()), v),
+            None if self.kv1(mount) => (Answer(json!({})), 0),
             None => {
                 // deleted or absent: the check-and-set number is the latest version's
                 let latest = self.versions(r, _ctx).await.ok().and_then(|v| v.last().map(|s| s.version)).unwrap_or(0);
@@ -759,11 +868,20 @@ impl SecretBackend for BaoBackend {
             }
         };
         data.0[r.field().unwrap_or("value")] = Value::String(text.to_string());
-        let mut doc = Answer(json!({ "options": { "cas": version }, "data": data.0.take() }));
+        let mut doc = Answer(if self.kv1(mount) { data.0.take() } else { json!({ "options": { "cas": version }, "data": data.0.take() }) });
         let body = Zeroizing::new(doc.0.to_string());
         scrub(&mut doc.0);
         let what = format!("write {mount}/{path}");
-        let (status, bytes) = self.call("POST", &format!("{mount}/data/{path}"), Some(body.as_str()))?;
+        let (status, bytes) = match self.call("POST", &if self.kv1(mount) { format!("{mount}/{path}") } else { format!("{mount}/data/{path}") }, Some(body.as_str())) {
+            Ok(a) => a,
+            // no answer to the write — but the secret says whether it was made
+            Err(e) => {
+                return match self.get_version(r, None) {
+                    Ok(now) if now.expose() == value.expose() => Ok(()),
+                    _ => Err(e),
+                }
+            }
+        };
         if status >= 400 {
             return Err(self.refused(status, &bytes, &what, None));
         }
@@ -775,14 +893,14 @@ impl SecretBackend for BaoBackend {
             Some((m, p)) => (m, p.trim_end_matches('/')),
             None => (r.path(), ""),
         };
-        if !self.cfg.kv_mounts.iter().any(|m| m == mount) {
-            return Err(SafeError::InvalidRef { reference: r.canonical(), why: format!("names are listed below a KV mount ({})", self.cfg.kv_mounts.join(", ")) });
+        if !self.kv_all().contains(&mount) {
+            return Err(SafeError::InvalidRef { reference: r.canonical(), why: format!("names are listed below a KV mount ({})", self.kv_all().join(", ")) });
         }
         if !path.is_empty() && !valid_segment_path(path) {
             return Err(SafeError::InvalidRef { reference: r.canonical(), why: "the path below the mount: segments separated by /".into() });
         }
         let what = format!("list {mount}/{path}");
-        let (status, bytes) = self.call("GET", &format!("{mount}/metadata/{path}?list=true"), None)?;
+        let (status, bytes) = self.call("GET", &if self.kv1(mount) { format!("{mount}/{path}?list=true") } else { format!("{mount}/metadata/{path}?list=true") }, None)?;
         if status >= 400 {
             return Err(self.refused(status, &bytes, &what, Some(r)));
         }
@@ -794,6 +912,9 @@ impl SecretBackend for BaoBackend {
         let Target::Kv { mount, path } = self.target(r)? else {
             return Err(SafeError::NotSupported { backend: self.id.clone(), kind: "bao".into(), operation: "versions".into(), detail: "a database credential has leases or a current password, not versions".into() });
         };
+        if self.kv1(mount) {
+            return Err(self.no_versions(mount));
+        }
         let what = format!("versions of {mount}/{path}");
         let (status, bytes) = self.call("GET", &format!("{mount}/metadata/{path}"), None)?;
         if status >= 400 {
