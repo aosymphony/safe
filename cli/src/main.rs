@@ -28,6 +28,7 @@ mod eyes;
 mod forward;
 mod inventory;
 mod envelope;
+mod key_nodes;
 mod keys;
 mod leases;
 mod moves;

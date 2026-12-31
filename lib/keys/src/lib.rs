@@ -326,6 +326,8 @@ pub struct EndReport {
     pub forgotten: Vec<PathBuf>,
     /// the holders that keep the old version alive, and why
     pub blocked: Vec<(PathBuf, String)>,
+    /// what stands against the end on other nodes, a line each
+    pub elsewhere: Vec<String>,
     /// the end of the overlap that still runs
     pub overlap_until: Option<u64>,
 }
@@ -335,6 +337,14 @@ pub struct EndReport {
 /// the versions before it ended at the backend. `forget_missing`: a holder
 /// whose file is gone does not count. `dry`: looked at, nothing changed.
 pub async fn end(ledger: &Ledger, b: &dyn KeyBackend, key: &KeyRef, at: u64, forget_missing: bool, dry: bool, ctx: &AccessContext) -> Result<EndReport> {
+    end_unless(ledger, b, key, at, forget_missing, dry, &|_| Vec::new(), ctx).await
+}
+
+/// [`end`], and before a version ends `elsewhere` is asked what stands
+/// against it on other nodes: the holders here are wrapped anew all the same,
+/// so two nodes that wait for each other both come through.
+#[allow(clippy::too_many_arguments)]
+pub async fn end_unless(ledger: &Ledger, b: &dyn KeyBackend, key: &KeyRef, at: u64, forget_missing: bool, dry: bool, elsewhere: &(dyn Fn(KeyVersion) -> Vec<String> + Sync), ctx: &AccessContext) -> Result<EndReport> {
     // a dry run leaves no ledger behind where there is none
     let held = if dry { None } else { Some(ledger.hold()?) };
     let s = b.state(key, ctx).await?;
@@ -373,7 +383,11 @@ pub async fn end(ledger: &Ledger, b: &dyn KeyBackend, key: &KeyRef, at: u64, for
         }
     }
     out.overlap_until = r.open().map(|x| x.overlap_until).filter(|u| *u > at).max();
-    if let Some(first) = r.due(at).filter(|_| out.blocked.is_empty()) {
+    let due = r.due(at).filter(|_| out.blocked.is_empty());
+    if let Some(first) = due {
+        out.elsewhere = elsewhere(first);
+    }
+    if let Some(first) = due.filter(|_| out.elsewhere.is_empty()) {
         if !dry {
             b.end_before(key, first, ctx).await?;
             for x in r.rotations.iter_mut().filter(|x| x.stage == Stage::Overlap && x.to <= first) {

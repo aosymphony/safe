@@ -374,6 +374,61 @@ fn a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended() {
 
 // tests: delete key
 // tests: end key
+// tests: show key
+#[test]
+fn a_key_version_goes_only_when_every_node_said_what_it_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(b) = Bao::start() else { return };
+    let p = b.dir.path();
+    let cfg = p.join("cfg");
+    let more = |f: &str, s: &str| std::fs::write(cfg.join(f), format!("{}{s}", std::fs::read_to_string(cfg.join(f)).unwrap())).unwrap();
+    let url = std::fs::read_to_string(p.join("bao/url")).unwrap();
+    more("backends.yaml", &format!("  lab:\n    kind: bao\n    production: false\n    address: {}\n    token_file: {}/bao/token\n", url.trim(), p.display()));
+    more("policy.yaml", "  - refs: \"safe://lab/kek/*\"\n    operations: [create-key, rotate, list, destroy]\n");
+    // ssh, a stand-in: the file of the node is its answer, no file no answer
+    let bin = p.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("ssh"), format!("#!/bin/sh\necho \"$*\" >> {d}/asked\nshift 8\nif [ -f {d}/$1.json ]; then cat {d}/$1.json; else echo \"ssh: connect to host $1 port 22: No route to host\" >&2; exit 255; fi\n", d = p.display())).unwrap();
+    std::fs::set_permissions(bin.join("ssh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let k = "safe://lab/kek/acme/share";
+    let run = |args: &[&str]| b.cmd().env("PATH", &path).env("AO_SAFE_KEYS_NODES", "n2,n3").args(args).stdin(Stdio::null()).output().unwrap();
+    let key = || b.state()["keys"]["kek/acme/share"].clone();
+    let says = |n: &str, wrapped: serde_json::Value| std::fs::write(p.join(format!("{n}.json")), serde_json::to_string_pretty(&serde_json::json!({"key": k, "node": n, "wrapped": wrapped})).unwrap()).unwrap();
+    assert_eq!(code(&run(&["create", "key", "--key", k])), 0);
+    assert_eq!(code(&run(&["rotate", "key", "--key", k, "--overlap-seconds", "0"])), 0);
+    // what this node says of itself is what the others read
+    let o = run(&["show", "key", "--key", k, "--output", "json"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(v["node"].as_str().is_some_and(|n| !n.is_empty()) && v["wrapped"].is_array(), "{v}");
+    // n2 holds a data key under the old version, n3 does not answer
+    says("n2", serde_json::json!([{"file": "/d2/a.key", "version": 1}, {"file": "/d2/b.key", "version": 2}]));
+    for dry in ["true", "false"] {
+        let o = run(&["end", "key", "--key", k, "--dry-run", dry]);
+        let t = text(&o);
+        assert!(code(&o) == 1 && t.contains("node n2: /d2/a.key is wrapped under version 1") && !t.contains("b.key") && t.contains("node n3") && t.contains("No route to host"), "{t}");
+        assert_eq!(key()["oldest_usable"], 1, "nothing ended");
+    }
+    assert!(std::fs::read_to_string(p.join("asked")).unwrap().contains(&format!("n2 aoex safe show key --key '{k}' --output json")));
+    says("n2", serde_json::json!([{"file": "/d2/a.key", "version": 2}]));
+    says("n3", serde_json::json!([]));
+    let o = run(&["end", "key", "--key", k]);
+    assert!(code(&o) == 0 && text(&o).contains("asked, and nothing stands against it: n2, n3") && key()["oldest_usable"] == 2, "{}", text(&o));
+    // the deletion: a legal hold on another node refuses it, a file without one is named
+    let delete = |dry: &str| run(&["delete", "key", "--key", k, "--version", "1", "--ticket", "CHG-1", "--dry-run", dry]);
+    says("n3", serde_json::json!([{"file": "/d3/c.key", "version": 1, "holds": ["/d3/legal-holds.json hold-1 (case C-1, placed by anna)"]}]));
+    let o = delete("false");
+    assert!(code(&o) == 3 && text(&o).contains("node n3: /d3/c.key is under legal hold") && key()["oldest_kept"] == 1, "{}", text(&o));
+    says("n3", serde_json::json!([{"file": "/d3/c.key", "version": 1}]));
+    let o = delete("true");
+    assert!(code(&o) == 0 && text(&o).contains("n3:/d3/c.key") && key()["oldest_kept"] == 1, "{}", text(&o));
+    let o = delete("false");
+    assert!(code(&o) == 0 && text(&o).contains("n3:/d3/c.key") && key()["oldest_kept"] == 2, "{}", text(&o));
+    assert!(b.audit().contains("n3:/d3/c.key"), "the audit names what became unreadable there");
+}
+
+// tests: delete key
+// tests: end key
 #[test]
 fn a_key_version_is_not_destroyed_over_a_holder_that_cannot_be_read() {
     let Some(b) = Bao::start() else { return };

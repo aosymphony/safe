@@ -181,6 +181,7 @@ The backends and AO's access policy are not settings (§3, §4).
 | `safe.reach.ssh-fingerprints-file` | `AO_SAFE_REACH_SSH_FINGERPRINTS_FILE` | `off` | `trace secret`: the estate's list of fingerprints, `<node> <account> SHA256:<fingerprint>` per line; `off` = this node's accounts only |
 | `safe.reach.certificates` | `AO_SAFE_REACH_CERTIFICATES` | `ao` | `trace secret`: files and directories of PEM certificates, separated by `:`; `ao` = `$AO_DATA/ao/tls`; `off` = no certificate is compared |
 | `safe.reach.max-secrets` | `AO_SAFE_REACH_MAX_SECRETS` | `500` | `trace secret`: the most secrets read per store and run (1 to 100000); beyond it the store is `unknown` for the rest |
+| `safe.keys.nodes` | `AO_SAFE_KEYS_NODES` | empty | `end key`, `delete key`: the nodes asked for their own holders before a version goes; one that does not answer refuses it — [key-rotation.md](key-rotation.md) §3 |
 | `safe.reach.min-length` | `AO_SAFE_REACH_MIN_LENGTH` | `8` | `trace secret`: the shortest value compared with the store (4 to 256); a shorter one is `unknown` |
 
 - A value that is no time, no word of the setting or out of its range is refused with the setting's name (exit 2); nothing is read with a guessed value.
