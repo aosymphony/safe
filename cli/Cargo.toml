@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 # info and docs, alike in every family
-cli-about = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.89" }
+cli-about = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.90" }
 # THE FLEET PRIMITIVES (open leaf): the node-secret catalogue (node-secrets.yaml) as its
 # shared schema (fndn_prim::fleet::NodeSecrets — this family owns it)
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.90", features = ["fleet"] }
