@@ -17,14 +17,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 11 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 209 |
+| unit tests | `#[test]` in the crates' `src/` | 208 |
 | integration tests | `#[test]` in the crates' `tests/` | 43 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 89 | 39 | 0 |
+| `aoex-safe` | 88 | 39 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 32 | 0 | 0 |
 | `safe-drv-bao` | 30 | 1 | 0 |
@@ -92,7 +92,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `delete key` | failure | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `delete policy` | — | — | — | excluded by the test plan |
 | `docs` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
-| `docs` | unit | `aoex-safe` `the_checkout_documents_are_listed_and_read` | test | the checkout documents are listed and read |
+| `docs` | unit | `aoex-safe` `the_documents_of_the_checkout_are_listed_and_read` | test | the documents of the checkout are listed and read |
 | `docs` | unit | `aoex-safe` `about_docs_dirs` | test | about docs dirs |
 | `encrypt file` | cli | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `encrypt file` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
@@ -113,7 +113,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `end key` | failure | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs` | asserted | safe info (every command and whether it is built, text and JSON) and docs (the list, one document, an unknown one refused). |
-| `info` | unit | `aoex-safe` `the_title_and_class_come_from_repo_conf` | test | the title and class come from repo conf |
+| `info` | unit | `aoex-safe` `the_documents_of_the_checkout_are_listed_and_read` | test | the documents of the checkout are listed and read |
 | `list events` | cli | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `list events` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
 | `list events` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
