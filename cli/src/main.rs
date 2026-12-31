@@ -1334,7 +1334,7 @@ pub(crate) const MICRO: &[&str] = &["resolve", "resolve ref"];
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of safe, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
-const READS: &[&str] = &["docs", "resolve ref", "scan secrets", "trace secret"];
+const READS: &[&str] = &["check store", "docs", "resolve ref", "scan secrets", "trace secret"];
 
 /// What the generator of the man pages and the CLI spec knows of safe (`AO_GENERATE`)
 const GENERATE: command_spec::generate::Family = command_spec::generate::Family::new("safe", "aoex-safe", MICRO);
