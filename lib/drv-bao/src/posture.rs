@@ -824,6 +824,10 @@ pub fn collect(b: &BaoBackend, o: &Options, allowed: &dyn Fn(&str) -> bool) -> R
                 }
             }
         }
+        // version 1 keeps no time of a change: its secrets' age is not known, and that is said
+        for mount in &b.config().kv1_mounts {
+            rep.checks.push(Check::unknown("secret-not-rotated", "secrets", mount, "a KV mount of version 1 keeps no time of a change — the age of its secrets is not known"));
+        }
         if hidden > 0 {
             rep.checks.push(Check::unknown("secret-not-rotated", "secrets", "", format!("{hidden} secret(s) not judged — AO's policy does not allow `list` on them for this account")));
         }

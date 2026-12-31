@@ -45,6 +45,9 @@ fn stand_in(answer: impl Fn(&str, &str, &BTreeMap<String, String>, &str) -> (u16
             let body = String::from_utf8_lossy(&body).to_string();
             let (status, out) = answer(&method, &path, &headers, &body);
             log.lock().unwrap().push((method, path, headers, body));
+            if status == 0 {
+                continue; // carried out, and the connection lost before the answer
+            }
             let _ = write!(s, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{out}", out.len());
         }
     });
@@ -102,7 +105,7 @@ fn the_settings_name_sources_never_values() {
         ("kind: bao\naddress: https://x\nrole_id: r\n", "secret id's source"),
         ("kind: bao\naddress: https://x\nrole_id: r\nsecret_id: 3f0c-inline-value\n", "holds a value inline"),
         ("kind: bao\naddress: https://x\ntoken_ref: safe://other/kv/t\n", "comes from env: or file:"),
-        ("kind: bao\naddress: https://x\nauth: magic\n", "token · approle · jwt · cert"),
+        ("kind: bao\naddress: https://x\nauth: magic\n", "token · approle · jwt · kubernetes · cert"),
         ("kind: bao\naddress: https://x\nauth: cert\n", "client_cert_file and client_key_file"),
         ("kind: bao\naddress: http://127.0.0.1:8200\nauth: cert\nclient_cert_file: /c.pem\nclient_key_file: /k.pem\n", "https:// addresses only"),
         ("kind: bao\naddress: https://x\nauth: jwt\njwt_file: /j\n", "jwt_role"),
@@ -165,6 +168,34 @@ fn kv_v2_read_field_version_list_and_versions() {
     let seen = seen.lock().unwrap();
     assert!(seen.iter().all(|(_, _, h, _)| h.get("x-vault-namespace").map(String::as_str) == Some("ao")), "the namespace goes on every request");
     assert!(!seen.iter().any(|(_, p, _, _)| p.contains("revoke")));
+}
+
+#[test]
+fn a_kv_mount_of_version_1_is_read_written_and_listed_without_versions() {
+    let (addr, seen) = stand_in(|m, p, _, _| match (m, p) {
+        ("GET", "/v1/old/ao/db") => (200, r#"{"lease_duration":2764800,"data":{"user":"ao","password":"hunter1"}}"#.into()),
+        ("GET", "/v1/old/ao?list=true") => (200, r#"{"data":{"keys":["db","sub/"]}}"#.into()),
+        ("POST", "/v1/old/ao/db" | "/v1/old/ao/new") => (204, String::new()),
+        _ => (404, r#"{"errors":[]}"#.into()),
+    });
+    let d = tempfile::tempdir().unwrap();
+    let b = token_backend(&addr, d.path(), "kv1_mounts: [old, secret]\n");
+    assert_eq!((b.config().kv_mounts.clone(), b.kv_all()), (vec!["kv".to_string()], vec!["kv", "old", "secret"]), "the default gives way");
+    assert_eq!(pollster::block_on(b.get(&r("safe://bao/old/ao/db#password"), &ctx())).unwrap().expose(), b"hunter1");
+    assert!(matches!(pollster::block_on(b.get(&r("safe://bao/old/ao/none#password"), &ctx())), Err(SafeError::NotFound { .. })));
+    assert_eq!(pollster::block_on(b.list(&r("safe://bao/old/ao"), &ctx())).unwrap(), vec!["db", "sub/"]);
+    for e in [b.get_version(&r("safe://bao/old/ao/db#password"), Some(1)).map(drop).unwrap_err(), pollster::block_on(b.versions(&r("safe://bao/old/ao/db"), &ctx())).map(drop).unwrap_err()] {
+        assert!(matches!(e, SafeError::NotSupported { .. }) && e.to_string().contains("version 1"), "{e}");
+    }
+    for (at, v) in [("safe://bao/old/ao/db#password", "new-pw"), ("safe://bao/old/ao/new#token", "t-1")] {
+        pollster::block_on(b.store(&r(at), Secret::from_vec(v.as_bytes().to_vec()), &ctx())).unwrap();
+    }
+    let seen = seen.lock().unwrap();
+    let body = |path: &str| seen.iter().find(|(m, p, _, _)| m == "POST" && p == path).map(|x| serde_json::from_str::<Value>(&x.3).unwrap()).unwrap();
+    assert_eq!(body("/v1/old/ao/db"), json!({"user": "ao", "password": "new-pw"}), "the other fields stay");
+    assert_eq!(body("/v1/old/ao/new"), json!({"token": "t-1"}));
+    let e = BaoConfig::from_settings("bao", &settings("kind: bao\naddress: https://x\ntoken_env: T\nkv_mounts: [kv]\nkv1_mounts: [kv]\n")).unwrap_err().to_string();
+    assert!(e.contains("one of them"), "{e}");
 }
 
 #[test]
@@ -264,6 +295,35 @@ fn a_jwt_login_presents_the_token_to_its_role_and_is_a_session() {
 }
 
 #[test]
+fn a_pod_logs_in_with_the_token_kubernetes_gave_it() {
+    let (addr, seen) = stand_in(|m, p, h, b| match (m, p) {
+        ("POST", "/v1/auth/k8s-prod/login") if b.contains("\"role\":\"ao-engine\"") && b.contains("\"jwt\":\"eyJ.pod.sig\"") => {
+            (200, r#"{"auth":{"client_token":"t-pod","accessor":"acc-k","lease_duration":600,"renewable":true}}"#.into())
+        }
+        ("POST", "/v1/auth/k8s-prod/login") => (403, r#"{"errors":["service account name not authorized"]}"#.into()),
+        ("GET", "/v1/kv/data/x") if h.get("x-vault-token").map(String::as_str) == Some("t-pod") => (200, r#"{"data":{"data":{"value":"v"},"metadata":{"version":1}}}"#.into()),
+        ("POST", "/v1/auth/token/revoke-self") => (204, String::new()),
+        _ => (403, r#"{"errors":["permission denied"]}"#.into()),
+    });
+    let d = tempfile::tempdir().unwrap();
+    // as the kubelet writes it: readable for every account of the pod
+    let f = d.path().join("token");
+    let open = |token: &str| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(&f, token).unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        BaoBackend::open("bao", &settings(&format!("kind: bao\naddress: {addr}\nauth: kubernetes\nkubernetes_mount: k8s-prod\nkubernetes_role: ao-engine\nkubernetes_token_file: {}\n", f.display()))).unwrap()
+    };
+    let b = open("eyJ.pod.sig");
+    assert_eq!(pollster::block_on(b.get(&r("safe://bao/kv/x"), &ctx())).unwrap().expose(), b"v");
+    assert_eq!(b.session().unwrap().method, "kubernetes");
+    drop(b);
+    assert_eq!(seen.lock().unwrap().iter().filter(|(_, p, _, _)| p == "/v1/auth/token/revoke-self").count(), 1, "the login's token is AO's: ended");
+    let e = pollster::block_on(open("eyJ.other.sig").get(&r("safe://bao/kv/x"), &ctx())).err().unwrap().to_string();
+    assert!(e.contains("Kubernetes login at auth/k8s-prod (role ao-engine)") && !e.contains("eyJ.other"), "{e}");
+}
+
+#[test]
 fn a_dynamic_credential_is_leased_renewed_and_revoked() {
     let (addr, seen) = stand_in(|m, p, _, b| match (m, p) {
         ("GET", "/v1/database/creds/ao-ro") => (200, r#"{"lease_id":"database/creds/ao-ro/L1","lease_duration":60,"renewable":true,"data":{"username":"v-ao-ro-1","password":"dyn-pw-1"}}"#.into()),
@@ -358,6 +418,44 @@ fn a_sealed_or_unreachable_member_is_passed_over_for_the_next() {
     // a fallback in clear text off the loopback is refused like the address
     let bad = BaoConfig::from_settings("bao", &settings("kind: bao\naddress: https://a:8200\nfallback_addresses: [\"http://b.example.net:8200\"]\ntoken_env: T\n")).unwrap_err().to_string();
     assert!(bad.contains("loopback only"), "{bad}");
+}
+
+/// A member that carries the request out and whose answer is lost: what makes
+/// or changes something is not asked of the next member.
+#[test]
+fn a_request_whose_answer_was_lost_is_not_made_twice() {
+    let d = tempfile::tempdir().unwrap();
+    let kept = Arc::new(Mutex::new((1u64, "old-1".to_string())));
+    let of = |kept: &Arc<Mutex<(u64, String)>>, lose: bool| {
+        let kept = kept.clone();
+        move |m: &str, p: &str, _: &BTreeMap<String, String>, body: &str| -> (u16, String) {
+            let mut k = kept.lock().unwrap();
+            match (m, p) {
+                ("GET", "/v1/database/creds/ro") if lose => (0, String::new()),
+                ("GET", "/v1/database/creds/ro") => (200, r#"{"lease_id":"database/creds/ro/2","lease_duration":60,"renewable":true,"data":{"username":"v-2","password":"p-2"}}"#.into()),
+                ("GET", "/v1/kv/data/ao/app") => (200, format!(r#"{{"data":{{"data":{{"password":"{}"}},"metadata":{{"version":{}}}}}}}"#, k.1, k.0)),
+                ("POST", "/v1/kv/data/ao/app") => {
+                    let v: Value = serde_json::from_str(body).unwrap();
+                    if v["options"]["cas"].as_u64() != Some(k.0) {
+                        return (400, r#"{"errors":["check-and-set parameter did not match the current version"]}"#.into());
+                    }
+                    *k = (k.0 + 1, v["data"]["password"].as_str().unwrap().to_string());
+                    (if lose { 0 } else { 200 }, "{}".into())
+                }
+                _ => (404, "{}".into()),
+            }
+        }
+    };
+    let (first, asked1) = stand_in(of(&kept, true));
+    let (second, asked2) = stand_in(of(&kept, false));
+    let b = token_backend(&first, d.path(), &format!("fallback_addresses: [{second}]\n"));
+    // an account: the first member may have made one — a second is not made
+    let e = pollster::block_on(b.lease(&r("safe://bao/database/creds/ro"), &ctx())).err().expect("no answer is no lease").to_string();
+    assert!(e.contains("may have been carried out"), "{e}");
+    assert_eq!((asked1.lock().unwrap().len(), asked2.lock().unwrap().len()), (1, 0), "the account is asked for once");
+    // a write whose answer is lost: the secret says that it was made
+    pollster::block_on(b.store(&r("safe://bao/kv/ao/app#password"), Secret::from_vec(b"new-2".to_vec()), &ctx())).unwrap();
+    assert_eq!(*kept.lock().unwrap(), (2, "new-2".to_string()), "written once, and said so");
 }
 
 #[test]

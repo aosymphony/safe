@@ -234,20 +234,38 @@ fn wanted(p: &Path, all: bool) -> bool {
     all || name.starts_with(".env") || name.ends_with(".env") || p.extension().is_some_and(|x| EXTS.contains(&x.to_string_lossy().as_ref()))
 }
 
-fn walk(dir: &Path, all: bool, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
+fn walk(dir: &Path, all: bool, out: &mut Vec<PathBuf>, unread: &mut Vec<(PathBuf, String)>) {
+    let rd = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) => {
+            unread.push((dir.to_path_buf(), e.to_string()));
+            return;
+        }
+    };
+    let mut entries = Vec::new();
+    for e in rd {
+        match e {
+            Ok(e) => entries.push(e),
+            Err(e) => unread.push((dir.to_path_buf(), e.to_string())),
+        }
+    }
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let p = e.path();
-        let Ok(ft) = e.file_type() else { continue };
+        let ft = match e.file_type() {
+            Ok(ft) => ft,
+            Err(e) => {
+                unread.push((p, e.to_string()));
+                continue;
+            }
+        };
         if ft.is_symlink() {
             continue;
         }
         let name = e.file_name().to_string_lossy().to_string();
         if ft.is_dir() {
             if !SKIP_DIRS.contains(&name.as_str()) && !name.starts_with(".git") {
-                walk(&p, all, out);
+                walk(&p, all, out, unread);
             }
         } else if ft.is_file() && wanted(&p, all) {
             out.push(p);
@@ -257,13 +275,18 @@ fn walk(dir: &Path, all: bool, out: &mut Vec<PathBuf>) {
 
 /// The files a scan reads under `root` (a file: itself).
 pub(crate) fn files(root: &Path, all: bool) -> Vec<PathBuf> {
-    let mut out = Vec::new();
+    files_and_unread(root, all).0
+}
+
+/// [`files`], and what could not be listed, with the reason.
+fn files_and_unread(root: &Path, all: bool) -> (Vec<PathBuf>, Vec<(PathBuf, String)>) {
+    let (mut out, mut unread) = (Vec::new(), Vec::new());
     if root.is_file() {
         out.push(root.to_path_buf());
     } else {
-        walk(root, all, &mut out);
+        walk(root, all, &mut out, &mut unread);
     }
-    out
+    (out, unread)
 }
 
 /// The readers' document of `scan secrets`.
@@ -275,13 +298,22 @@ pub(crate) fn scan(root: &Path, all: bool) -> (usize, Vec<Finding>) {
     (n, found)
 }
 
+fn too_large() -> String {
+    format!("larger than {MAX_BYTES} bytes")
+}
+
 /// Scan a path: (files read, findings, the files left out with the reason).
 pub(crate) fn scan_all(root: &Path, all: bool) -> (usize, Vec<Finding>, Vec<String>) {
     let mut n = 0;
     let mut found = Vec::new();
     let mut left = Vec::new();
     let base = if root.is_file() { root.parent().unwrap_or(Path::new("")) } else { root };
-    for p in files(root, all) {
+    let (listed, unread) = files_and_unread(root, all);
+    for (p, why) in unread {
+        let shown = p.strip_prefix(base).ok().filter(|s| !s.as_os_str().is_empty()).unwrap_or(&p).display().to_string();
+        left.push(format!("{shown}: {why}"));
+    }
+    for p in listed {
         let shown = p.strip_prefix(base).unwrap_or(&p).display().to_string();
         let md = match std::fs::metadata(&p) {
             Ok(md) => md,
@@ -291,7 +323,7 @@ pub(crate) fn scan_all(root: &Path, all: bool) -> (usize, Vec<Finding>, Vec<Stri
             }
         };
         if md.len() > MAX_BYTES {
-            left.push(format!("{shown}: larger than {MAX_BYTES} bytes"));
+            left.push(format!("{shown}: {}", too_large()));
             continue;
         }
         let bytes = match std::fs::read(&p) {
@@ -416,15 +448,24 @@ pub(crate) fn scan_secrets(_env: &Env, path: &str, all_files: bool, source: &str
         };
         print_json(&as_findings(&source, &found, &left, &safe_audit::now_rfc3339()));
     } else if json {
-        print_json(&json!({ "path": root.display().to_string(), "all_files": all_files, "files": n, "findings": found }));
+        print_json(&json!({ "path": root.display().to_string(), "all_files": all_files, "files": n, "findings": found, "left_out": left }));
     } else {
         for f in &found {
             let size = if f.length > 0 { format!(" ({} characters)", f.length) } else { String::new() };
             println!("FINDING {}:{} {}: {}{size} — reference it (safe://<backend>/<path>#<field>, env:, file:, vault:) or mark a reviewed fake `# safe-scan: allow <why>`", f.file, f.line, f.rule, f.key);
         }
-        println!("{n} file(s) under {}, {} finding(s)", root.display(), found.len());
+        println!("{n} file(s) under {}, {} finding(s){}", root.display(), found.len(), if left.is_empty() { String::new() } else { format!(", {} left out", left.len()) });
     }
-    Ok(if found.is_empty() { 0 } else { 1 })
+    // THE READERS' DOCUMENT CARRIES WHAT WAS LEFT OUT ITSELF; here it is said, and a file or a
+    // folder that could not be read is no clean scan (one above the size limit is only named)
+    let mut unread = 0;
+    if output != "findings" {
+        for l in &left {
+            eprintln!("aoex safe: scan secrets: not scanned: {l}");
+        }
+        unread = left.iter().filter(|l| !l.ends_with(&too_large())).count();
+    }
+    Ok(if found.is_empty() && unread == 0 { 0 } else { 1 })
 }
 
 /// THE VALUE OF ONE FINDING, for `trace secret` (crate::reach) — read back

@@ -83,7 +83,7 @@ The other families start safe's resolver, `aoex-safe resolve ref` ([moves.md](mo
 - Test fixtures (`specs/test/`, `tests/`, `fixtures/`) get the private-key and token rules only: a scenario's deliberately fake password is no configuration.
 - A reviewed line passes with `# safe-scan: allow <why>`.
 - A finding names the key, the rule and the value's length — never the value.
-- The same rules for any checkout or directory: `aoex safe scan secrets --path <PATH>` (exit 0 clean, 1 a finding, 2 no such path).
+- The same rules for any checkout or directory: `aoex safe scan secrets --path <PATH>` (exit 0 clean, 1 a finding or a file or folder that could not be read, 2 no such path). What was left out is named: on stderr, and as `left_out` in the JSON.
 
 ### The readers' document
 

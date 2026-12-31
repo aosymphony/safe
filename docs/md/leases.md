@@ -68,6 +68,7 @@ The lease tracker (crate `safe-lease`) records every lease AO takes, renews it w
 7. A lease the backend no longer knows is closed as `gone`.
 8. A renewal or revocation that fails leaves the lease open with the reason in `last_error`; the next pass tries again.
 9. Closed records older than seven days are removed.
+10. A record that cannot be read is named and counts as failed; every other lease is handled as always. `list leases` and `revoke lease` name it too and exit 1; the gauge `safe.leases.unread` counts such records.
 
 - One pass runs at a time: a second one started meanwhile does nothing and says so.
 - `--dry-run` reports what the pass would do, asks no backend and changes nothing.

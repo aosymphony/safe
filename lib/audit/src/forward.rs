@@ -149,7 +149,8 @@ pub fn write_cursor(ao_data: &Path, name: &str, c: &Cursor) -> Result<(), String
     let p = d.join(format!("{name}.json"));
     let tmp = d.join(format!(".{name}.json.{}", std::process::id()));
     let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, format!("{text}\n")).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let mut f = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::io::Write::write_all(&mut f, format!("{text}\n").as_bytes()).and_then(|()| f.sync_all()).map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, &p).map_err(|e| format!("{}: {e}", p.display()))
 }
 

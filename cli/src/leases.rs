@@ -116,12 +116,17 @@ fn lease_json(r: &Record, now: u64, near: u64) -> Value {
 
 pub(crate) fn list_leases(env: &Env, state: &str, near: u64, emit: &str, json_out: bool) -> R<u8> {
     let tracker = Tracker::open(&env.ao_data);
-    let all = tracker.list()?;
+    let (all, unread) = tracker.list_known()?;
+    say_unread(&unread);
     let now = safe_lease::now();
     match emit {
         // a feed carries the fault itself (safe.leases.unrevoked): the collector keeps its reading
         "gauges" => {
-            print_json(&safe_lease::gauges(&all, now, near));
+            let mut g = safe_lease::gauges(&all, now, near);
+            if !unread.is_empty() {
+                g["safe.leases.unread"] = json!(unread.len());
+            }
+            print_json(&g);
             return Ok(0);
         }
         "lines" => {
@@ -138,6 +143,7 @@ pub(crate) fn list_leases(env: &Env, state: &str, near: u64, emit: &str, json_ou
             "ledger": tracker.dir(), "near_seconds": near,
             "leases": shown.iter().map(|r| lease_json(r, now, near)).collect::<Vec<_>>(),
             "gauges": safe_lease::gauges(&all, now, near),
+            "unread": unread,
         }));
     } else if shown.is_empty() {
         println!("no {}lease in {}", if state == "all" { "" } else { "open " }, tracker.dir().display());
@@ -153,7 +159,14 @@ pub(crate) fn list_leases(env: &Env, state: &str, near: u64, emit: &str, json_ou
         eprintln!("aoex safe: {alerts} lease(s) left unrevoked by an ended consumer or past their time to live — `aoex safe renew leases` revokes and closes them (or: revoke lease --ended)");
         return Ok(1);
     }
-    Ok(0)
+    Ok(u8::from(!unread.is_empty()))
+}
+
+/// The records of the ledger that cannot be read, by name.
+fn say_unread(unread: &[String]) {
+    for u in unread {
+        eprintln!("aoex safe: a lease is not known: {u}");
+    }
 }
 
 // ── renew leases ────────────────────────────────────────────────────
@@ -190,10 +203,12 @@ pub(crate) fn revoke_lease(env: &Env, lease: Option<&str>, job: Option<&str>, en
     let tracker = Tracker::open(&env.ao_data);
     let lease = lease.filter(|l| !l.trim().is_empty());
     let job = job.filter(|j| !j.trim().is_empty());
+    let (known, unread) = tracker.list_known()?;
+    say_unread(&unread);
     let chosen: Vec<Record> = match (lease, job, ended) {
         (Some(l), None, false) => vec![tracker.find(l)?],
-        (None, Some(j), false) => tracker.list()?.into_iter().filter(|r| r.is_open() && r.job == j).collect(),
-        (None, None, true) => tracker.list()?.into_iter().filter(|r| r.is_open() && (r.abandoned || r.holder.liveness() == Liveness::Ended)).collect(),
+        (None, Some(j), false) => known.into_iter().filter(|r| r.is_open() && r.job == j).collect(),
+        (None, None, true) => known.into_iter().filter(|r| r.is_open() && (r.abandoned || r.holder.liveness() == Liveness::Ended)).collect(),
         (None, None, false) => return Err(SafeError::InvalidRef { reference: "revoke lease".into(), why: "name the lease (its short name), or --job-id, or --ended".into() }),
         _ => return Err(SafeError::InvalidRef { reference: "revoke lease".into(), why: "one of: a lease, --job-id, --ended".into() }),
     };
@@ -201,13 +216,14 @@ pub(crate) fn revoke_lease(env: &Env, lease: Option<&str>, job: Option<&str>, en
     chosen.sort_by_key(|r| r.kind == safe_core::LeaseKind::Token);
     if chosen.is_empty() {
         println!("no open lease {} — nothing to revoke", job.map(|j| format!("of job {j}")).unwrap_or_else(|| "left by an ended consumer".into()));
-        return Ok(0);
+        return Ok(u8::from(!unread.is_empty()));
     }
     let me = caller();
     let ctx = AccessContext::new(me.clone(), Channel::Cli, reason);
     let policy = env.policy()?;
     let pool = Pool::new(env);
-    let (mut worst, mut done) = (0u8, 0usize);
+    // naming one lease, the others are not asked for
+    let (mut worst, mut done) = (u8::from(lease.is_none() && !unread.is_empty()), 0usize);
     for rec in &chosen {
         let name = format!("{} {} ({})", rec.short, rec.reference, rec.consumer());
         if !rec.is_open() {

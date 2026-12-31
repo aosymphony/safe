@@ -346,6 +346,26 @@ fn no_lease_without_its_audit_line() {
     assert!(w.tracker.list().unwrap().is_empty(), "and no record claims it");
 }
 
+/// One damaged record: every other lease is still listed, renewed and given
+/// back — and the damaged one is named, never left out in silence.
+#[test]
+fn a_record_that_cannot_be_read_takes_no_other_lease_with_it() {
+    let w = world();
+    let left = w.take(ended_holder(), "run-1");
+    let held = w.take(Holder::me(), "run-2");
+    let dir = w.data.join("state/safe/leases");
+    std::fs::write(dir.join("00000000.json"), "{\"short\": \"0000").unwrap();
+    let report = w.pass(PassOptions::default());
+    assert_eq!((report.revoked, report.failed), (1, 1), "{:?}", report.lines);
+    assert!(report.lines.iter().any(|l| l.contains("00000000.json")), "{:?}", report.lines);
+    assert!(!w.tracker.find(&left.short).unwrap().is_open(), "the lease left behind is given back");
+    assert!(w.tracker.find(&held.short).unwrap().is_open());
+    assert!(w.tracker.find("ffffffff").unwrap_err().to_string().contains("00000000.json"), "what is not found may be the damaged one");
+    let (known, unread) = w.tracker.list_known().unwrap();
+    assert_eq!((known.len(), unread.len()), (2, 1));
+    assert!(w.tracker.list().is_err(), "whoever needs all of them is told");
+}
+
 /// The pass lock is free the moment its holder lets go — also while a copy
 /// of its descriptor lives on elsewhere: what a process forked by another
 /// thread holds until its exec (here a dup, the same open file description).

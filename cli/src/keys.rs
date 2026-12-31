@@ -295,6 +295,7 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
     let detail = match (r.ended_before, r.overlap_until) {
         (Some(v), _) => {
             println!("  the versions before {} {ended}: they unwrap nothing{}", v.0, if a.dry { "" } else { " any more" });
+            println!("  {OTHER_NODES}");
             if let Some(n) = p.needs {
                 println!("  four eyes {n}");
             }
@@ -317,6 +318,9 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
     Ok(if !r.blocked.is_empty() || (named && r.ended_before.is_none() && r.overlap_until.is_some()) { 1 } else { 0 })
 }
 
+/// What this node's ledger cannot say.
+const OTHER_NODES: &str = "other nodes: each knows the holders it wrote itself — ask there too (`aoex safe list keys`): data wrapped on another node under a version that goes is lost";
+
 // ── delete key: crypto-shredding ────────────────────────────────────
 
 /// The standing legal holds over a file: the first `legal-holds.json` in
@@ -326,7 +330,13 @@ pub(crate) fn standing_holds(file: &std::path::Path) -> Vec<String> {
     let mut dir = file.parent();
     while let Some(d) = dir {
         let rec = d.join("legal-holds.json");
-        if let Ok(text) = std::fs::read_to_string(&rec) {
+        let text = match std::fs::read_to_string(&rec) {
+            Ok(t) => Some(t),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => None,
+            // one that cannot be read holds as one that does not parse
+            Err(e) => return vec![format!("{}: unreadable ({e}) — taken as a hold", rec.display())],
+        };
+        if let Some(text) = text {
             let v: serde_json::Value = match serde_json::from_str(&text) {
                 Ok(v) => v,
                 // a record that does not parse holds everything: fail closed
@@ -393,14 +403,20 @@ pub(crate) fn delete_key(env: &Env, version: u32, a: Args) -> R<u8> {
     let rec = ledger.get(&k)?;
     let mut affected: Vec<std::path::PathBuf> = Vec::new();
     let mut holds: Vec<String> = Vec::new();
+    let mut unread: Vec<String> = Vec::new();
     for f in rec.iter().flat_map(|r| r.holders.iter()) {
         match safe_keys::read_holder(f) {
             Ok(w) if w.kek == k && w.version.0 <= version => {
                 holds.extend(standing_holds(f));
                 affected.push(f.clone());
             }
-            _ => {}
+            Ok(_) => {}
+            Err(e) => unread.push(e.to_string()),
         }
+    }
+    if !unread.is_empty() {
+        // what it holds, and whether it is held, nobody knows: a share that is not mounted is no file that is gone
+        return refused(env, &k, op, &a, SafeError::Denied { why: format!("{} holder(s) of {k} on this node cannot be read — what they hold, and whether a legal hold stands over it, is not known: {} — nothing destroyed (`aoex safe end key --key {k} --forget-missing true` forgets a file that is gone for good)", unread.len(), unread.join("; ")) });
     }
     if !holds.is_empty() {
         return refused(env, &k, op, &a, SafeError::Denied { why: format!("{} file(s) that would become unreadable are under legal hold: {} — nothing destroyed", affected.len(), holds.join("; ")) });
@@ -418,6 +434,7 @@ pub(crate) fn delete_key(env: &Env, version: u32, a: Args) -> R<u8> {
         println!("  policy     allowed by rule {}", p.rule);
         println!("  would      destroy versions {}–{version} for good; version {} and later stay", s.oldest_kept.0, version + 1);
         println!("  unreadable {} file(s): {listed}", affected.len());
+        println!("  {OTHER_NODES}");
         println!("  legal hold none over them");
         println!("  four eyes  {}", p.needs.unwrap_or_else(|| "not needed".into()));
         return Ok(0);
@@ -456,5 +473,9 @@ mod shred_tests {
         assert!(h[0].contains("hold-1 (case C-1, placed by anna)"), "{h:?}");
         std::fs::write(&rec, "not json").unwrap();
         assert!(standing_holds(&f)[0].contains("taken as a hold"), "an unreadable record holds: fail closed");
+        // … and one that cannot be opened at all (here a directory in its place)
+        std::fs::remove_file(&rec).unwrap();
+        std::fs::create_dir(&rec).unwrap();
+        assert!(standing_holds(&f).first().is_some_and(|h| h.contains("taken as a hold")), "a record that cannot be read is no missing record");
     }
 }

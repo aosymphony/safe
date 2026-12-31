@@ -61,6 +61,11 @@ backends:
     auth: cert                                        # a TLS client certificate
     client_cert_file: /etc/pki/ao/node.pem
     client_key_file: /etc/pki/ao/node.key
+  bao-pod:
+    kind: bao
+    address: https://bao.example.net:8200
+    auth: kubernetes                                  # AO in a pod: its service account
+    kubernetes_role: ao-engine
   hsm:
     kind: pkcs11                                      # a PKCS#11 token: keys plane only
     module: /usr/lib64/pkcs11/libsofthsm2.so
@@ -81,17 +86,20 @@ The settings of a `bao` backend:
 | `address` | `https://host:port`; `http://` for a loopback address only |
 | `ca_file` | a PEM file; with it only its certificates are trusted, without it the public web roots |
 | `namespace` | sent as `X-Vault-Namespace` |
-| `auth` | `token`, `approle`, `jwt` or `cert`; default: `approle` when a role or secret id is named, else `token` |
+| `auth` | `token`, `approle`, `jwt`, `kubernetes` or `cert`; default: `approle` when a role or secret id is named, else `token` |
 | `token_file` · `token_env` · `token_ref` | where the configured token is: a 0600 file, a variable, `env:NAME` or `file:/path` |
 | `role_id` · `role_id_file` · `role_id_env` | the AppRole's role id (an identifier: inline is allowed) |
 | `secret_id_file` · `secret_id_env` · `secret_id_ref` | where the AppRole's secret id is; never inline |
 | `approle_mount` | the AppRole auth mount (default `approle`) |
 | `jwt_role` · `jwt_mount` | the role of the jwt auth method and its mount (default `jwt`) — `auth: jwt` |
 | `jwt_file` · `jwt_env` · `jwt_ref` | where the JWT is; never inline |
+| `kubernetes_role` · `kubernetes_mount` | the role of the kubernetes auth method and its mount (default `kubernetes`) — `auth: kubernetes` |
+| `kubernetes_token_file` | the pod's own token (default `/var/run/secrets/kubernetes.io/serviceaccount/token`), read at every login; the one login file the 0600 rule does not hold for: the kubelet writes it into the pod's own mount |
 | `client_cert_file` · `client_key_file` | the TLS client certificate and its key (PEM, the key 0600) — `auth: cert` |
 | `cert_role` · `cert_mount` | the role of the cert auth method (optional) and its mount (default `cert`) |
-| `fallback_addresses` | the other members of the same cluster, asked when a member cannot be reached or answers 503 |
+| `fallback_addresses` | the other members of the same cluster, asked when a member cannot be reached or answers 503; a request that may have been carried out and must not run twice (a database account, a write, a rotation) is not asked of another member |
 | `kv_mounts` | the KV v2 mounts (default `kv`, `secret`) |
+| `kv1_mounts` | the KV mounts of version 1 (default none; a mount named here is not one of `kv_mounts`): read, written and listed; no versions, no check that another writer came in between |
 | `database_mounts` | the database secrets engines (default `database`) |
 | `key_mounts` | the transit engines; a mount below one of them counts too (default `transit`, `kek`) |
 | `production` | `false`: a lab whose keys rotate and end without a second person; absent or `true`: four eyes |

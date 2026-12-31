@@ -66,14 +66,16 @@ For each `move`, in this order:
    `--confirm-by store` asks no consumer (the read-back only): for an identity provider that cannot be reached from here.
 7. The old file STAYS.
 
-- The run is a journal, `$AO_DATA/state/safe/moves/<id>.json` (0600): kinds, paths, lines, references, states — never a value.
+- The run is a journal, `$AO_DATA/state/safe/moves/<id>.json` (0600): kinds, paths, lines, references, states — never a value. An item is in it as `moving` before the first change, and with its end after the last: a run that dies in between is known to both passes.
+- An answer of the store other than "nothing there" (no right to read, no leader) is not taken for an empty place: the item fails and nothing is written; `--replace` writes without looking.
+- A journal that cannot be read stops both passes, and is named.
 - Every store and every removal is an audit line ([design.md](design.md) §8).
 - The writer's login ends with the command.
 
 ## 3. The second pass and the way back
 
 - `--remove-old`: for every moved item of the journals whose line (or reference file) still names the reference, the store's value is compared with the file's; equal, the file is overwritten and removed; otherwise it is kept and said so. A reference file that names the file as its fallback (`fallback: file`) keeps it. A vvft credentials line has no old file: its value left the `.env` when the line was rewritten, the `.env` stays with its other lines.
-- `--back`: every line of the journals put back and every reference file removed (newest run first); a file that was removed is written again from the store (0600, as its family writes it: a key's bytes, a service key and ctpl's secret without a newline); a vvft credentials line is written again as `KEY=<the store's value>`; the values stay in the store.
+- `--back`: every line of the journals put back and every reference file removed (newest run first); a file that was removed is written again from the store (0600, as its family writes it: a key's bytes, a service key and ctpl's secret without a newline); a vvft credentials line is written again as `KEY=<the store's value>`; the values stay in the store. An item whose line or reference file does not name the moved reference any more (rotated or changed since) fails, and nothing is written.
 - Both take `--dry-run` and `--kind` (only the items of those kinds).
 
 ## 4. The logins
