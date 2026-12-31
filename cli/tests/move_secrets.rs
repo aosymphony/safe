@@ -512,19 +512,25 @@ fn a_rewritten_configuration_and_its_reference_file_are_synced() {
     let o = c.output().unwrap();
     assert!(text(&o).contains("2 moved, 0 failed"), "{}", text(&o));
     let trace = std::fs::read_to_string(&log).unwrap();
-    let lines: Vec<&str> = trace.lines().collect();
-    let synced = |from: usize, what: &str| lines.iter().skip(from).position(|l| l.contains("sync(") && l.contains(&format!("<{what}>"))).map(|i| i + from);
-
-    // the configuration file: bytes, name, directory
-    let conf = e.home().join("config/wfen/credentials/db-loader.yaml");
-    let conf_s = conf.display().to_string();
-    let named = lines.iter().position(|l| l.contains("rename") && l.contains(&format!("\"{conf_s}\"")) && l.ends_with("= 0")).unwrap_or_else(|| panic!("no rename to {conf_s}\n{trace}"));
-    let bytes = lines[..named].iter().any(|l| l.contains("sync(") && l.contains(&format!("{}/db-loader.", conf.parent().unwrap().display())));
-    assert!(bytes, "the bytes were not synced before the rename\n{trace}");
-    assert!(synced(named, &conf.parent().unwrap().display().to_string()).is_some(), "the directory was not synced after the rename\n{trace}");
-
-    // the reference file, created in place: bytes, directory
-    let rf = e.dir.path().join("data/ao/service/wfen.key.ref");
-    let made = synced(0, &rf.display().to_string()).unwrap_or_else(|| panic!("the reference file was not synced\n{trace}"));
-    assert!(synced(made, &rf.parent().unwrap().display().to_string()).is_some(), "its directory was not synced\n{trace}");
+    // safe hides its memory (it holds values), so the trace has no paths of its own: the ORDER is what is
+    // looked at, of safe's own process: C a file created, S a sync, R a rename
+    let own = trace.split_whitespace().next().unwrap();
+    let order: String = trace
+        .lines()
+        .filter_map(|l| l.strip_prefix(own))
+        .map(str::trim_start)
+        .filter_map(|l| match l {
+            l if l.starts_with("fsync(") && l.ends_with("= 0") => Some('S'),
+            l if l.starts_with("rename") && l.ends_with("= 0") => Some('R'),
+            l if l.starts_with("openat(") && l.contains("O_WRONLY|O_CREAT|O_EXCL") => Some('C'),
+            _ => None,
+        })
+        .collect();
+    let files: Vec<&str> = order.split('C').skip(1).collect();
+    // a file under its last name: bytes, directory; under a first name: bytes, the name, the directory, for each name
+    for f in &files {
+        assert!(["SS", "SRS", "SRSRS"].contains(f), "a file or its name was not synced: {f} in {order}\n{trace}");
+    }
+    assert!(files.contains(&"SRSRS"), "the configuration file is written beside its place first: {order}");
+    assert!(files.contains(&"SS"), "the reference file is created in its place: {order}");
 }
