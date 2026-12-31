@@ -125,11 +125,11 @@ pub(crate) fn print_json(v: &Value) {
 
 pub fn run(cli: Cli) -> R<u8> {
     if let Top::Info { json } = &cli.command {
-        crate::about::info("safe", &command_spec::micro::shaped(<Cli as clap::CommandFactory>::command()), *json);
+        crate::about::info(&command_spec::micro::shaped(<Cli as clap::CommandFactory>::command()), *json);
         return Ok(0);
     }
     if let Top::Docs { name, json } = &cli.command {
-        return Ok(match crate::about::docs("safe", name.as_deref(), *json) {
+        return Ok(match crate::about::docs(name.as_deref(), *json) {
             Ok(()) => 0,
             Err(m) => {
                 eprintln!("aoex safe: {m}");
