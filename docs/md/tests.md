@@ -17,14 +17,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey | `specs/test/cli/scenarios.tab` | 11 |
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
-| unit tests | `#[test]` in the crates' `src/` | 207 |
-| integration tests | `#[test]` in the crates' `tests/` | 42 |
+| unit tests | `#[test]` in the crates' `src/` | 209 |
+| integration tests | `#[test]` in the crates' `tests/` | 43 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 87 | 38 | 0 |
+| `aoex-safe` | 89 | 39 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 32 | 0 | 0 |
 | `safe-drv-bao` | 30 | 1 | 0 |
@@ -84,7 +84,10 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `decrypt file` | failure | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `decrypt file` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `delete key` | cli | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
+| `delete key` | unit | `aoex-safe` `the_nodes_asked_are_the_others_and_every_word_is_a_node` | test | the nodes asked are the others and every word is a node |
+| `delete key` | unit | `aoex-safe` `an_answer_counts_only_from_its_node_for_the_key_and_with_versions` | test | an answer counts only from its node for the key and with versions |
 | `delete key` | unit | `aoex-safe` `delete_key_finds_a_standing_hold_above_a_file_and_not_a_released_one` | test | delete key finds a standing hold above a file and not a released one |
+| `delete key` | integration | `aoex-safe` `a_key_version_goes_only_when_every_node_said_what_it_holds` | test | a key version goes only when every node said what it holds |
 | `delete key` | integration | `aoex-safe` `a_key_version_is_not_destroyed_over_a_holder_that_cannot_be_read` | test | a key version is not destroyed over a holder that cannot be read |
 | `delete key` | failure | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `delete policy` | — | — | — | excluded by the test plan |
@@ -99,8 +102,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `end key` | cli | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | cli | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `end key` | cli | `store-posture` | exit | check store against an OpenBao (stand-in, recorded answers) — the findings of a badly kept store with their fixes, text, json and the readers' document |
+| `end key` | unit | `aoex-safe` `the_nodes_asked_are_the_others_and_every_word_is_a_node` | test | the nodes asked are the others and every word is a node |
+| `end key` | unit | `aoex-safe` `an_answer_counts_only_from_its_node_for_the_key_and_with_versions` | test | an answer counts only from its node for the key and with versions |
 | `end key` | unit | `safe-keys` `old_and_new_unwrap_in_the_overlap_and_the_old_one_ends_after_it` | test | old and new unwrap in the overlap and the old one ends after it |
 | `end key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
+| `end key` | integration | `aoex-safe` `a_key_version_goes_only_when_every_node_said_what_it_holds` | test | a key version goes only when every node said what it holds |
 | `end key` | integration | `aoex-safe` `a_key_version_is_not_destroyed_over_a_holder_that_cannot_be_read` | test | a key version is not destroyed over a holder that cannot be read |
 | `end key` | failure | `encrypt-file` | asserted | encrypt file and decrypt file against a stand-in OpenBao — the dry run, the policy outside a run, a changed file, a rotation that leaves the data alone. |
 | `end key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
@@ -252,6 +258,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `show key` | cli | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
 | `show key` | unit | `safe-keys` `the_ledger_is_private_and_holds_no_key` | test | the ledger is private and holds no key |
 | `show key` | integration | `aoex-safe` `a_key_is_made_rotated_with_an_overlap_and_its_old_version_ended` | test | a key is made rotated with an overlap and its old version ended |
+| `show key` | integration | `aoex-safe` `a_key_version_goes_only_when_every_node_said_what_it_holds` | test | a key version goes only when every node said what it holds |
 | `show key` | failure | `delete-key` | asserted | delete key (crypto-shredding) against a stand-in OpenBao — the ticket, the newest version, a version that still unwraps, four eyes, a legal-hold key and a standing legal hold refused |
 | `show key` | failure | `key-rotation` | asserted | create key, rotate key, show key, end key against a stand-in OpenBao — the overlap, its end, the dry runs, the policy and the four eyes of a production backend. |
 | `show key` | failure | `sign-file` | asserted | create key with a signing algorithm, show key with its public key and sign file against a stand-in OpenBao, every signature checked with openssl |
