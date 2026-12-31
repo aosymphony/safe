@@ -709,7 +709,7 @@ fn found(root: &Path, all_files: bool, key: &str, line: usize) -> (usize, Vec<Fo
     (files, out)
 }
 
-fn node_name() -> String {
+pub(crate) fn node_name() -> String {
     let mut buf = [0u8; 256];
     // SAFETY: gethostname writes at most `buf.len()` bytes into `buf`
     #[allow(unsafe_code)]
