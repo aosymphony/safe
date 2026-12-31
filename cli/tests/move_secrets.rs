@@ -488,3 +488,49 @@ fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
     let all = e.everything();
     assert!(all.contains("rotate secret: session-key"), "the rotation is audited");
 }
+
+/// THE ORDER A LOSS OF POWER ASKS FOR, as the kernel saw it: the new bytes of
+/// a configuration file and of a reference file are on the disk before the
+/// name points to them, and the directory after it.
+#[test]
+fn a_rewritten_configuration_and_its_reference_file_are_synced() {
+    if Command::new("strace").args(["-e", "trace=none", "true"]).stderr(Stdio::null()).status().map(|s| !s.success()).unwrap_or(true) {
+        eprintln!("strace cannot trace here — the order of the syncs is not looked at; skipped");
+        return;
+    }
+    let Some(e) = Estate::start() else { return };
+    let log = e.dir.path().join("trace");
+    let real = e.command(&["move", "secrets", "--kind", "wfen-credential", "--kind", "service-key"], "aoex-ok");
+    let mut c = Command::new("strace");
+    c.args(["-f", "-y", "-e", "trace=fsync,fdatasync,rename,renameat,renameat2,openat", "-o"]).arg(&log).arg(real.get_program()).args(real.get_args()).stdin(Stdio::null());
+    for (k, v) in real.get_envs() {
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
+    }
+    let o = c.output().unwrap();
+    assert!(text(&o).contains("2 moved, 0 failed"), "{}", text(&o));
+    let trace = std::fs::read_to_string(&log).unwrap();
+    // safe hides its memory (it holds values), so the trace has no paths of its own: the ORDER is what is
+    // looked at, of safe's own process: C a file created, S a sync, R a rename
+    let own = trace.split_whitespace().next().unwrap();
+    let order: String = trace
+        .lines()
+        .filter_map(|l| l.strip_prefix(own))
+        .map(str::trim_start)
+        .filter_map(|l| match l {
+            l if l.starts_with("fsync(") && l.ends_with("= 0") => Some('S'),
+            l if l.starts_with("rename") && l.ends_with("= 0") => Some('R'),
+            l if l.starts_with("openat(") && l.contains("O_WRONLY|O_CREAT|O_EXCL") => Some('C'),
+            _ => None,
+        })
+        .collect();
+    let files: Vec<&str> = order.split('C').skip(1).collect();
+    // a file under its last name: bytes, directory; under a first name: bytes, the name, the directory, for each name
+    for f in &files {
+        assert!(["SS", "SRS", "SRSRS"].contains(f), "a file or its name was not synced: {f} in {order}\n{trace}");
+    }
+    assert!(files.contains(&"SRSRS"), "the configuration file is written beside its place first: {order}");
+    assert!(files.contains(&"SS"), "the reference file is created in its place: {order}");
+}
