@@ -108,7 +108,7 @@ settings:
     file: config/safe/safe.env
     env: AO_SAFE_KEYS_NODES
     label: nodes asked before a key version goes
-    type: string
+    type: text
     default: ""
     help: >-
       `aoex safe end key` and `aoex safe delete key` ask every node named here
