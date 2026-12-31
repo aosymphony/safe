@@ -101,6 +101,27 @@ settings:
     examples:
       - { value: "5000", gives: "five thousand metadata reads per mount" }
     applies: [next-command]
+  - key: safe.keys.nodes
+    group: security
+    scope: estate
+    store: env-file
+    file: config/safe/safe.env
+    env: AO_SAFE_KEYS_NODES
+    label: nodes asked before a key version goes
+    type: string
+    default: ""
+    help: >-
+      `aoex safe end key` and `aoex safe delete key` ask every node named here
+      for its own files that hold data keys of the key (`aoex safe show key`
+      there, over ssh with a key), because each node knows only what it wrote
+      itself. A node that does not answer refuses the end and the deletion.
+      Host names with a comma between them; the node itself may stand in the
+      list, so one list serves every node. Empty = no other node is asked, and
+      the output says so.
+    examples:
+      - { value: "ao01,ao02,ao03", gives: "a version still in use on one of the three nodes is not ended" }
+      - { value: "", gives: "an estate of one node" }
+    applies: [next-command]
   - key: safe.reach.accounts-file
     group: security
     scope: estate

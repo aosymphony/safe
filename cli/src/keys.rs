@@ -13,6 +13,7 @@ use safe_core::{AccessContext, Channel, KeyAlgorithm, KeyBackend, KeyRef, KeyVer
 use safe_keys::{Asked, Ledger, Stage};
 
 use crate::eyes::{production, Change};
+use crate::key_nodes;
 use crate::ops::{audit, caller, print_json, Env, R};
 
 /// The keys-plane driver of a backend.
@@ -164,6 +165,8 @@ pub(crate) fn show_key(env: &Env, key: &str, json_out: bool) -> R<u8> {
             "latest": s.latest, "oldest_usable": s.oldest_usable, "oldest_kept": s.oldest_kept,
             "versions": s.versions.iter().map(|(v, made)| json!({"version": v, "made": made, "state": word(*v)})).collect::<Vec<_>>(),
             "rotations": rec.as_ref().map(|r| json!(r.rotations)).unwrap_or_else(|| json!([])),
+            "node": crate::reach::node_name(),
+            "wrapped": rec.as_ref().map(|r| key_nodes::holders_here(&k, r.holders.iter())).unwrap_or_default(),
             "holders": rec.as_ref().map(|r| json!(r.holders)).unwrap_or_else(|| json!([])),
         }));
         return Ok(0);
@@ -281,7 +284,11 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
         Ok(p) => p,
         Err(e) => return refused(env, k, op, a, e),
     };
-    let done = key_driver(&b).and_then(|d| pollster::block_on(safe_keys::end(&ledger, d.as_ref(), k, at, forget_missing, a.dry, &p.ctx)));
+    let nodes = match other_nodes(env) {
+        Ok(n) => n,
+        Err(e) => return refused(env, k, op, a, SafeError::Backend { backend: b.id.clone(), message: e }),
+    };
+    let done = key_driver(&b).and_then(|d| pollster::block_on(safe_keys::end_unless(&ledger, d.as_ref(), k, at, forget_missing, a.dry, &|first| key_nodes::against(&key_nodes::ask_all(&nodes, k), &|v| v < first, true), &p.ctx)));
     let r = match done {
         Ok(r) => r,
         Err(e) => return refused(env, k, op, a, e),
@@ -295,7 +302,7 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
     let detail = match (r.ended_before, r.overlap_until) {
         (Some(v), _) => {
             println!("  the versions before {} {ended}: they unwrap nothing{}", v.0, if a.dry { "" } else { " any more" });
-            println!("  {OTHER_NODES}");
+            println!("  {}", asked(&nodes));
             if let Some(n) = p.needs {
                 println!("  four eyes {n}");
             }
@@ -304,6 +311,13 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
         (None, _) if !r.blocked.is_empty() => {
             eprintln!("aoex safe: end key {k}: nothing ended — {} holder(s) would lose their data (`--forget-missing true` forgets a file that is gone for good)", r.blocked.len());
             "nothing ended: holders left".into()
+        }
+        (None, _) if !r.elsewhere.is_empty() => {
+            for l in &r.elsewhere {
+                eprintln!("aoex safe: {l}");
+            }
+            eprintln!("aoex safe: end key {k}: nothing ended — {} reason(s) on other nodes", r.elsewhere.len());
+            "nothing ended: other nodes hold the old version, or did not answer".into()
         }
         (None, Some(u)) => {
             println!("  nothing ended: the overlap runs until {}", versions(u));
@@ -315,11 +329,24 @@ fn end_one(env: &Env, k: &KeyRef, forget_missing: bool, a: &Args, named: bool) -
         }
     };
     audit(env, Event::of(k.reference(), op, &p.ctx).result(if a.dry { "dry-run" } else { "ok" }, &format!("rule {} — {detail}; {} wrapped anew", p.rule, r.rewrapped.len())))?;
-    Ok(if !r.blocked.is_empty() || (named && r.ended_before.is_none() && r.overlap_until.is_some()) { 1 } else { 0 })
+    Ok(if !r.blocked.is_empty() || !r.elsewhere.is_empty() || (named && r.ended_before.is_none() && r.overlap_until.is_some()) { 1 } else { 0 })
 }
 
-/// What this node's ledger cannot say.
-const OTHER_NODES: &str = "other nodes: each knows the holders it wrote itself — ask there too (`aoex safe list keys`): data wrapped on another node under a version that goes is lost";
+/// The nodes to be asked before a version goes (`safe.keys.nodes`).
+fn other_nodes(env: &Env) -> Result<Vec<String>, String> {
+    let home = env.home.clone().unwrap_or_else(|| fndn_prim::place::ao_home(&|k| std::env::var(k).ok()));
+    let s = crate::posture::Settings::load(&home, &|k| std::env::var(k).ok());
+    key_nodes::others(s.get(key_nodes::NODES), &crate::reach::node_name())
+}
+
+/// Which nodes were asked, or what this node's ledger cannot say.
+fn asked(nodes: &[String]) -> String {
+    if nodes.is_empty() {
+        format!("other nodes: not asked ({} names none) — each knows the holders it wrote itself (`aoex safe show key` there): data wrapped on another node under a version that goes is lost", key_nodes::NODES)
+    } else {
+        format!("other nodes: asked, and nothing stands against it: {}", nodes.join(", "))
+    }
+}
 
 // ── delete key: crypto-shredding ────────────────────────────────────
 
@@ -421,20 +448,31 @@ pub(crate) fn delete_key(env: &Env, version: u32, a: Args) -> R<u8> {
     if !holds.is_empty() {
         return refused(env, &k, op, &a, SafeError::Denied { why: format!("{} file(s) that would become unreadable are under legal hold: {} — nothing destroyed", affected.len(), holds.join("; ")) });
     }
+    // … and the files of the other nodes: known, readable and under no hold
+    let nodes = match other_nodes(env) {
+        Ok(n) => n,
+        Err(e) => return refused(env, &k, op, &a, fail(e)),
+    };
+    let answers = key_nodes::ask_all(&nodes, &k);
+    let against = key_nodes::against(&answers, &|v| v.0 <= version, false);
+    if !against.is_empty() {
+        return refused(env, &k, op, &a, SafeError::Denied { why: format!("{} — nothing destroyed", against.join("; ")) });
+    }
+    let far: Vec<String> = answers.iter().flat_map(|(n, a)| a.iter().flatten().filter(|h| h.version.is_some_and(|v| v.0 <= version)).map(move |h| format!("{n}:{}", h.file.display()))).collect();
     let change = Change { command: ["delete", "key"], facts: vec![("key".into(), k.canonical()), ("version".into(), version.to_string()), ("ticket".into(), a.ticket.clone().unwrap_or_default())] };
     let p = match pass(env, &b, &k, op, &change, true, &a) {
         Ok(p) => p,
         Err(e) => return refused(env, &k, op, &a, e),
     };
-    let listed = if affected.is_empty() { "no file of this node".to_string() } else { affected.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(", ") };
+    let listed = if affected.is_empty() { "no file of this node".to_string() } else { affected.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(", ") } + &if far.is_empty() { String::new() } else { format!("; on other nodes: {}", far.join(", ")) };
     if a.dry {
         audit(env, Event::of(k.reference(), op, &p.ctx).result("dry-run", &format!("rule {} — versions {}–{version}; unreadable: {listed}", p.rule, s.oldest_kept.0)))?;
         println!("aoex safe: DRY RUN: nothing changed — delete key {k}");
         println!("  backend    {} ({}){}", b.id, b.kind, if production(&b) { ", production" } else { ", not a production system" });
         println!("  policy     allowed by rule {}", p.rule);
         println!("  would      destroy versions {}–{version} for good; version {} and later stay", s.oldest_kept.0, version + 1);
-        println!("  unreadable {} file(s): {listed}", affected.len());
-        println!("  {OTHER_NODES}");
+        println!("  unreadable {} file(s): {listed}", affected.len() + far.len());
+        println!("  {}", asked(&nodes));
         println!("  legal hold none over them");
         println!("  four eyes  {}", p.needs.unwrap_or_else(|| "not needed".into()));
         return Ok(0);
@@ -448,7 +486,7 @@ pub(crate) fn delete_key(env: &Env, version: u32, a: Args) -> R<u8> {
             drop(held);
             let approval = if p.approver.is_empty() { String::new() } else { format!(" ({})", p.approver) };
             audit(env, Event::of(k.reference(), op, &p.ctx).result("ok", &format!("rule {} — versions {}–{version} destroyed{approval}; unreadable: {listed}", p.rule, s.oldest_kept.0)))?;
-            println!("deleted {k} versions {}–{version}: destroyed for good{approval}; {} file(s) of this node unreadable{}", s.oldest_kept.0, affected.len(), if affected.is_empty() { String::new() } else { format!(": {listed}") });
+            println!("deleted {k} versions {}–{version}: destroyed for good{approval}; {} file(s) unreadable{}", s.oldest_kept.0, affected.len() + far.len(), if affected.is_empty() && far.is_empty() { String::new() } else { format!(": {listed}") });
             Ok(0)
         }
         Err(e) => refused(env, &k, op, &a, e),

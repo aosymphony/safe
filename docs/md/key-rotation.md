@@ -36,6 +36,7 @@ Nothing here runs by itself: AO ships no schedule for a rotation or for its end.
 6. Then on the node that rotated: `aoex safe end key --key <KEY_REFERENCE> --dry-run true`, and without `--dry-run`.
 7. `aoex safe show key --key <KEY_REFERENCE>`: the old version is `ended`.
 
+- THE OTHER NODES ARE ASKED when the setting `safe.keys.nodes` names them: before a version ends, `end key` reads every node's own holders (`aoex safe show key --output json` there, over ssh with a key; the account needs `list` on the key in that node's policy). A holder still under the old version, one that cannot be read, or a node that does not answer: nothing ends, exit 1, each reason on a line of its own. The holders of this node are wrapped anew all the same. Without the setting no node is asked, and the output says so.
 - EACH NODE HAS ITS OWN LEDGER (`$AO_DATA/state/safe/keys/`): the node that rotated does not know what another node holds. Step 5 before step 6, else the other node's data keys unwrap nothing until the way back below.
 - ONE KEY, ONE REFERENCE: a key named through two backends has two entries in the ledger; its end under one name does not know the files noted under the other.
 - `aoex safe end key` without a reference does step 5 or 6 for every key of the node's ledger.
@@ -60,7 +61,7 @@ Nothing here runs by itself: AO ships no schedule for a rotation or for its end.
 - A ticket is required; on a production backend the approval of another account (`--changes-approval`), as for `rotate key`; AO's policy must allow `destroy` on the key.
 - A key whose path has a `legal-hold` segment is refused.
 - The files of the node's ledger that hold a data key wrapped under those versions are the files that become unreadable; a standing legal hold over any of them refuses the whole command. The hold is the record of the chain the file lies in (`legal-holds.json` of prot and pkcm, the first one above the file); an active hold has no `released_at`; a record that cannot be read counts as a hold. A file of the ledger that cannot be read (a share that is not mounted) refuses the command too: `end key --forget-missing true` forgets a file that is gone for good.
-- What other nodes hold is not known here, and the output says so.
+- The nodes of `safe.keys.nodes` are asked for their files too: one under a legal hold, one that cannot be read or a node that does not answer refuses the command; the other files are named as unreadable (`<node>:<file>`), in the audit too. Their entries stay in the ledger of their node until `end key --forget-missing true` there. Without the setting no other node is asked, and the output says so.
 - `--dry-run true` names the versions and the files that would become unreadable and destroys nothing.
 - The audit names the key, the versions, the ticket, the approval and every file made unreadable; the ledger drops those files.
 - Exit 0 destroyed (or nothing left to destroy), 1 a backend failure, 2 usage, 3 refused (policy, four eyes, ticket, legal hold).
