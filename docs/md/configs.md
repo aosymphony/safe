@@ -6,7 +6,7 @@
 |---|---|---|
 | `$AO_HOME/config/safe/backends.yaml` | the estate's backends: id → kind and settings | the operator |
 | `$AO_HOME/config/safe/policy.yaml` | AO's access policy | the operator |
-| `$AO_HOME/config/safe/safe.env` | the settings (§6): `NAME=value` lines; absent = the defaults | the operator (`aoex cfgs set kv`) |
+| `$AO_HOME/config/safe/safe.env` | the settings (§6): `NAME=value` lines; absent = the defaults | the operator (`aoex cfgs set key`) |
 | `$AO_DATA/state/safe/audit.jsonl` | the audit: one hash-chained JSON line per access (0600, directory 0700) | every safe operation |
 | `$AO_DATA/wfen/journal/<run>/audit.jsonl` | inside a run: one line per access, in the run journal's format | every safe operation inside a run |
 | `$AO_DATA/state/safe/leases/<short>.json` | the lease ledger: one record per lease, no value (0600, directory 0700) — [leases.md](leases.md) §1 | the lease tracker (`test ref` of a dynamic credential, `renew leases`, `revoke lease`, a consumer) |
