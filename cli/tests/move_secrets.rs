@@ -488,3 +488,43 @@ fn a_moved_session_key_is_rotated_and_its_consumer_loads_the_new_one() {
     let all = e.everything();
     assert!(all.contains("rotate secret: session-key"), "the rotation is audited");
 }
+
+/// THE ORDER A LOSS OF POWER ASKS FOR, as the kernel saw it: the new bytes of
+/// a configuration file and of a reference file are on the disk before the
+/// name points to them, and the directory after it.
+#[test]
+fn a_rewritten_configuration_and_its_reference_file_are_synced() {
+    if Command::new("strace").args(["-e", "trace=none", "true"]).stderr(Stdio::null()).status().map(|s| !s.success()).unwrap_or(true) {
+        eprintln!("strace cannot trace here — the order of the syncs is not looked at; skipped");
+        return;
+    }
+    let Some(e) = Estate::start() else { return };
+    let log = e.dir.path().join("trace");
+    let real = e.command(&["move", "secrets", "--kind", "wfen-credential", "--kind", "service-key"], "aoex-ok");
+    let mut c = Command::new("strace");
+    c.args(["-f", "-y", "-e", "trace=fsync,fdatasync,rename,renameat,renameat2,openat", "-o"]).arg(&log).arg(real.get_program()).args(real.get_args()).stdin(Stdio::null());
+    for (k, v) in real.get_envs() {
+        match v {
+            Some(v) => c.env(k, v),
+            None => c.env_remove(k),
+        };
+    }
+    let o = c.output().unwrap();
+    assert!(text(&o).contains("2 moved, 0 failed"), "{}", text(&o));
+    let trace = std::fs::read_to_string(&log).unwrap();
+    let lines: Vec<&str> = trace.lines().collect();
+    let synced = |from: usize, what: &str| lines.iter().skip(from).position(|l| l.contains("sync(") && l.contains(&format!("<{what}>"))).map(|i| i + from);
+
+    // the configuration file: bytes, name, directory
+    let conf = e.home().join("config/wfen/credentials/db-loader.yaml");
+    let conf_s = conf.display().to_string();
+    let named = lines.iter().position(|l| l.contains("rename") && l.contains(&format!("\"{conf_s}\"")) && l.ends_with("= 0")).unwrap_or_else(|| panic!("no rename to {conf_s}\n{trace}"));
+    let bytes = lines[..named].iter().any(|l| l.contains("sync(") && l.contains(&format!("{}/db-loader.", conf.parent().unwrap().display())));
+    assert!(bytes, "the bytes were not synced before the rename\n{trace}");
+    assert!(synced(named, &conf.parent().unwrap().display().to_string()).is_some(), "the directory was not synced after the rename\n{trace}");
+
+    // the reference file, created in place: bytes, directory
+    let rf = e.dir.path().join("data/ao/service/wfen.key.ref");
+    let made = synced(0, &rf.display().to_string()).unwrap_or_else(|| panic!("the reference file was not synced\n{trace}"));
+    assert!(synced(made, &rf.parent().unwrap().display().to_string()).is_some(), "its directory was not synced\n{trace}");
+}
