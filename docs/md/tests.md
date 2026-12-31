@@ -18,13 +18,13 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier journey-fake | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 5 |
 | unit tests | `#[test]` in the crates' `src/` | 208 |
-| integration tests | `#[test]` in the crates' `tests/` | 43 |
+| integration tests | `#[test]` in the crates' `tests/` | 44 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-safe` | 88 | 39 | 0 |
+| `aoex-safe` | 88 | 40 | 0 |
 | `safe-audit` | 11 | 0 | 0 |
 | `safe-core` | 32 | 0 | 0 |
 | `safe-drv-bao` | 30 | 1 | 0 |
@@ -166,6 +166,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `move secrets` | integration | `aoex-safe` `a_move_that_dies_in_the_middle_is_known_to_the_way_back` | test | a move that dies in the middle is known to the way back |
 | `move secrets` | integration | `aoex-safe` `a_store_that_does_not_say_what_it_holds_is_not_overwritten` | test | a store that does not say what it holds is not overwritten |
 | `move secrets` | integration | `aoex-safe` `the_way_back_after_a_rotation_writes_nothing` | test | the way back after a rotation writes nothing |
+| `move secrets` | integration | 1 more in `aoex-safe` | test | |
 | `move secrets` | failure | `move-secrets` | asserted | move secrets (stand-in OpenBao) — every kind of file secret moved and read back by its own consumer (prvd check connection, user check service-account, user check keys, ctpl check jwt-secret) through safe's resolver |
 | `move secrets` | cli, integration | `move-secrets-live` | live-unverified | move secrets against a real OpenBao (rootless podman) — every kind moved and read back by its own consumer through safe's resolver, the store paused is a refusal, remove-old, back byte for byte, no value anywhere. |
 | `render manifest` | cli | `reference-policy` | asserted | a scratch estate — a legacy reference tested in its canonical form, the policy allowing and refusing, no value for the command line, capabilities, manifest, rotate key refused by the policy. |
