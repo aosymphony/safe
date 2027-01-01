@@ -1,3 +1,7 @@
+---
+kind: guide
+---
+
 # Moving AO's secrets into the store
 
 `aoex safe move secrets` takes AO's file secrets ([secrets-today.md](secrets-today.md) §1–§2) into the estate's secret store and rewrites the configuration that names each file to name the reference instead.

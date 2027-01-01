@@ -1,3 +1,7 @@
+---
+kind: explanation
+---
+
 # Leases
 
 A lease is a secret with a time to live that its backend ends: a dynamic credential (a database account OpenBao made for one consumer) or a driver's own login token.

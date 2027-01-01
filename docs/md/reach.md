@@ -1,3 +1,7 @@
+---
+kind: explanation
+---
+
 # Where a found secret leads: `trace secret`
 
 `aoex safe trace secret` takes the secrets found in a file or a tree (the findings of `aoex safe scan secrets`) and says what each one opens: the accounts a private key lets in, the certificates it is the key of, the secrets of the store that hold the same value, the policies of a token.
