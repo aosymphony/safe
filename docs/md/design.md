@@ -1,3 +1,7 @@
+---
+kind: design
+---
+
 # safe — design
 
 **Owner:** aomation GmbH

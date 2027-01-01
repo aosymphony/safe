@@ -1,3 +1,7 @@
+---
+kind: explanation
+---
+
 # Signing keys
 
 A signing key lives in OpenBao's transit engine or on a PKCS#11 token and never leaves it.

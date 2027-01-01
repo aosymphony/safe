@@ -1,3 +1,7 @@
+---
+kind: manifesto
+---
+
 # The safe manifesto
 
 **AO holds references, never secrets.**

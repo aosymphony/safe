@@ -1,3 +1,7 @@
+---
+kind: analysis
+---
+
 # How AO keeps secrets today, and how safe takes them over
 
 Read from the code and the install scripts, never from a secret file.

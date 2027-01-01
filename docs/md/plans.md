@@ -1,3 +1,7 @@
+---
+kind: design
+---
+
 # Plans
 
 What is built is in the README's status; this is the work after it, by phase (design §11).
