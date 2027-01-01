@@ -10,12 +10,12 @@ commands:
     shows: 'the shortest call'
     result: 'Exit 0 allowed, 3 refused, 2 a malformed request'
     proof: parsed
-  - title: 'The operation; The principal'
+  - title: 'With the operation; with the principal'
     call: 'aoex safe check access --reference safe://bao/database/creds/oracle-rman --operation lease --principal svc:ao-prot-worker --job-kind prot.backup'
     shows: '`--operation`, `--principal`, `--job-kind`'
     proof: run
     scenario: reference-policy
-  - title: 'The break-glass path; A change or incident reference'
+  - title: 'With the break-glass path; with a change or incident reference'
     call: 'aoex safe check access --reference safe://bao/kv/ao/fleet/signing-key --operation probe --principal svc:ao-wfen --break-glass true --ticket INC-0077'
     shows: '`--break-glass true`, `--ticket`'
     proof: parsed
@@ -24,9 +24,9 @@ commands:
     call: 'aoex safe check access --reference safe://bao/database/creds/oracle-rman --output json'
     shows: '`--output json`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe check access --reference safe://bao/database/creds/oracle-rman --operation get --channel cli'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `released only to a worker`'
     proof: run
     scenario: reference-policy
@@ -41,10 +41,10 @@ commands:
     call: 'aoex safe check store --scope backend'
     shows: '`--scope backend`'
     proof: parsed
-  - title: 'A call that is refused'
-    call: 'aoex safe check store --backend bao'
-    shows: 'a call the command does not accept'
-    result: 'The text `ok +store-seal ` and `FINDING +medium +store-tls-off `'
+  - title: 'A call that ends with an error'
+    call: 'aoex safe check store --backend closed'
+    shows: 'a call that fails'
+    result: 'The text `store-posture`'
     proof: run
     scenario: store-posture
     refused: true
@@ -104,9 +104,9 @@ commands:
     result: 'The text `versions 1–1: destroyed for good`'
     proof: run
     scenario: delete-key
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe delete key --key region --version 1'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `--ticket`'
     proof: run
     scenario: delete-key
@@ -115,6 +115,7 @@ commands:
   - title: 'The documents of safe, or one of them'
     call: 'aoex safe docs'
     shows: 'the shortest call'
+    result: 'The list of the documents; with a name the document itself'
     proof: run
     scenario: info-docs
   - title: 'The answer as JSON, for a script'
@@ -122,7 +123,7 @@ commands:
     shows: '`--output json`'
     proof: run
     scenario: info-docs
-  - title: 'By its name'
+  - title: 'The one with this name'
     call: 'aoex safe docs --name commands'
     shows: '`--name`'
     proof: run
@@ -157,13 +158,13 @@ commands:
     result: 'The text `DRY RUN: nothing changed`'
     proof: run
     scenario: key-rotation
-  - title: 'The approval of exactly this change by another account'
+  - title: 'With the approval of exactly this change by another account'
     call: 'aoex safe end key --changes-approval ap-nobody'
     shows: '`--changes-approval`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe end key --key region'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `the overlap runs until`'
     proof: run
     scenario: key-rotation
@@ -172,6 +173,7 @@ commands:
   - title: 'What safe is, and which of its commands are built'
     call: 'aoex safe info'
     shows: 'the shortest call'
+    result: 'One line per command and whether it is built'
     proof: run
     scenario: info-docs
   - title: 'The answer as JSON, for a script'
@@ -225,30 +227,30 @@ commands:
     proof: parsed
     from: 'specs/example/wf/renew-leases.yaml'
   list secrets:
-  - title: 'List the secrets AO knows of'
+  - title: 'List the secrets AO knows, never a value'
     call: 'aoex safe list secrets'
     shows: 'the shortest call'
     result: 'Exit 0, 1 no such path or the backend failed, 2 a backend that cannot list (or a filter with a reference), 3 refused by policy'
     proof: parsed
-  - title: 'The inventory'
+  - title: 'With the inventory'
     call: 'aoex safe list secrets --check dangling'
     shows: '`--check`'
     result: 'The text `ontap/prod.token_file`'
     proof: run
     scenario: secrets-inventory
-  - title: 'The answer as JSON, for a script; The inventory'
+  - title: 'The answer as JSON, for a script; with the inventory'
     call: 'aoex safe list secrets --kind connection-field --family prvd --output json'
     shows: '`--kind`, `--family`, `--output json`'
     proof: run
     scenario: secrets-inventory
-  - title: 'The path: safe://<backend>/<mount>[/<path>] (empty = the inventory of this node and the'
+  - title: 'With the path: safe://<backend>/<mount>[/<path>] (empty = the inventory of this node'
     call: 'aoex safe list secrets --reference safe://bao/kv/ao'
     shows: '`--reference`'
     proof: run
     scenario: openbao-leases
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe list secrets --kind nonsense'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `--kind nonsense`'
     proof: run
     scenario: secrets-inventory
@@ -269,9 +271,9 @@ commands:
     call: 'aoex safe move secrets --confirm-by store'
     shows: '`--confirm-by store`'
     proof: parsed
-  - title: 'Up to a day'
-    call: 'aoex safe move secrets --to 2027-03-31'
-    shows: '`--to`'
+  - title: 'Only these kinds'
+    call: 'aoex safe move secrets --kind connection-field'
+    shows: '`--kind`'
     proof: parsed
   render manifest:
   - title: 'Render the manifest'
@@ -298,9 +300,9 @@ commands:
     result: 'The text `DRY RUN: nothing changed`'
     proof: run
     scenario: openbao-leases
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe renew leases --revoke-ended false'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `left unrevoked: the consumer`'
     proof: run
     scenario: openbao-leases
@@ -325,7 +327,7 @@ commands:
     scenario: openbao-leases
   - title: 'Refused: not found'
     call: 'aoex safe revoke lease --lease 0000dead'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `not found`'
     proof: run
     scenario: openbao-leases
@@ -343,13 +345,13 @@ commands:
     result: 'The text `DRY RUN: nothing changed`'
     proof: run
     scenario: key-rotation
-  - title: 'The approval of exactly this change by another account'
+  - title: 'With the approval of exactly this change by another account'
     call: 'aoex safe rotate key --key region --changes-approval ap-nobody'
     shows: '`--changes-approval`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe rotate key --key region'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `four eyes`'
     proof: run
     scenario: key-rotation
@@ -381,31 +383,33 @@ commands:
     result: 'The text `0 finding(s)`'
     proof: run
     scenario: scan-secrets
-  - title: 'The answer as findings; The name of what is scanned in the readers'' document'
+  - title: 'With the name of what is scanned in the readers'' document'
     call: 'aoex safe scan secrets --path /srv/demo/ok.toml --source shop --output findings'
     shows: '`--source`, `--output findings`'
     proof: run
     scenario: scan-secrets
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe scan secrets --path /srv/demo/tree'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `conf/app.yaml:2 secret-key: password (18 characters)` and `1 finding(s)`'
     proof: run
     scenario: scan-secrets
     refused: true
   send events:
   - title: 'Send the audit to a SIEM'
-    call: 'aoex safe send events --target ''<target>'''
+    call: 'aoex safe send events --target syslog+tcp://192.0.2.10:514'
     shows: 'the shortest call'
-    result: 'Every event carries its line number, the link of the line before (`prev`) and its own link, so a receiver sees a removed or rewritten line; a line whose chain is broken is forwarded, marked `chain_break` (exit 1)'
-    proof: parsed
+    result: 'The text `nothing new`'
+    proof: run
+    scenario: send-events
   - title: 'See what would happen, and change nothing'
-    call: 'aoex safe send events --target ''<target>'' --dry-run true'
+    call: 'aoex safe send events --target syslog+tcp://192.0.2.10:514 --dry-run true'
     shows: '`--dry-run true`'
-    result: 'The text `DRY RUN: nothing changed`'
-    proof: parsed
+    result: 'The text `DRY RUN: nothing changed` and `2 event(s) (lines 1–2)`'
+    proof: run
+    scenario: send-events
   - title: 'The answer as JSON, for a script'
-    call: 'aoex safe send events --target ''<target>'' --output json'
+    call: 'aoex safe send events --target syslog+tcp://192.0.2.10:514 --output json'
     shows: '`--output json`'
     proof: parsed
   set secret:
@@ -457,26 +461,26 @@ commands:
     proof: parsed
   - title: 'Refused: refused by policy'
     call: 'aoex safe show secret --secret safe://bao/kv/other/x'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `refused by policy`'
     proof: run
     scenario: openbao-leases
     refused: true
   sign file:
   - title: 'Sign a file with a key that never leaves its backend'
-    call: 'aoex safe sign file --file /srv/demo/text --key region'
+    call: 'aoex safe sign file --file /srv/demo/text --key safe://demo/transit/release'
     shows: 'the shortest call'
     result: '`show key` prints the public key it is checked with'
     proof: run
     scenario: sign-file
   - title: 'See what would happen, and change nothing'
-    call: 'aoex safe sign file --file /srv/demo/text --key region --dry-run true'
+    call: 'aoex safe sign file --file /srv/demo/text --key safe://demo/transit/release --dry-run true'
     shows: '`--dry-run true`'
     result: 'The text `DRY RUN: nothing changed`'
     proof: run
     scenario: sign-file
   - title: 'Write the result to a file or directory'
-    call: 'aoex safe sign file --file /srv/demo/text --key region --out /srv/demo/out'
+    call: 'aoex safe sign file --file /srv/demo/text --key safe://demo/transit/release --out /srv/demo/out'
     shows: '`--out`'
     proof: run
     scenario: sign-file
@@ -495,9 +499,9 @@ commands:
     call: 'aoex safe test ref --reference ''safe://bao/kv/ao/app/db#password'' --reason ''planned maintenance'''
     shows: '`--reason`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe test ref --reference ''safe://bao/kv/ao/app/db#serial'''
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `not-found`'
     proof: run
     scenario: openbao-leases
@@ -516,9 +520,9 @@ commands:
     call: 'aoex safe trace secret --path /srv/demo --key region'
     shows: '`--key`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex safe trace secret --path /srv/demo/app.yaml --backend bao'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `app.yaml:3 secret-key: password (20 characters) — value`'
     proof: run
     scenario: secret-reach

@@ -26,7 +26,7 @@ Every parameter of a command: `aoex safe <command> --help`. The tests: [`tests.m
 | List the audit events | [`list events`](#safe-list-events) |
 | Show a key: its versions and rotations, a signing key's public key — never the key | [`show key`](#safe-show-key) |
 | List the leases AO holds | [`list leases`](#safe-list-leases) |
-| List the secrets AO knows of | [`list secrets`](#safe-list-secrets) |
+| List the secrets AO knows, never a value | [`list secrets`](#safe-list-secrets) |
 | Show the versions of one secret | [`show secret`](#safe-show-secret) |
 | Trace a found secret to what it opens | [`trace secret`](#safe-trace-secret) |
 | What safe is, and which of its commands are built | [`info`](#safe-info) |
@@ -193,7 +193,7 @@ Shows: `--output json`. Checked against the command's parameters.
 
 ### safe list secrets
 
-**List the secrets AO knows of**
+**List the secrets AO knows, never a value**
 
 ```sh
 aoex safe list secrets
@@ -201,7 +201,7 @@ aoex safe list secrets
 
 Result: Exit 0, 1 no such path or the backend failed, 2 a backend that cannot list (or a filter with a reference), 3 refused by policy. Checked against the command's parameters.
 
-**The inventory**
+**With the inventory**
 
 ```sh
 aoex safe list secrets --check dangling
@@ -209,7 +209,7 @@ aoex safe list secrets --check dangling
 
 Shows: `--check`. Result: The text `ontap/prod.token_file`. Tested in [`secrets-inventory`](../../specs/test/cli/wf/secrets-inventory.yaml).
 
-**The answer as JSON, for a script; The inventory**
+**The answer as JSON, for a script; with the inventory**
 
 ```sh
 aoex safe list secrets --kind connection-field --family prvd --output json
@@ -217,7 +217,7 @@ aoex safe list secrets --kind connection-field --family prvd --output json
 
 Shows: `--kind`, `--family`, `--output json`. Tested in [`secrets-inventory`](../../specs/test/cli/wf/secrets-inventory.yaml).
 
-**The path: safe://<backend>/<mount>[/<path>] (empty = the inventory of this node and the**
+**With the path: safe://<backend>/<mount>[/<path>] (empty = the inventory of this node**
 
 ```sh
 aoex safe list secrets --reference safe://bao/kv/ao
@@ -225,13 +225,13 @@ aoex safe list secrets --reference safe://bao/kv/ao
 
 Shows: `--reference`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe list secrets --kind nonsense
 ```
 
-Shows: a call the command does not accept. Result: The text `--kind nonsense`. Tested in [`secrets-inventory`](../../specs/test/cli/wf/secrets-inventory.yaml).
+Shows: a call that fails. Result: The text `--kind nonsense`. Tested in [`secrets-inventory`](../../specs/test/cli/wf/secrets-inventory.yaml).
 
 ### safe show secret
 
@@ -257,7 +257,7 @@ Shows: `--output json`. Checked against the command's parameters.
 aoex safe show secret --secret safe://bao/kv/other/x
 ```
 
-Shows: a call the command does not accept. Result: The text `refused by policy`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
+Shows: a call that fails. Result: The text `refused by policy`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
 
 ### safe trace secret
 
@@ -285,13 +285,13 @@ aoex safe trace secret --path /srv/demo --key region
 
 Shows: `--key`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe trace secret --path /srv/demo/app.yaml --backend bao
 ```
 
-Shows: a call the command does not accept. Result: The text `app.yaml:3 secret-key: password (20 characters) — value`. Tested in [`secret-reach`](../../specs/test/cli/wf/secret-reach.yaml).
+Shows: a call that fails. Result: The text `app.yaml:3 secret-key: password (20 characters) — value`. Tested in [`secret-reach`](../../specs/test/cli/wf/secret-reach.yaml).
 
 ### safe info
 
@@ -301,7 +301,7 @@ Shows: a call the command does not accept. Result: The text `app.yaml:3 secret-k
 aoex safe info
 ```
 
-Tested in [`info-docs`](../../specs/test/cli/wf/info-docs.yaml).
+Result: One line per command and whether it is built. Tested in [`info-docs`](../../specs/test/cli/wf/info-docs.yaml).
 
 **The answer as JSON, for a script**
 
@@ -323,7 +323,7 @@ aoex safe check access --reference safe://bao/database/creds/oracle-rman
 
 Result: Exit 0 allowed, 3 refused, 2 a malformed request. Checked against the command's parameters.
 
-**The operation; The principal**
+**With the operation; with the principal**
 
 ```sh
 aoex safe check access \
@@ -335,7 +335,7 @@ aoex safe check access \
 
 Shows: `--operation`, `--principal`, `--job-kind`. Tested in [`reference-policy`](../../specs/test/cli/wf/reference-policy.yaml).
 
-**The break-glass path; A change or incident reference**
+**With the break-glass path; with a change or incident reference**
 
 ```sh
 aoex safe check access \
@@ -356,7 +356,7 @@ aoex safe check access --reference safe://bao/database/creds/oracle-rman --outpu
 
 Shows: `--output json`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe check access \
@@ -365,7 +365,7 @@ aoex safe check access \
   --channel cli
 ```
 
-Shows: a call the command does not accept. Result: The text `released only to a worker`. Tested in [`reference-policy`](../../specs/test/cli/wf/reference-policy.yaml).
+Shows: a call that fails. Result: The text `released only to a worker`. Tested in [`reference-policy`](../../specs/test/cli/wf/reference-policy.yaml).
 
 ### safe test ref
 
@@ -393,13 +393,13 @@ aoex safe test ref --reference 'safe://bao/kv/ao/app/db#password' --reason 'plan
 
 Shows: `--reason`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe test ref --reference 'safe://bao/kv/ao/app/db#serial'
 ```
 
-Shows: a call the command does not accept. Result: The text `not-found`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
+Shows: a call that fails. Result: The text `not-found`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
 
 ### safe scan secrets
 
@@ -411,7 +411,7 @@ aoex safe scan secrets --path /srv/demo/ok.toml
 
 Result: The text `0 finding(s)`. Tested in [`scan-secrets`](../../specs/test/cli/wf/scan-secrets.yaml).
 
-**The answer as findings; The name of what is scanned in the readers' document**
+**With the name of what is scanned in the readers' document**
 
 ```sh
 aoex safe scan secrets --path /srv/demo/ok.toml --source shop --output findings
@@ -419,13 +419,13 @@ aoex safe scan secrets --path /srv/demo/ok.toml --source shop --output findings
 
 Shows: `--source`, `--output findings`. Tested in [`scan-secrets`](../../specs/test/cli/wf/scan-secrets.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe scan secrets --path /srv/demo/tree
 ```
 
-Shows: a call the command does not accept. Result: The text `conf/app.yaml:2 secret-key: password (18 characters)` and `1 finding(s)`. Tested in [`scan-secrets`](../../specs/test/cli/wf/scan-secrets.yaml).
+Shows: a call that fails. Result: The text `conf/app.yaml:2 secret-key: password (18 characters)` and `1 finding(s)`. Tested in [`scan-secrets`](../../specs/test/cli/wf/scan-secrets.yaml).
 
 ### safe check store
 
@@ -445,13 +445,13 @@ aoex safe check store --scope backend
 
 Shows: `--scope backend`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
-aoex safe check store --backend bao
+aoex safe check store --backend closed
 ```
 
-Shows: a call the command does not accept. Result: The text `ok +store-seal ` and `FINDING +medium +store-tls-off `. Tested in [`store-posture`](../../specs/test/cli/wf/store-posture.yaml).
+Shows: a call that fails. Result: The text `store-posture`. Tested in [`store-posture`](../../specs/test/cli/wf/store-posture.yaml).
 
 ## Run
 
@@ -473,7 +473,7 @@ aoex safe end key --key region --dry-run true
 
 Shows: `--key`, `--dry-run true`. Result: The text `DRY RUN: nothing changed`. Tested in [`key-rotation`](../../specs/test/cli/wf/key-rotation.yaml).
 
-**The approval of exactly this change by another account**
+**With the approval of exactly this change by another account**
 
 ```sh
 aoex safe end key --changes-approval ap-nobody
@@ -481,13 +481,13 @@ aoex safe end key --changes-approval ap-nobody
 
 Shows: `--changes-approval`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe end key --key region
 ```
 
-Shows: a call the command does not accept. Result: The text `the overlap runs until`. Tested in [`key-rotation`](../../specs/test/cli/wf/key-rotation.yaml).
+Shows: a call that fails. Result: The text `the overlap runs until`. Tested in [`key-rotation`](../../specs/test/cli/wf/key-rotation.yaml).
 
 ## Make & delete
 
@@ -551,13 +551,13 @@ aoex safe delete key --key region --version 1 --ticket CHG-9 --reason 'retention
 
 Shows: `--reason`. Result: The text `versions 1–1: destroyed for good`. Tested in [`delete-key`](../../specs/test/cli/wf/delete-key.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe delete key --key region --version 1
 ```
 
-Shows: a call the command does not accept. Result: The text `--ticket`. Tested in [`delete-key`](../../specs/test/cli/wf/delete-key.yaml).
+Shows: a call that fails. Result: The text `--ticket`. Tested in [`delete-key`](../../specs/test/cli/wf/delete-key.yaml).
 
 ### safe render manifest
 
@@ -597,7 +597,7 @@ aoex safe rotate key --key region --overlap-seconds 3 --dry-run true
 
 Shows: `--dry-run true`. Result: The text `DRY RUN: nothing changed`. Tested in [`key-rotation`](../../specs/test/cli/wf/key-rotation.yaml).
 
-**The approval of exactly this change by another account**
+**With the approval of exactly this change by another account**
 
 ```sh
 aoex safe rotate key --key region --changes-approval ap-nobody
@@ -605,13 +605,13 @@ aoex safe rotate key --key region --changes-approval ap-nobody
 
 Shows: `--changes-approval`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe rotate key --key region
 ```
 
-Shows: a call the command does not accept. Result: The text `four eyes`. Tested in [`key-rotation`](../../specs/test/cli/wf/key-rotation.yaml).
+Shows: a call that fails. Result: The text `four eyes`. Tested in [`key-rotation`](../../specs/test/cli/wf/key-rotation.yaml).
 
 ### safe renew leases
 
@@ -631,13 +631,13 @@ aoex safe renew leases --before-seconds 3600 --dry-run true
 
 Shows: `--before-seconds`, `--dry-run true`. Result: The text `DRY RUN: nothing changed`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex safe renew leases --revoke-ended false
 ```
 
-Shows: a call the command does not accept. Result: The text `left unrevoked: the consumer`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
+Shows: a call that fails. Result: The text `left unrevoked: the consumer`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
 
 ### safe move secrets
 
@@ -665,13 +665,13 @@ aoex safe move secrets --confirm-by store
 
 Shows: `--confirm-by store`. Checked against the command's parameters.
 
-**Up to a day**
+**Only these kinds**
 
 ```sh
-aoex safe move secrets --to 2027-03-31
+aoex safe move secrets --kind connection-field
 ```
 
-Shows: `--to`. Checked against the command's parameters.
+Shows: `--kind`. Checked against the command's parameters.
 
 ### safe rotate secret
 
@@ -732,23 +732,23 @@ Shows: `--dry-run true`. Result: What it would do; nothing is changed. Checked a
 **Send the audit to a SIEM**
 
 ```sh
-aoex safe send events --target '<target>'
+aoex safe send events --target syslog+tcp://192.0.2.10:514
 ```
 
-Result: Every event carries its line number, the link of the line before (`prev`) and its own link, so a receiver sees a removed or rewritten line; a line whose chain is broken is forwarded, marked `chain_break` (exit 1). Checked against the command's parameters.
+Result: The text `nothing new`. Tested in [`send-events`](../../specs/test/cli/wf/send-events.yaml).
 
 **See what would happen, and change nothing**
 
 ```sh
-aoex safe send events --target '<target>' --dry-run true
+aoex safe send events --target syslog+tcp://192.0.2.10:514 --dry-run true
 ```
 
-Shows: `--dry-run true`. Result: The text `DRY RUN: nothing changed`. Checked against the command's parameters.
+Shows: `--dry-run true`. Result: The text `DRY RUN: nothing changed` and `2 event(s) (lines 1–2)`. Tested in [`send-events`](../../specs/test/cli/wf/send-events.yaml).
 
 **The answer as JSON, for a script**
 
 ```sh
-aoex safe send events --target '<target>' --output json
+aoex safe send events --target syslog+tcp://192.0.2.10:514 --output json
 ```
 
 Shows: `--output json`. Checked against the command's parameters.
@@ -804,7 +804,7 @@ Shows: `--dry-run true`. Result: What it would do; nothing is changed. Checked a
 **Sign a file with a key that never leaves its backend**
 
 ```sh
-aoex safe sign file --file /srv/demo/text --key region
+aoex safe sign file --file /srv/demo/text --key safe://demo/transit/release
 ```
 
 Result: `show key` prints the public key it is checked with. Tested in [`sign-file`](../../specs/test/cli/wf/sign-file.yaml).
@@ -812,7 +812,7 @@ Result: `show key` prints the public key it is checked with. Tested in [`sign-fi
 **See what would happen, and change nothing**
 
 ```sh
-aoex safe sign file --file /srv/demo/text --key region --dry-run true
+aoex safe sign file --file /srv/demo/text --key safe://demo/transit/release --dry-run true
 ```
 
 Shows: `--dry-run true`. Result: The text `DRY RUN: nothing changed`. Tested in [`sign-file`](../../specs/test/cli/wf/sign-file.yaml).
@@ -820,7 +820,7 @@ Shows: `--dry-run true`. Result: The text `DRY RUN: nothing changed`. Tested in 
 **Write the result to a file or directory**
 
 ```sh
-aoex safe sign file --file /srv/demo/text --key region --out /srv/demo/out
+aoex safe sign file --file /srv/demo/text --key safe://demo/transit/release --out /srv/demo/out
 ```
 
 Shows: `--out`. Tested in [`sign-file`](../../specs/test/cli/wf/sign-file.yaml).
@@ -857,7 +857,7 @@ Shows: `--reason`. Result: The text `2 of 2 lease(s) revoked`. Tested in [`openb
 aoex safe revoke lease --lease 0000dead
 ```
 
-Shows: a call the command does not accept. Result: The text `not found`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
+Shows: a call that fails. Result: The text `not found`. Tested in [`openbao-leases`](../../specs/test/cli/wf/openbao-leases.yaml).
 
 ## Settings & reference
 
@@ -869,7 +869,7 @@ Shows: a call the command does not accept. Result: The text `not found`. Tested 
 aoex safe docs
 ```
 
-Tested in [`info-docs`](../../specs/test/cli/wf/info-docs.yaml).
+Result: The list of the documents; with a name the document itself. Tested in [`info-docs`](../../specs/test/cli/wf/info-docs.yaml).
 
 **The answer as JSON, for a script**
 
@@ -879,7 +879,7 @@ aoex safe docs --output json
 
 Shows: `--output json`. Tested in [`info-docs`](../../specs/test/cli/wf/info-docs.yaml).
 
-**By its name**
+**The one with this name**
 
 ```sh
 aoex safe docs --name commands

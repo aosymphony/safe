@@ -231,12 +231,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `scan secrets` | integration | `aoex-safe` `scan_secrets_finds_a_literal_and_never_prints_it` | test | scan secrets finds a literal and never prints it |
 | `scan secrets` | integration | `aoex-safe` `what_could_not_be_read_is_named_and_is_no_clean_scan` | test | what could not be read is named and is no clean scan |
 | `scan secrets` | failure | `scan-secrets` | asserted | scan secrets over a configuration tree — a literal password found (file, line, rule, length ([example](command-examples.md#safe-scan-secrets)) |
-| `send events` | cli | `send-events` | asserted | send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused unde… |
+| `send events` | cli | `send-events` | asserted | send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused unde… ([example](command-examples.md#safe-send-events)) |
 | `send events` | unit | `aoex-safe` `udp_syslog_gets_every_line_once_and_the_cursor_goes_on` | test | udp syslog gets every line once and the cursor goes on |
 | `send events` | unit | `aoex-safe` `a_second_sender_waits_and_goes_on_where_the_first_ended` | test | a second sender waits and goes on where the first ended |
 | `send events` | unit | `aoex-safe` `otlp_and_http_receivers_get_batches_with_the_chain_head` | test | otlp and http receivers get batches with the chain head |
 | `send events` | integration | `aoex-safe` `send_events_to_syslog_over_tcp_with_a_cursor` | test | send events to syslog over tcp with a cursor |
-| `send events` | failure | `send-events` | asserted | send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused unde… |
+| `send events` | failure | `send-events` | asserted | send events — the audit to an HTTP collector and a syslog TCP receiver on the loopback: the dry run, a batch with the chain head, nothing new the second time, RFC 5424 with octet counting, a rewritten audit refused unde… ([example](command-examples.md#safe-send-events)) |
 | `set policy` | — | — | — | excluded by the test plan |
 | `set secret` | cli | `dev-secret` | asserted | the development driver — set secret from stdin, test ref readable, the audit chained and free of the value. |
 | `set secret` | cli | `openbao-leases` | asserted | an OpenBao backend (stand-in) — set secret, test ref, list secrets, show secret |

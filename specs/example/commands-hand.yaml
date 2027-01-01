@@ -1,0 +1,11 @@
+# THE HAND-KEPT PART OF SAFE'S COMMAND EXAMPLES — read by op/ao scripts/build/gen-command-examples.py,
+# which writes specs/example/commands.yaml. Keys: values, results, titles, phrases, drop, exceptions, commands.
+family: safe
+values:
+  send events target: 'syslog+tcp://192.0.2.10:514'
+  sign file key: 'safe://demo/transit/release'
+results:
+  docs: 'The list of the documents; with a name the document itself'
+  info: 'One line per command and whether it is built'
+titles:
+  aoex safe list secrets: 'List the secrets AO knows, never a value'
