@@ -1,3 +1,7 @@
+---
+kind: analysis
+---
+
 # Crate evaluation
 
 The crates for the backend drivers, as of 2026-11-21 (crates.io; downloads total / last 90 days).

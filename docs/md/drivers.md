@@ -1,3 +1,7 @@
+---
+kind: reference
+---
+
 # Drivers
 
 A driver implements the `SecretBackend` or `KeyBackend` trait of `safe-core` for one backend kind.

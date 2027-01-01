@@ -1,3 +1,7 @@
+---
+kind: explanation
+---
+
 # Encrypting a file
 
 `aoex safe encrypt file` encrypts a file under a data key of its own; the key-encryption key (KEK) that wraps the data key never leaves its backend.

@@ -1,3 +1,7 @@
+---
+kind: explanation
+---
+
 # The posture of the store: `check store`
 
 `aoex safe check store` reads the posture of the estate's secret store and its key service and reports it as findings: what a security platform reports about a key vault — no audit, a root token alive, access that is too broad, keys that may leave, secrets and keys not rotated.

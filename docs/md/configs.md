@@ -1,3 +1,7 @@
+---
+kind: reference
+---
+
 # Configuration and files
 
 ## 1. Files

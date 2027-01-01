@@ -1,3 +1,7 @@
+---
+kind: reference
+---
+
 # References
 
 A reference names where a secret or a key is; it is never secret itself, so it may appear in configuration, logs, job definitions and the audit.
