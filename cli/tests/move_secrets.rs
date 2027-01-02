@@ -196,9 +196,9 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets", "--dry-run", "true"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("DRY RUN: nothing changed — 11 to move, 2 held, 3 stay outside"), "{t}");
+    assert!(t.contains("DRY RUN: nothing changed — 12 to move, 1 held, 3 stay outside"), "{t}");
     assert!(t.contains("+ OPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY") && t.contains("+ ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/users/ann#ANTHROPIC_API_KEY"), "{t}");
-    assert!(t.contains("the docs translator (aoex docu translate, engine claude) reads it"), "the host's Anthropic key is held for the translator: {t}");
+    assert!(t.contains("+ ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/host#ANTHROPIC_API_KEY") && !t.contains("AO's policy has no rule"), "the host's Anthropic key moves too, the translator reads its reference: {t}");
     assert!(t.contains("+ CONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docu/confluence#CONFLUENCE_TOKEN") && !t.contains("CONFLUENCE_USER_ref"), "{t}");
     assert!(t.contains("api-key.txt.ref (new, 0600)") && t.contains("+ ref: safe://bao/kv/ao/docu/wikijs#api-key"), "{t}");
     assert!(t.contains("openbao-login") && t.contains("the store's own login") && t.contains("backup-key") && !t.contains("secret-id.ref"), "{t}");
@@ -232,10 +232,10 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     let o = e.run(&["move", "secrets"], "aoex-ok");
     let t = text(&o);
     assert_eq!(o.status.code(), Some(0), "{t}");
-    assert!(t.contains("10 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
-    // the AI keys and the wiki's secrets: their lines name the store, the translator's key stays
+    assert!(t.contains("11 moved, 0 failed") && t.contains("the consumer reads it"), "{t}");
+    // the AI keys and the wiki's secrets: their lines name the store
     let keys = std::fs::read_to_string(e.home().join("config/ai/keys.env")).unwrap();
-    assert_eq!(keys, "ANTHROPIC_API_KEY=mv-value-anthropic-host\nOPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY\n");
+    assert_eq!(keys, "ANTHROPIC_API_KEY_ref=safe://bao/kv/ao/ai/host#ANTHROPIC_API_KEY\nOPENAI_API_KEY_ref=safe://bao/kv/ao/ai/host#OPENAI_API_KEY\n");
     let conf = std::fs::read_to_string(e.home().join("config/docu/confluence.env")).unwrap();
     assert_eq!(conf, "CONFLUENCE_USER=bot@example.net\nCONFLUENCE_TOKEN_ref=safe://bao/kv/ao/docu/confluence#CONFLUENCE_TOKEN\n");
     assert_eq!(std::fs::read_to_string(e.home().join("config/docu/wikijs/api-key.txt.ref")).unwrap(), "ref: safe://bao/kv/ao/docu/wikijs#api-key\n");
@@ -262,7 +262,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     assert!(src.exists() && data.join("ao/session.key").exists(), "the old files stay until --remove-old");
     // a second run finds them moved
     let t = text(&e.run(&["move", "secrets", "--dry-run", "true"], "aoex-ok"));
-    assert!(t.contains("0 to move, 1 held, 3 stay outside, 12 moved already"), "{t}");
+    assert!(t.contains("0 to move, 0 held, 3 stay outside, 13 moved already"), "{t}");
 
     // the second pass, one kind: only its file goes
     let o = e.run(&["move", "secrets", "--remove-old", "true", "--kind", "service-key"], "aoex-ok");
@@ -279,7 +279,7 @@ fn file_secrets_move_into_the_store_are_verified_removed_and_moved_back_without_
     }
     // moved already, by their reference files alone
     let t = text(&e.run(&["move", "secrets", "--dry-run", "true"], "aoex-ok"));
-    assert!(t.contains("12 moved already"), "{t}");
+    assert!(t.contains("13 moved already"), "{t}");
 
     // back: every line again, every file again from the store (0600, the same bytes)
     let t = text(&e.run(&["move", "secrets", "--back", "true", "--dry-run", "true"], "aoex-ok"));
@@ -314,6 +314,33 @@ fn a_move_the_policy_refuses_changes_nothing() {
     assert_eq!(o.status.code(), Some(3), "{t}");
     assert!(t.contains("refused") && t.contains("needs store on safe://bao/kv/closed/"), "{t}");
     assert_eq!(e.cred(), before);
+    // the dry run ends with the rules that are missing: each reference whole, the two operations,
+    // the account — as text for an administrator; the policy file is not touched
+    let policy_file = e.home().join("config/safe/policy.yaml");
+    let policy_before = std::fs::read_to_string(&policy_file).unwrap();
+    let o = e.run(&["move", "secrets", "--to", "safe://bao/kv/closed", "--kind", "wfen-credential", "--dry-run", "true"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(3), "{t}");
+    let rules = &t.lines().filter(|l| l.starts_with("  - refs: ") || ["    principals: ", "    operations: ", "    note: "].iter().any(|k| l.starts_with(k))).map(|l| format!("{l}\n")).collect::<String>();
+    assert!(!rules.is_empty(), "{t}");
+    assert!(t.contains("AO's policy has no rule for 2 access(es) this move needs") && t.contains("this command added none"), "{t}");
+    assert!(rules.starts_with("  - refs: \"safe://bao/kv/closed/wfen/credentials/db-loader#value\"\n    principals: [\"") && rules.contains("\n    operations: [store, probe]\n") && rules.matches("- refs:").count() == 1 && !rules.contains('*'), "{rules}");
+    assert_eq!((std::fs::read_to_string(&policy_file).unwrap(), e.cred()), (policy_before.clone(), before.clone()), "nothing added, nothing moved");
+    // an administrator adds exactly that text: the same dry run is allowed
+    put(&policy_file, &format!("{policy_before}{rules}"), 0o640);
+    let o = e.run(&["move", "secrets", "--to", "safe://bao/kv/closed", "--kind", "wfen-credential", "--dry-run", "true"], "aoex-ok");
+    let t = text(&o);
+    assert!(o.status.code() == Some(0) && t.contains("would move") && !t.contains("has no rule"), "{t}");
+    // THE OLD PLACE STAYS UNTIL THE NEW ONE WAS READ BACK: a store that takes the value and does not
+    // give it back — the move fails, the file and the configuration that names it are as before
+    let all_before = files(&e);
+    put(&policy_file, &format!("{policy_before}  - refs: \"safe://bao/kv/writeonly/*\"\n    operations: [probe, store, get]\n"), 0o640);
+    let o = e.run(&["move", "secrets", "--to", "safe://bao/kv/writeonly", "--kind", "wfen-credential"], "aoex-ok");
+    let t = text(&o);
+    assert_eq!(o.status.code(), Some(1), "{t}");
+    assert!(t.contains("stored, but the destination's login cannot read it") && t.contains("0 moved, 1 failed"), "{t}");
+    put(&policy_file, &policy_before, 0o640);
+    assert_eq!((files(&e), e.cred()), (all_before, before.clone()), "the secret's file and the configuration as before");
     let o = e.run(&["move", "secrets", "--back", "true", "--remove-old", "true"], "aoex-ok");
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let o = e.run(&["move", "secrets", "--kind", "nope"], "aoex-ok");

@@ -225,6 +225,9 @@ def serve(d: pathlib.Path, port: int, ttl: int, lease_ttl: int):
                 if key.startswith("closed/"):
                     return self.answer(403, {"errors": ["1 error occurred:\n\t* permission denied\n\n"]})
                 vs = kv.get(key, [])
+                # a path that takes a value and never gives it back: every read finds nothing
+                if method == "GET" and key.startswith("writeonly/"):
+                    return self.answer(404, {"errors": []})
                 if method == "GET":
                     want = [q[8:] for q in query.split("&") if q.startswith("version=")]
                     i = int(want[0]) if want else len(vs)
