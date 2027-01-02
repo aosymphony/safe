@@ -122,7 +122,7 @@ pub(crate) const KINDS: &[Kind] = &[
     },
     Kind {
         name: "ai-key",
-        consumer: "guip (the AI providers' keys.env: <VAR>_ref=safe://…, read through safe's resolver at each use, kept five minutes)",
+        consumer: "guip (the AI providers' keys.env: <VAR>_ref=safe://…, read through safe's resolver at each use, kept five minutes) and the docs translator (aoex docu translate: the same line of the host's keys.env)",
         reads: READS_SAFE,
         note: "",
         stays: false,
@@ -201,9 +201,6 @@ const READS_SAFE: &[&str] = &["file", "env", "plain", "vault-kv", "bao"];
 /// THE ACCESS KEY'S COST: every aoex process that checks a step token loads
 /// it — moved, each one logs in to the store and writes an audit line.
 const ACCESS_KEY_COST: &str = "moved only with --kind access-key: every aoex process that checks a step token (the dispatcher, each family command) would then log in to the store and write a line of safe's audit to load it";
-
-/// WHY THE HOST'S ANTHROPIC KEY STAYS: a second consumer reads it by value.
-const TRANSLATOR_KEY: &str = "the docs translator (aoex docu translate, engine claude) reads it from keys.env by value too (docs.yaml translate.secret) — it stays a file while the translator takes no reference";
 
 /// A binary key: stored base64 (the reference file says `encoding: base64`).
 pub(crate) fn binary(kind: &str) -> bool {
@@ -796,11 +793,9 @@ pub(crate) fn plan(tree: &Tree, dest: &Dest, store_kind: &str, only: &[String]) 
             files.extend(acc.into_iter().map(|d| (format!("users/{}", d.file_name().and_then(|n| n.to_str()).unwrap_or_default()), d.join("keys.env"))));
         }
         for (owner, f) in files {
-            // the host's Anthropic key is read by value by the docs translator too (aoex docu translate,
-            // engine claude: translate.secret {file: …/ai/keys.env, key: ANTHROPIC_API_KEY}) — it stays
-            let host = owner == "host";
-            let v = |k: &Kind, key: &str| if host && key == "ANTHROPIC_API_KEY" { (Verdict::Held, TRANSLATOR_KEY.to_string()) } else { verdict(k) };
-            env_items(&mut out, k, &f, &format!("ai/{owner}"), &owner, &|key| safe_core::legacy::is_secret_like(key) || key.ends_with("_KEY"), dest, &v);
+            // the host's Anthropic key has a second reader, the docs translator (aoex docu translate,
+            // engine claude): it reads the line's reference through safe's resolver as guip does
+            env_items(&mut out, k, &f, &format!("ai/{owner}"), &owner, &|key| safe_core::legacy::is_secret_like(key) || key.ends_with("_KEY"), dest, &|k, _| verdict(k));
         }
     }
     // the docs tooling's wiki targets: confluence.env's secret lines, the Wiki.js API key file;
@@ -1304,6 +1299,25 @@ struct Tally {
     done: usize,
     failed: usize,
     refused: bool,
+    /// what AO's policy has no rule for: (principal, operation, reference)
+    missing: Vec<(String, String, String)>,
+}
+
+/// THE RULES AO'S POLICY LACKS, as the text an administrator adds to
+/// `policy.yaml`: one rule per principal and reference with the operations
+/// refused there, each reference whole (its backend, path and field) — the
+/// smallest rule that lets the move through, no pattern. This command adds
+/// none. Empty: nothing is missing.
+pub(crate) fn missing_rules(missing: &[(String, String, String)]) -> String {
+    let mut by: std::collections::BTreeMap<(&str, &str), Vec<&str>> = std::collections::BTreeMap::new();
+    for (who, op, reference) in missing {
+        let ops = by.entry((who.as_str(), reference.as_str())).or_default();
+        if !ops.contains(&op.as_str()) {
+            ops.push(op);
+        }
+    }
+    let quoted = |t: &str| format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\""));
+    by.iter().map(|((who, reference), ops)| format!("  - refs: {}\n    principals: [{}]\n    operations: [{}]\n    note: \"aoex safe move secrets\"\n", quoted(reference), quoted(who), ops.join(", "))).collect()
 }
 
 pub(crate) struct Args {
@@ -1381,8 +1395,14 @@ pub(crate) fn move_secrets(env: &Env, a: Args) -> R<u8> {
         let wr = if via_id == dest.backend { r.clone() } else { SecretRef::parse(&SecretRef::compose(&via_id, r.path(), r.field()))? };
         let ev = Event::of(&wr, Operation::Store, &ctx);
         // AO's policy: the writer may store, the destination's reader probe
-        let allowed = policy.decide(&wr, Operation::Store, &ctx).and_then(|s| policy.decide(&r, Operation::Probe, &ctx).map(|_| s));
-        let allowed = match allowed {
+        let (store, probe) = (policy.decide(&wr, Operation::Store, &ctx), policy.decide(&r, Operation::Probe, &ctx));
+        // a refusal because no rule is there at all (not a rule's requirement that fails): the rule to add
+        for (d, op, at) in [(&store, Operation::Store, &wr), (&probe, Operation::Probe, &r)] {
+            if d.as_ref().is_err_and(|e| e.to_string().contains("rule allows ")) {
+                tally.missing.push((ctx.principal.id(), op.to_string(), at.canonical()));
+            }
+        }
+        let allowed = match store.and_then(|s| probe.map(|_| s)) {
             Ok(al) => al,
             Err(e) => {
                 tally.refused = true;
@@ -1500,8 +1520,9 @@ fn ended(j: &mut Journal, state: &str, detail: String) {
 
 fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, dest: &Dest, via: &str) {
     let count = |v: Verdict| items.iter().filter(|i| i.verdict == v).count();
+    let rules = missing_rules(&t.missing);
     if a.json {
-        print_json(&json!({ "dry_run": a.dry, "to": dest.shown(), "via": via, "journal": if j.entries.is_empty() { Value::Null } else { json!(j.id) },
+        print_json(&json!({ "dry_run": a.dry, "to": dest.shown(), "via": via, "journal": if j.entries.is_empty() { Value::Null } else { json!(j.id) }, "missing_rules": rules,
             "counts": { "move": count(Verdict::Move), "held": count(Verdict::Held), "stays": count(Verdict::Stays), "moved": count(Verdict::Moved), "done": t.done, "failed": t.failed }, "items": shown }));
         return;
     }
@@ -1547,6 +1568,10 @@ fn report(a: &Args, items: &[Item], shown: &[Value], j: &Journal, t: &Tally, des
         println!("{} moved, {} failed{}; the old files stay until `aoex safe move secrets --remove-old true` (after the consumers ran with the references); `--back true` reverses", t.done, t.failed, if j.entries.is_empty() { String::new() } else { format!(" — journal {}", j.id) });
     }
     println!("break-glass material stays outside the store: it must work while the store is down");
+    if !rules.is_empty() {
+        println!("AO's policy has no rule for {} access(es) this move needs. An administrator adds these rules under `policy:` of policy.yaml in safe's configuration directory — this command added none:", t.missing.len());
+        print!("{rules}");
+    }
 }
 
 /// THE SECOND PASS: the old file of every moved item removed — when its line
